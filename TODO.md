@@ -13,7 +13,7 @@
 ## Reliability
 - [ ] Implement automatic Wi-Fi reconnect and network recovery on Cat and Ant; Ant previously required a hardware reset.
 - [ ] Add firmware build identity reporting (Git main SHA) in signed status for verified idempotent/skipped OTA deployments.
-- [ ] Make failed/partial two-device deployments resumable after authenticated identity checks.
+- [ ] Add automatic attested resume/skip logic; independent device attempts and manual single-device retries are implemented.
 - [ ] Improve stage-specific, sanitized deployment errors and private runner diagnostics.
 - [ ] Add bounded OTA transfer retry strategy that never flashes without full preflight, correct device identity and idle/safe state.
 - [ ] Evaluate Cat's weak Wi-Fi signal during OTA (previously roughly -82 dBm).

@@ -20,7 +20,7 @@ GoblinPet is a **device-only** Goblin Village game for the Waveshare LCD-2 **Ant
 4. The M920 builds Ant and Cat from the **exact triggering GoblinPet commit**, runs the full private asset and console validation, then preflights, uploads and verifies both devices.
 5. A stale queued deployment refuses to flash if a newer commit has reached main.
 
-No manual source SHA input, cross-repository CYD clone, separate device approvals or canary deployment. **A GitHub Actions job is not an atomic two-device transaction**: partial updates are possible if the second upload fails. Do not merge until the new runner, private inputs, environment secrets in [the runbook](docs/deployment.md) are configured.
+No manual source SHA input, cross-repository CYD clone, separate device approvals or canary deployment. **A GitHub Actions job is not an atomic two-device transaction**: each device is attempted independently; partial updates are possible if either fails. Do not merge until the new runner, private inputs, environment secrets in [the runbook](docs/deployment.md) are configured.
 
 ## Firmware provenance
 
