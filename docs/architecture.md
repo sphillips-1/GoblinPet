@@ -8,4 +8,4 @@ The firmware has independent Cat and Ant build profiles (`camp-s3-cat` and `camp
 
 The dungeon graphics now use a visually free-moving swarm renderer. This is a **presentation change** over existing game logic, not a new independent health system, grid strategy mode or extra character-naming system.
 
-The M920 has two roles only: it hosts the **separate** private GitHub Actions runner used for builds and serves the local LAN route for encrypted/authenticated OTA transfer. It does not host gameplay, adventures or saves.
+The M920 has two roles only: it hosts the **separate** private GitHub Actions runner used for builds and serves the local LAN route for authenticated OTA transfer. It does not host gameplay, adventures or saves.

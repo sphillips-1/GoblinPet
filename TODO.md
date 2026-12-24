@@ -2,7 +2,7 @@
 
 ## Migration / deployment
 - [ ] Register and test a **dedicated GoblinPet repository runner** on the M920 (separate from the existing homelab-m920 runner).
-- [ ] Configure `goblin-lcd2-ota` in **this repository** with one required reviewer, main-only releases, and environment secrets.
+- [ ] Configure `goblin-lcd2-ota` in **this repository** with main-only releases, and environment secrets.
 - [ ] Verify the existing private art input bundle and Docker/PlatformIO access under the new runner account.
 - [ ] Run full private firmware build from GoblinPet and confirm both Cat and Ant binaries are valid.
 - [ ] Merge migration PR only after the required environment and runner are ready; verify automatic push-to-main trigger.

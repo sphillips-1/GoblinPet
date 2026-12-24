@@ -8,7 +8,7 @@ GoblinPet is a **device-only** Goblin Village game for the Waveshare LCD-2 **Ant
 - `tests/` — source and release tests.
 - `scripts/goblin-lcd2/` — isolated M920 builder, authenticated OTA tooling and deployment tests.
 - `.github/workflows/ci.yml` — safe, no-secrets PR checks on GitHub-hosted runners.
-- `.github/workflows/deploy.yml` — **automatic on every push/merge to main**, with **one** protected environment approval for both pets.
+- `.github/workflows/deploy.yml` — **automatic on every push/merge to main**, with **one** automatic deployment job for both pets.
 - `docs/deployment.md` — mandatory one-time runner, input and environment setup.
 - `docs/legacy-goblin-camp/` — historical design notes, **not** an active server architecture.
 
@@ -16,11 +16,11 @@ GoblinPet is a **device-only** Goblin Village game for the Waveshare LCD-2 **Ant
 
 1. Work in a short-lived feature branch; open a PR against `main`.
 2. PR checks run without access to device credentials or private artwork; full firmware compilation requires the private bundle on the M920.
-3. Merging to `main` automatically schedules the **one** protected OTA deployment job. An authorized reviewer approves once for both pets.
+3. Merging to `main` automatically schedules the **one** OTA deployment job. No separate manual approval is required.
 4. The M920 builds Ant and Cat from the **exact triggering GoblinPet commit**, runs the full private asset and console validation, then preflights, uploads and verifies both devices.
 5. A stale queued deployment refuses to flash if a newer commit has reached main.
 
-No manual source SHA input, cross-repository CYD clone, separate device approvals or canary deployment. **A GitHub Actions job is not an atomic two-device transaction**: partial updates are possible if the second upload fails. Do not merge until the new runner, private inputs, environment reviewers and secrets in [the runbook](docs/deployment.md) are configured.
+No manual source SHA input, cross-repository CYD clone, separate device approvals or canary deployment. **A GitHub Actions job is not an atomic two-device transaction**: partial updates are possible if the second upload fails. Do not merge until the new runner, private inputs, environment secrets in [the runbook](docs/deployment.md) are configured.
 
 ## Firmware provenance
 

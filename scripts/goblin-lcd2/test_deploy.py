@@ -64,10 +64,10 @@ class Validation(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 deploy.check_reboot(before, dict(after, **{field: value}))
 
-    def test_missing_approval_attestation(self):
-        with patch.dict(os.environ, {"GOBLIN_LCD2_GATE_CONFIGURED": ""}):
-            with self.assertRaises(RuntimeError):
-                deploy.deploy(Path("unused"), Path("unused"))
+    def test_missing_device_credentials(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises((RuntimeError, KeyError)):
+                deploy.targets()
 
 
 if __name__ == "__main__":

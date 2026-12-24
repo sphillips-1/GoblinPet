@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# One approved release job for BOTH devices; no canary and no per-device gates.
+# One automatic release job for BOTH devices; no canary and no per-device gates.
 concurrency:
   group: goblinpet-ota-main
   cancel-in-progress: false
@@ -27,7 +27,6 @@ jobs:
         env:
           SOURCE_SHA: ${{ github.sha }}
           GOBLINPET_READ_TOKEN: ${{ github.token }}
-          GOBLIN_LCD2_GATE_CONFIGURED: ${{ secrets.GOBLIN_LCD2_GATE_CONFIGURED }}
           GOBLIN_ANT_IP: ${{ secrets.GOBLIN_ANT_IP }}
           GOBLIN_CAT_IP: ${{ secrets.GOBLIN_CAT_IP }}
           GOBLIN_ANT_MAC: ${{ secrets.GOBLIN_ANT_MAC }}
