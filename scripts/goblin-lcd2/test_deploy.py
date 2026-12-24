@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -68,6 +69,37 @@ class Validation(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises((RuntimeError, KeyError)):
                 deploy.targets()
+
+    def test_independent_deployments(self):
+        for failed in ("ant", "cat"):
+            for failure_stage in ("preflight", "upload"):
+                with self.subTest(failed=failed, stage=failure_stage), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    targets = {pet: {"pet": pet} for pet in deploy.PETS}
+                    def status(console, target):
+                        pet = target["pet"]
+                        if pet == failed and failure_stage == "preflight":
+                            raise OSError("offline")
+                        return healthy(), "192.168.4.1"
+                    def upload(source, pet, target, local_ip, private_root):
+                        if pet == failed and failure_stage == "upload":
+                            raise RuntimeError("upload failed")
+                    with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "targets", return_value=targets), patch.object(deploy, "verify_image", return_value="digest"), patch.object(deploy, "status", side_effect=status), patch.object(deploy, "upload", side_effect=upload) as uploader, patch.object(deploy, "check_reboot"), patch.object(deploy.time, "sleep"):
+                        with self.assertRaises(RuntimeError):
+                            deploy.deploy(root, root)
+                    receipt = json.loads(next(root.glob("deployment-*.json")).read_text())
+                    other = "cat" if failed == "ant" else "ant"
+                    self.assertEqual(receipt["status"], "partial deployment")
+                    self.assertEqual(receipt["devices"][failed]["status"], "failed")
+                    self.assertEqual(receipt["devices"][other]["status"], "verified reboot")
+                    self.assertIn(other, [call.args[1] for call in uploader.call_args_list])
+
+    def test_selected_device_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "targets", return_value={pet: {} for pet in deploy.PETS}), patch.object(deploy, "verify_image", return_value="digest"), patch.object(deploy, "status", return_value=(healthy(), "192.168.4.1")), patch.object(deploy, "upload") as uploader, patch.object(deploy, "check_reboot"), patch.object(deploy.time, "sleep"):
+                deploy.deploy(root, root, "cat")
+            self.assertEqual([call.args[1] for call in uploader.call_args_list], ["cat"])
 
 
 if __name__ == "__main__":

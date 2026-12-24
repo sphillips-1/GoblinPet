@@ -144,7 +144,7 @@ def status(console, target):
 
 def idle(info):
     require(info.get("phase") == 0 and info.get("captives") == 0 and info.get("danger", 99) <= 1,
-            "Wait until both goblins are home and no rescue is active")
+            "Wait until this device is home and no rescue is active")
     require(info.get("artPending") == 0 and info.get("uptimeMs", 0) >= 120000,
             "Wait for stable boot and no pending art activation")
 
@@ -179,7 +179,7 @@ def upload(source, pet, target, local_ip, private_root):
     require(code == 0, f"{pet} OTA failed; inspect private runner log")
 
 
-def deploy(source, private_root):
+def deploy(source, private_root, selection="both"):
     console = load_console(source)
     devices = targets()
     hashes = {pet: verify_image(image_path(source, pet), pet) for pet in PETS}
@@ -188,21 +188,27 @@ def deploy(source, private_root):
     def persist():
         receipt.write_text(json.dumps(record, indent=2) + "\n")
     persist()
-    # A failure on either board before any upload leaves both untouched.
-    for pet, target in devices.items():
-        before, _ = status(console, target)
-        idle(before)
+    require(selection in ("both", *PETS), "Invalid device selection")
+    selected = [pet for pet in PETS if selection in ("both", pet)]
+    failures = []
     record["status"] = "deploying"
     persist()
-    for pet, target in devices.items():
+    for pet in selected:
+        target = devices[pet]
+        stage = "preflight"
+        record["devices"][pet] = {"status": stage}
+        persist()
+        print(f"::group::Deploy {pet}", flush=True)
         try:
             before, local_ip = status(console, target)
             idle(before)
+            stage = "upload"
             record["devices"][pet] = {"status": "uploading", "before": before}
             persist()
             upload(source, pet, target, local_ip, private_root)
             record["devices"][pet]["status"] = "upload accepted"
             persist()
+            stage = "post-reboot verification"
             deadline = time.monotonic() + 120
             while True:
                 time.sleep(4)
@@ -216,12 +222,17 @@ def deploy(source, private_root):
             record["devices"][pet].update(status="verified reboot", after=after)
             persist()
             print(f"{pet}: authenticated upload and signed post-reboot checks passed", flush=True)
-        except BaseException:
-            record["status"] = "failed/possibly partial; inspect private receipt"
+        except Exception as exc:
+            failures.append(pet)
+            record["devices"][pet].update(status="failed", stage=stage, error_type=type(exc).__name__)
             persist()
-            raise
-    record["status"] = "both verified reboot"
+            print(f"::error::{pet}: {stage} failed ({type(exc).__name__}); inspect private receipt", flush=True)
+        finally:
+            print("::endgroup::", flush=True)
+    record["status"] = ("failed" if len(failures) == len(selected) else "partial deployment") if failures else ("both verified reboot" if selection == "both" else "selected device verified reboot")
     persist()
+    print("Deployment summary: " + ", ".join(f"{pet}: {record['devices'][pet]['status']}" for pet in selected), flush=True)
+    require(not failures, "One or more selected devices failed")
 
 
 def main():
@@ -239,7 +250,7 @@ def main():
                 verify_image(path, pet)
                 print(f"{pet}: {path.stat().st_size} bytes, verified OTA image")
         else:
-            deploy(a.source, a.private)
+            deploy(a.source, a.private, os.environ.get("GOBLIN_DEPLOY_TARGET", "both"))
     except Exception as exc:
         # Build diagnostics are already redirected privately; avoid exposing IPs,
         # secret values or private paths from third-party errors in Actions logs.

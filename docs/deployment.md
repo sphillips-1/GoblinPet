@@ -7,7 +7,7 @@ This is the **device-side** GoblinPet project. Ant and Cat run their own game an
 - **Trunk based:** PRs target `main`; `.github/workflows/deploy.yml` triggers on every `push` to `main` (and supports manual reruns).
 - The exact triggering GoblinPet commit is built and deployed, with no source SHA input and no CYD source clone.
 - **No separate manual approval**: merging to main authorizes deployment; direct pushes also trigger it. Restrict direct pushes where supported.
-- Both devices are preflighted for authenticated identity, idle game state, healthy saves/OTA, and LAN MAC before the first upload. Then Ant and Cat are each uploaded and verified.
+- Each selected device independently passes authenticated identity, idle game state, healthy saves/OTA and LAN MAC checks before its own upload. Ant and Cat are attempted consecutively even if either fails.
 - No canary rollout, automatic rollback or atomic pair update is implemented. A failure after the first upload can leave a partial pair.
 - Private artwork, signed device credentials, generated firmware images and private diagnostic receipts stay on the M920; never upload them to GitHub artifacts.
 
@@ -50,9 +50,9 @@ On merge, `deploy.yml` automatically queues one M920 job using environment secre
 1. Tests its own deployment logic and checks the triggering commit.
 2. Archives the exact **GoblinPet main commit** into isolated private work storage.
 3. Compiles and validates both LCD-2 OTA images, card art inventory and console tests.
-4. Authenticates both devices, checks LAN identity and that both are idle and healthy.
+4. Validates shared configuration and both images; each device is authenticated and checked independently immediately before its upload.
 5. Refuses deployment if `main` advanced while the job was queued or building.
-6. Uploads Ant then Cat and verifies a signed reboot and preserved tribe/art state.
+6. Attempts Ant then Cat independently, verifies signed reboot and preserved tribe/art state, and reports failure if any selected device fails. Manual workflow dispatch can select only Ant or Cat for retry.
 
 Private logs are stored at `~/.local/share/goblin-lcd2/build-log.*`, `ota-ant-*.log`, `ota-cat-*.log`, and `deployment-*.json`. The public logs intentionally omit credentials, LAN details and private asset contents.
 
@@ -60,7 +60,7 @@ Private logs are stored at `~/.local/share/goblin-lcd2/build-log.*`, `ota-ant-*.
 
 1. Keep the old manual OTA workflow in `homelab-m920` intact during migration; it was used to successfully deploy firmware commit `f4b5180...` to both devices on December 24, 2026.
 2. Validate the imported firmware and ensure the new private runner, asset access and environment secrets are working.
-3. Merge the migration PR only once both pets are powered, reachable and at camp; deployment starts automatically.
+3. Merge the migration PR when the intended pets are ready; an offline pet will not block the other; deployment starts automatically.
 4. Confirm **both** signed reboot checks, firmware behavior, save integrity, and the chaotic dungeon display on each device.
 5. Only then disable the old `homelab-m920` manual Goblin LCD-2 workflow. Keep GitHub run history and the CYD repo as read-only source provenance until complete.
 

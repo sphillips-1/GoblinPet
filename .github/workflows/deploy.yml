@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Device to deploy (both by default)
+        type: choice
+        options: [both, ant, cat]
+        default: both
 
 permissions:
   contents: read
@@ -25,6 +31,7 @@ jobs:
           persist-credentials: false
       - name: Build, validate and deploy this exact main commit
         env:
+          GOBLIN_DEPLOY_TARGET: ${{ inputs.target || 'both' }}
           SOURCE_SHA: ${{ github.sha }}
           GOBLINPET_READ_TOKEN: ${{ github.token }}
           GOBLIN_ANT_IP: ${{ secrets.GOBLIN_ANT_IP }}
