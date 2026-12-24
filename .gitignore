@@ -1,0 +1,36 @@
+# Local build caches and binaries
+**/.pio/
+**/.platformio/
+**/__pycache__/
+*.py[cod]
+*.elf
+*.map
+*.bin
+*.log
+build/
+dist/
+.venv/
+venv/
+
+# Licensed or private GoblinPet artwork input
+/firmware/cyd/camp_backdrop.rgb565
+/firmware/cyd/dungeon_backdrop.rgb565
+/firmware/cyd/kaykit_camp.rgb565
+/firmware/cyd/goblin_camp.bin
+/firmware/cyd/include/camp_tiny_rpg_art.h
+/firmware/cyd/include/camp_walkers.h
+/firmware/cyd/include/scout_attacks.inc
+/firmware/cyd/include/anim1_hurt.inc
+/firmware/cyd/include/anim4_data.inc
+/GoblinCamp/
+/inputs/
+/private/
+
+# Runner receipts and credentials
+deployment-*.json
+ota-*.log
+build-log.*
+.env
+.env.*
+*.key
+*.pem

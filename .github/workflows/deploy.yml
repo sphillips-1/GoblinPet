@@ -1,0 +1,36 @@
+name: GoblinPet deploy Cat and Ant
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One automatic release job for BOTH devices; no canary and no per-device gates.
+concurrency:
+  group: goblinpet-ota-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    environment: goblin-lcd2-ota
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build, validate and deploy this exact main commit
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
+          GOBLIN_ANT_IP: ${{ secrets.GOBLIN_ANT_IP }}
+          GOBLIN_CAT_IP: ${{ secrets.GOBLIN_CAT_IP }}
+          GOBLIN_ANT_MAC: ${{ secrets.GOBLIN_ANT_MAC }}
+          GOBLIN_CAT_MAC: ${{ secrets.GOBLIN_CAT_MAC }}
+          GOBLIN_ANT_OTA_KEY: ${{ secrets.GOBLIN_ANT_OTA_KEY }}
+          GOBLIN_CAT_OTA_KEY: ${{ secrets.GOBLIN_CAT_OTA_KEY }}
+        run: bash scripts/goblin-lcd2/run.sh deploy
