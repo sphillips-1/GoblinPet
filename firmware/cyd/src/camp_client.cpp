@@ -1511,6 +1511,9 @@ void setup() {
 #endif
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
+#if defined(WAVESHARE_LCD_2) && defined(LOCAL_CAMP)
+  WiFi.setSleep(false); // No reliable VBUS input: prioritize OTA reachability.
+#endif
   WiFi.begin();
 #ifdef LOCAL_CAMP
   configTzTime("EST5EDT,M3.2.0/2,M11.1.0/2","time.cloudflare.com","pool.ntp.org");
@@ -1555,6 +1558,9 @@ void loop() {
 #endif
   provision();
   wifi.process();
+#if defined(WAVESHARE_LCD_2) && defined(LOCAL_CAMP)
+  cydOta::recoverNetwork(wifi.getConfigPortalActive());
+#endif
   cydOta::serviceOta(WiFi.status() == WL_CONNECTED, wifi.getConfigPortalActive());
 #ifdef LOCAL_CAMP
   maintenance::poll();
