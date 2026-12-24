@@ -30,6 +30,19 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+class CheckFailed(RuntimeError):
+    """Only fixed, developer-authored diagnostic labels are public."""
+    def __init__(self, check):
+        self.check = check
+        super().__init__(check)
+
+
+def check(condition, label):
+    if not condition:
+        raise CheckFailed(label)
+    print(f"  PASS: {label}", flush=True)
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -126,27 +139,47 @@ def command_json(*args):
 
 def status(console, target):
     key = hmac.digest(target["key"].encode(), b"Goblin-LCD-admin-v1", "sha256")
-    result = console.command(target["ip"], target["seat"], key, {"action": "status", "slot": 0})
-    require(result.get("ok") is True and result.get("seat") == target["seat"], "Signed device seat mismatch")
-    require(result.get("saveOK") == 1 and result.get("ota") == 1, "Device save or OTA not healthy")
+    try:
+        result = console.command(target["ip"], target["seat"], key, {"action": "status", "slot": 0})
+    except OSError as exc:
+        if str(exc) == "Unauthenticated reply":
+            raise CheckFailed("Signed status authentication") from None
+        if str(exc) == "No challenge":
+            raise CheckFailed("Management service challenge") from None
+        raise CheckFailed("Management TCP connection or response") from None
+    except (ValueError, TypeError):
+        raise CheckFailed("Management status format") from None
+    check(isinstance(result, dict), "Management status format")
+    check(True, "Management connection and signed status authentication")
+    check(result.get("ok") is True, "Device accepted status request")
+    check(result.get("seat") == target["seat"], "Signed device seat")
+    check(result.get("saveOK") == 1, "Save health")
+    check(result.get("ota") == 1, "OTA readiness")
     # Authenticate the device before examining its populated kernel neighbor entry.
-    route = command_json("ip", "-j", "route", "get", target["ip"])[0]
-    require(not route.get("gateway") and route.get("dev") and route.get("prefsrc"), "LCD-2 must be directly reachable over LAN")
-    neighbor = command_json("ip", "-j", "neigh", "show", "to", target["ip"], "dev", route["dev"])
+    try:
+        route = command_json("ip", "-j", "route", "get", target["ip"])[0]
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        raise CheckFailed("LAN route lookup") from None
+    check(not route.get("gateway") and route.get("dev") and route.get("prefsrc"), "Direct LAN route")
+    try:
+        neighbor = command_json("ip", "-j", "neigh", "show", "to", target["ip"], "dev", route["dev"])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise CheckFailed("LAN neighbor lookup") from None
     def usable(n):
         states = n.get("state", [])
         if isinstance(states, str):
             states = [states]
         return n.get("lladdr", "").lower() == target["mac"] and not set(states) & {"FAILED", "INCOMPLETE"}
-    require(any(usable(n) for n in neighbor), "LAN MAC mismatch")
+    check(any(usable(n) for n in neighbor), "LAN MAC identity")
     return result, route["prefsrc"]
 
 
 def idle(info):
-    require(info.get("phase") == 0 and info.get("captives") == 0 and info.get("danger", 99) <= 1,
-            "Wait until this device is home and no rescue is active")
-    require(info.get("artPending") == 0 and info.get("uptimeMs", 0) >= 120000,
-            "Wait for stable boot and no pending art activation")
+    check(info.get("phase") == 0, "Idle game phase")
+    check(info.get("captives") == 0, "No captive rescue pending")
+    check(info.get("danger", 99) <= 1, "Safe danger level")
+    check(info.get("artPending") == 0, "No pending art activation")
+    check(info.get("uptimeMs", 0) >= 120000, "Minimum two-minute uptime")
 
 
 def check_reboot(before, after):
@@ -201,6 +234,8 @@ def deploy(source, private_root, selection="both"):
         print(f"::group::Deploy {pet}", flush=True)
         try:
             before, local_ip = status(console, target)
+            record["devices"][pet]["before"] = before
+            persist()
             idle(before)
             stage = "upload"
             record["devices"][pet] = {"status": "uploading", "before": before}
@@ -218,15 +253,17 @@ def deploy(source, private_root, selection="both"):
                     break
                 except (OSError, RuntimeError, ValueError):
                     if time.monotonic() >= deadline:
-                        raise RuntimeError(f"{pet} did not pass signed post-reboot checks") from None
+                        raise
             record["devices"][pet].update(status="verified reboot", after=after)
             persist()
             print(f"{pet}: authenticated upload and signed post-reboot checks passed", flush=True)
         except Exception as exc:
             failures.append(pet)
             record["devices"][pet].update(status="failed", stage=stage, error_type=type(exc).__name__)
+            reason = exc.check if isinstance(exc, CheckFailed) else type(exc).__name__
+            record["devices"][pet]["failed_check"] = reason
             persist()
-            print(f"::error::{pet}: {stage} failed ({type(exc).__name__}); inspect private receipt", flush=True)
+            print(f"::error::{pet}: {stage} failed: {reason}; inspect private receipt", flush=True)
         finally:
             print("::endgroup::", flush=True)
     record["status"] = ("failed" if len(failures) == len(selected) else "partial deployment") if failures else ("both verified reboot" if selection == "both" else "selected device verified reboot")

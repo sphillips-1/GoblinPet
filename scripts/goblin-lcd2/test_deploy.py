@@ -24,6 +24,12 @@ def healthy():
 
 
 class Validation(unittest.TestCase):
+    def setUp(self):
+        # Never emit simulated Actions deployment annotations.
+        printer = patch.object(deploy, 'print', create=True)
+        printer.start()
+        self.addCleanup(printer.stop)
+
     def test_image_identity_and_digest(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "firmware.bin"
@@ -56,6 +62,37 @@ class Validation(unittest.TestCase):
         for field, value in (("phase", 1), ("danger", 3), ("captives", 1), ("artPending", 1), ("uptimeMs", 5000)):
             with self.assertRaises(RuntimeError):
                 deploy.idle(dict(healthy(), **{field: value}))
+
+    def test_preflight_diagnostics(self):
+        for field, value, label in (
+            ("phase", 1, "Idle game phase"),
+            ("captives", 1, "No captive rescue pending"),
+            ("danger", 3, "Safe danger level"),
+            ("artPending", 1, "No pending art activation"),
+            ("uptimeMs", 5000, "Minimum two-minute uptime"),
+        ):
+            with self.subTest(field=field), self.assertRaises(deploy.CheckFailed) as error:
+                deploy.idle(dict(healthy(), **{field: value}))
+            self.assertEqual(error.exception.check, label)
+
+    def test_status_diagnostics(self):
+        from unittest.mock import Mock
+        target = {"ip": "192.168.4.1", "seat": 1, "key": "a" * 64, "mac": "00:11:22:33:44:55"}
+        console = Mock()
+        for field, value, label in (
+            ("ok", False, "Device accepted status request"),
+            ("seat", 2, "Signed device seat"),
+            ("saveOK", 0, "Save health"),
+            ("ota", 0, "OTA readiness"),
+        ):
+            console.command.return_value = dict(healthy(), **{field: value})
+            with self.subTest(field=field), self.assertRaises(deploy.CheckFailed) as error:
+                deploy.status(console, target)
+            self.assertEqual(error.exception.check, label)
+        console.command.side_effect = OSError("Unauthenticated reply")
+        with self.assertRaises(deploy.CheckFailed) as error:
+            deploy.status(console, target)
+        self.assertEqual(error.exception.check, "Signed status authentication")
 
     def test_reboot_and_preservation(self):
         before = healthy()
