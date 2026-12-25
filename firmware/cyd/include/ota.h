@@ -83,6 +83,45 @@ inline void configureOta(bool allowWiFiProvisioning = false) {
   }
 }
 
+// LCD-2 has no reliable VBUS signal. Keep radio power saving off on both
+// power sources. Recover without erasing credentials or rebooting the pet.
+inline void recoverNetwork(bool portalActive) {
+  static bool offline = false;
+  static uint32_t since = 0, lastAttempt = 0, retryMs = 60000;
+  static bool restarted = false, retried = false;
+  const uint32_t now = millis();
+  if (portalActive || WiFi.status() == WL_CONNECTED) {
+    offline = restarted = retried = false;
+    retryMs = 60000;
+    if (!portalActive && WiFi.getSleep()) WiFi.setSleep(false);
+    return;
+  }
+  if (!offline) {
+    offline = true;
+    since = lastAttempt = now;
+  }
+  if ((!restarted && now - since >= 60000) ||
+      (restarted && now - lastAttempt >= retryMs)) {
+    if (otaActive) {
+      ArduinoOTA.end();
+      otaActive = false;
+    }
+    WiFi.mode(WIFI_OFF);
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false);
+    WiFi.begin();
+    if (restarted) retryMs = retryMs < 150000 ? retryMs * 2 : 300000;
+    restarted = true;
+    lastAttempt = now;
+    Serial.println("LCD-2 Wi-Fi recovery: interface restarted");
+  } else if (!retried && now - since >= 15000) {
+    retried = true;
+    WiFi.reconnect();
+    Serial.println("LCD-2 Wi-Fi recovery: reconnect requested");
+  }
+}
+
 inline void serviceOta(bool connected, bool portalActive) {
   const bool enabled = otaProvisioned && connected && !portalActive;
   if (enabled != otaActive) {
