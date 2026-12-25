@@ -14,8 +14,8 @@ Keep rebuildable source, build configuration and deployment logic in Git. Keep p
 
 ## Change expectations
 
-- Develop on a short-lived branch and submit a PR against `main`. Preserve existing branch work and local edits.
-- Deploy only through GitHub Actions. Never deploy directly over SSH. Merging to main triggers one automatic OTA release of both pets; do not merge without authorization to release. Follow the runbook for retries and any documented recovery procedure; do not bypass the release pipeline. Use SSH for read-only diagnostics.
+- **Every project change must be committed to Git and pushed to source control.** This includes firmware, configuration, scripts, workflows, documentation and fixes. Develop on a short-lived branch and submit a PR against `main`. Preserve existing branch work and local edits. Never leave a deployed change uncommitted or rely on a local-only patch. Keep credentials, private assets and runtime state outside Git as described above.
+- **All deployments and rollbacks must go through GitHub Actions using a committed, reviewed source revision.** Never deploy directly over SSH, USB flashing, manual OTA or live edits as a substitute for the deployment workflow. If the workflow cannot deploy a change, fix the workflow through source control or report the blocker. Merging to main triggers one automatic OTA release of both pets; do not merge without authorization to release. Follow the runbook for retries and any documented recovery procedure; do not bypass the release pipeline. Use SSH for read-only diagnostics.
 - Prefer idempotent scripts and make them safe to run more than once where practical. Do not claim OTA is idempotent until supported by verified device evidence.
 - Document architectural changes, avoid hard-coding secrets, and preserve existing deployment conventions unless there is a documented reason to change them.
 - Run affected builds and tests for each milestone. Distinguish source review, public PR checks, private firmware compilation, signed OTA verification, and physical display/touch/save validation. A successful CI or OTA run alone is not hands-on acceptance.
