@@ -14,6 +14,8 @@ GoblinPet is a **device-only** Goblin Village game for the Waveshare LCD-2 **Ant
 
 ## Development and release
 
+Start each session with [AGENTS.md](AGENTS.md) and the [shared development context](docs/context.md). Maintain the [handoff](docs/handoff.md), [current state](docs/current-state.md), [decisions](docs/decisions.md), [lessons learned](docs/lessons-learned.md) and [roadmap](docs/roadmap.md) as work progresses.
+
 1. Work in a short-lived feature branch; open a PR against `main`.
 2. PR checks run without access to device credentials or private artwork; full firmware compilation requires the private bundle on the M920.
 3. Merging to `main` automatically schedules the **one** OTA deployment job. No separate manual approval is required.
