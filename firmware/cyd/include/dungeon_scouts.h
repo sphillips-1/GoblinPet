@@ -51,21 +51,41 @@ inline void bindAnimation() {
 // Stagger three groups so a full tribe doesn't obscure the leader.
 inline int phase(int rank, int tick) { return (tick + 4 * (rank % 3)) % 12; }
 
-// Visual-only swarm: independent, deterministic approach/withdraw cycles.
-// No combat rolls, health, allocations or persistent state.
+// Persistent visual positions, indexed by stable tribe slot. Update once per
+// rendered frame, never per scanline. No gameplay RNG or save changes.
 inline int swarmWave(int t, int period) {
   t %= period;
   return t < period/2 ? t*100/(period/2) : (period-t)*100/(period-period/2);
 }
-inline Formation::Scout swarmPose(Formation::Scout s, int tick, int width) {
-  const int seed = s.slot * 37;
-  const bool ranged = anim5::release(s.id, false) >= 0;
-  const int surge = swarmWave(tick + seed, 19 + s.slot%11);
-  const int center = ranged ? 38 + seed%83 + surge/4 :
-      92 + seed%79 + surge*70/100;
-  s.x = uint8_t(center - width/2);
-  s.feet = uint8_t(65 + seed%76 + swarmWave(tick+seed*2, 31)*19/100);
-  return s;
+inline int approach(int from, int to, int speed) {
+  return from < to ? min(from+speed,to) : max(from-speed,to);
+}
+inline void Formation::advance(bool battle, int target) {
+  ++motionTick;
+  for (int i=0; i<count; ++i) {
+    const auto s=scouts[i];
+    auto &pos=poses[s.slot-1];
+    if(pos.id!=s.id || pos.slot!=s.slot) pos=s;
+    const int seed=s.slot*37;
+    const bool ranged=anim5::release(s.id,false)>=0;
+    const int wave=swarmWave(int(motionTick%100000)+seed, 29+s.slot%13);
+    int x=battle ? (ranged ? 22+seed%95+wave/5 :
+      target-width/2-55+seed%72+wave/4) : 8+seed%125+wave/3;
+    int feet=65+seed%77+swarmWave(int(motionTick%100000)+seed*2,43)*15/100;
+    // Soft separation from neighbors already updated this frame.
+    for(int j=0;j<i;++j) {
+      const auto &other=poses[scouts[j].slot-1];
+      if(abs(int(other.feet)-feet)<9 && abs(int(other.x)-x)<width/2)
+        feet += feet>=other.feet ? 9 : -9;
+    }
+    pos.x=uint8_t(approach(pos.x,constrain(x,0,320-width),2+s.slot%3));
+    pos.feet=uint8_t(approach(pos.feet,constrain(feet,55,158),1+s.slot%2));
+    int j=i;
+    while(j>0 && poses[scouts[order[j-1]].slot-1].feet>pos.feet) {
+      order[j]=order[j-1]; --j;
+    }
+    order[j]=i;
+  }
 }
 
 void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
@@ -75,8 +95,8 @@ void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
     // Alternate the source within a group on each volley.
     int cycle = (ms + 400 * group) / 1200;
     const auto &original = scouts[group + 3 * (cycle % (1 + (count-1-group)/3))];
-    const int spriteWidth = count > 24 ? 24 : 36;
-    const auto s = swarmPose(original, ms/100, spriteWidth);
+    const int spriteWidth = width;
+    const auto s = poses[original.slot-1];
     int start = s.x + spriteWidth;
     int height = s.feet - spriteWidth/3;
     int end = 125 + 5 * group;
@@ -114,21 +134,10 @@ void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
 
 void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, bool returning) const {
   using namespace clearing;
-  const int width = battle ? (count > 24 ? 24 : 36) : this->width;
   if (!count || !width) return;
-  int order[tribe::slots];
-  Formation::Scout poses[tribe::slots];
-  for (int i=0; i<count; ++i) {
-    poses[i] = battle ? swarmPose(scouts[i], tick, width) : scouts[i];
-    int j=i;
-    while (j>0 && poses[order[j-1]].feet > poses[i].feet) {
-      order[j]=order[j-1]; --j;
-    }
-    order[j]=i;
-  }
   for (int n=0; n<count; ++n) {
     const int i=order[n];
-    const auto &s = poses[i];
+    const auto &s = poses[scouts[i].slot-1];
     int dy = s.feet - 1 - y;
     int specialFrame;
     const auto *special = anim4::selectClip(s.id, battle, returning, entering, tick, i, count, specialFrame);
