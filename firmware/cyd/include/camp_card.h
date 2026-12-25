@@ -223,6 +223,7 @@ class CardRaid {
     int right = 102 - max(0, 8 - abs(beat - 11) * 3);
 #ifdef LOCAL_CAMP
     if(view.rescue)right-=12;
+    party.advance(battle, 2*right+foeSize);
 #endif
     int scale=1;
 #ifdef LOCAL_CAMP
