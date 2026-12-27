@@ -5,3 +5,5 @@
 When planning work, record acceptance checks, affected devices, relevant prerequisites and any required release authorization. Move finished work to the [handoff](handoff.md), update the [system map](current-state.md) where needed, and capture durable rationale in [decisions](decisions.md).
 
 A roadmap entry does not authorize a production release, a browser update, or a King change.
+
+The next feature initiative is [the tribal redesign](tribal-redesign.md), starting with [Epic 0](epic-0-foundation.md). Asset sourcing starts with the [inventory](art-inventory.md); multiplayer is deferred.

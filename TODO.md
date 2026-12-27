@@ -23,3 +23,13 @@
 - [ ] Redesign Ant's case with a recessed, externally accessible RESET button/pinhole; no disassembly.
 - [ ] Visually verify the chaotic auto-battler dungeon scene on both physical LCD-2 devices.
 - [ ] Keep the entire game device-side; do not reinstate the obsolete Goblin Camp server.
+
+## Tribal redesign (approved, single-player first)
+- [ ] Epic 0 — [foundation](docs/epic-0-foundation.md): cloud build/test, artwork inventory, migration contract and independent release jobs.
+- [ ] Epic 1 — Rise of a Chieftain: dedicated/group training, passive indefinite progression, visual growth.
+- [ ] Epic 2 — Inner Circle: four permanent martial archetypes and elite specialists; verify legacy eligibility.
+- [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.
+- [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
+- [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
+- [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).
+See [approved design](docs/tribal-redesign.md) and [source-based art inventory](docs/art-inventory.md).

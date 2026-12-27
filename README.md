@@ -37,3 +37,7 @@ Original/baked artwork, firmware binaries, OTA keys, Wi-Fi credentials, SD card 
 ## Project backlog
 
 See [TODO.md](TODO.md). King and other legacy CYD projects are **out of scope**.
+
+## Cloud development
+Run `bash scripts/validate-cloud.sh` on Linux with Python 3, Node.js and G++ (C++17) for public CI-equivalent validation. No device access or private artwork is required. This does not prove embedded firmware builds. The private build boundary and production workflow remain as documented above.
+See [Epic 0](docs/epic-0-foundation.md), [tribal redesign](docs/tribal-redesign.md) and [art inventory](docs/art-inventory.md).

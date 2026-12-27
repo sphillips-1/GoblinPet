@@ -10,3 +10,8 @@
 | Treat the dungeon swarm as presentation | [PR #9](https://github.com/sphillips-1/GoblinPet/pull/9) changes movement across travel and combat, not gameplay rules, outcomes or save formats. |
 
 For a new decision, record the constraint, chosen approach, tradeoff and supporting issue or commit. Include discarded alternatives only when there is evidence for them.
+
+## Approved 2026-12-27 target decisions (not yet deployed)
+* Single-player first; no new multiplayer until both children's single-player experience is complete and accepted. The four archetypes, one Chieftain, three lieutenants and their warbands are the core. See [tribal redesign](tribal-redesign.md).
+* Cloud development and hardware-free validation; licensed private inputs and production builds/releases remain on trusted M920.
+* Supersede the current one-job release design only after tested refactor: single release approval, independent Cat/Ant jobs parallel-eligible on the existing runner pool (one runner today), exact original validated artifacts and individual retry. See [Epic 0 gap](epic-0-foundation.md). Current runbook remains authoritative until changed.
