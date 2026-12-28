@@ -2,10 +2,68 @@
 
 ## 2026-12-28 · Dungeon special-animation clipping
 
-Based on main `239bf4440bc4f3dc40060ec58307535bca4d7add`. The approved correction passes the LCD display width to the dungeon special-animation renderer. The former default clipped special sprites beyond the midpoint of the 320-pixel row. No save, content, identity, color or scale changes are included.
+Pass the display width to the special-animation renderer to fix clipping beyond the screen midpoint. The public synthetic regression covers both directions and the right edge for 40- and 46-pixel canvases. No save, identity, color, scale or gameplay changes. Physical acceptance remains pending.
 
-The synthetic regression covers 40- and 46-pixel scout canvases, both travel directions and the right screen edge. It fails against the original source and passes with the fix. The existing dungeon host test and public deployment and console tests passed.
+## 2026-12-28 · Build-only cutover complete
 
-Both Ant and Cat compiled in an isolated local PlatformIO build using private inputs. The staged card and release-image checks passed. This is local build evidence. No hardware inspection, OTA, or deployment was performed.
+PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. [Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) compiled and validated both private images and published the verified bundle. Approval, Ant and Cat jobs were skipped. Read-only M920 verification confirmed the SHA identity, all six bundle file hashes and store mode 0700. Both environments restrict deployment to the exact main branch. The release environment has no secrets and repository variable `GOBLIN_LCD2_RELEASE_MODE` is `manual`. Existing device secrets were unchanged.
 
-Next: review the PR and hosted checks. Physical acceptance should verify special animations on both halves of each display and during return travel. Merging to main triggers automatic OTA, so obtain release authorization before merging.
+No release was dispatched or device contacted. The next separately authorized release must use the current main SHA and confirm signed reboot, save integrity, and physical display/touch. A later merge changes main and requires a fresh build-only run before an approved dispatch.
+
+## 2026-12-28 · Synthetic firmware validation
+
+Added a Linux PR compile check and a temporary, original geometric fixture
+generator for the two LCD-2 targets. The check pins PlatformIO Core 6.1.19
+and uses the existing Espressif32 6.9.0 profiles. It discards images and has no
+deployment credentials or artifact upload. Production manifest validation and
+the private M920 workflow remain unchanged.
+
+[Synthetic Linux build 52354353705](https://github.com/sphillips-1/GoblinPet/actions/runs/52354353705)
+passed for both targets at `dd258cd`. Ant used 127,036 bytes of static RAM
+and 1,223,317 bytes of flash; Cat used 127,036 and 1,226,801 respectively.
+The [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52354353578)
+also passed. These sizes describe synthetic builds only.
+
+The Windows host passed fixture generation, nine console tests, five
+coverage-gate tests and the Node simulation. Its PlatformIO build failed with
+`CreateProcess: No such file or directory`, and Windows lacks `fcntl` for
+the release tests. Linux CI supplies the successful evidence. No saved
+GoblinPet-linked Codex Cloud environment was listed. Select the repository in
+Codex settings and verify a new linked task. No private art, device contact,
+merge or deployment was used.
+
+## 2026-12-28 · Epic 0 read-only deployment verification
+
+For draft PR #12 at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
+
+## 2026-12-28 · Epic 0 artwork audit
+
+Read-only manifest audit validated nine firmware inputs and 282 card files, all 291 hashes, 140 correctly sized PNG/RGB565 pairs, and no missing or extra card files. Local source inspection checked 18 classes and 100×100 frame cells. Private 320×240 source previews favor the approved Swordsman first choice provisionally, with Skeleton as fallback. Physical readability and license-document verification remain open. See [art inventory](art-inventory.md). No firmware, deployment, private assets or device state changed.
+
+## 2026-12-28 · Epic 0 save migration design
+
+Added a host-only versioned envelope, checksummed backups and journal, deterministic recovery and logical rollback. Owner selected discarding active legacy gold after provenance recording and preserving the current chief with future eligibility earned through new progression. The firmware does not call the migration engine. See [save migration](save-migration.md) for the contract and remaining activity handoff and hardware checks. No devices or releases were touched. PR checks provide host validation only.
+
+## 2026-12-28 · Epic 0 read-only deployment verification
+
+For draft PR #12 at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
+
+## 2026-12-28 · Epic 0 artwork audit
+
+Read-only manifest audit validated nine firmware inputs and 282 card files, all 291 hashes, 140 correctly sized PNG/RGB565 pairs, and no missing or extra card files. Local source inspection checked 18 classes and 100×100 frame cells. Private 320×240 source previews favor the approved Swordsman first choice provisionally, with Skeleton as fallback. Physical readability and license-document verification remain open. See [art inventory](art-inventory.md). No firmware, deployment, private assets or device state changed.
+
+
+## 2026-12-27 · Epic 0 release pipeline implementation
+Draft PR #12 (unmerged), based on the existing main baseline `239bf4440bc4f3dc40060ec58307535bca4d7add`. Implemented independent Cat and Ant jobs with one shared validated build, one explicit approval job, selected-device credentials, private immutable release bundle / manifest fingerprint, per-device locks, bounded retention and stale-main checks before each transfer. Default private-repo mode is push-to-main build then explicit approved manual dispatch; native environment reviewers are opt-in after verifying plan and actual review history. No repository settings, firmware, device saves or provisioning changed; no authorized deployment or merge.
+
+Cloud tests: 25 deployment/release tests (including simulated offline peer, missing peer credentials, stale-main rejection, frozen retry, corruption, approval, retention, lock isolation and actual public console imports); six console tests; Node console simulation; nine host C++ tests and compile-time idle clock passed. YAML parsed locally. Full firmware compile, live native approval/dispatch, M920 filesystem and device acceptance remain unverified. See [runbook](deployment.md) for the required owner configuration and first approved release. The old main workflow continues to operate until merge.
+
+PR coverage follow-up: added 11 deployment boundary tests, three console HTTP tests, a synthetic animation decoder C++ test and five coverage-policy tests. The coverage-enabled cloud validation passes (36 deployment + 9 console + 5 gate Python tests, ten C++ executables, Node simulation and compile-time idle clock). Measured 91.13% deployment lines / 70.59% branches, 85.07% console lines / 84.78% branches and 94.59% C++ host lines. Coverage floors fail the existing PR check; job summary and source-only JSON/Markdown artifact published on CI. See [coverage](coverage.md) for scope and thresholds. Verify main required-check settings separately; no settings or release changed.
+
+Other Epic 0 work: owner confirmed both Zerie packs and MutterPixel camp; use Swordsman first-choice Stealth and Skeleton fallback, crossed-daggers icon. License-document and physical readability checks, save migration contract (legacy eligibility/currency decision), synthetic cloud firmware build and performance baseline remain open. See [foundation](epic-0-foundation.md), [target design](tribal-redesign.md), [art inventory](art-inventory.md), and [TODO](../TODO.md). Keep draft until authorized release.
+
+## Previous baseline
+2026-12-24: `3702be0c1c915893d784b57a654e3238bce6f806` PR #9 continuous dungeon swarm. Main deployment run [51698194158](https://github.com/sphillips-1/GoblinPet/actions/runs/51698194158) reported success; physical acceptance was separate. The imported Homelab development and handoff rules remain in AGENTS.md.
+
+## Updating this file
+Replace current entry when work changes hands. Include date, goal, revision or workflow run, completed checks, uncertainty and next action. Keep longer history in Git; no private logs or credentials.

@@ -8,7 +8,7 @@ constexpr unsigned campSeat=2;
 using String=std::string;
 String operator+(String s,unsigned n){return s+std::to_string(n);}
 String operator+(String s,int n){return s+std::to_string(n);}
-void strlcpy(char *out,const char *s,size_t n){
+void fixtureStrlcpy(char *out,const char *s,size_t n){
   assert(strlen(s)<n);
   strcpy(out,s);
 }
@@ -34,7 +34,9 @@ struct Preferences {
     return n;
   }
 };
+#define strlcpy fixtureStrlcpy
 #include "encounter_packs.h"
+#undef strlcpy
 
 int main(){
   using namespace packs;

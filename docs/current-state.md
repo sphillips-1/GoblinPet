@@ -6,8 +6,8 @@ Repository baseline on 2026-12-24 at `3702be0c1c915893d784b57a654e3238bce6f806` 
 | --- | --- |
 | Game | Device-local Ant and Cat firmware in [firmware/cyd](../firmware/cyd/). Shared architecture and the continuous dungeon swarm are described in [architecture](architecture.md). |
 | Saves | Independent device namespaces and stable roster slots; preserve saves, identities and existing provisioning when updating. |
-| Public validation | [PR checks](../.github/workflows/ci.yml): public helper tests, console simulation and deployment isolation. No private artwork or device credentials. |
-| Release | [Deploy workflow](../.github/workflows/deploy.yml) queues one job on main using the dedicated M920 runner and `goblin-lcd2-ota` environment. See [runbook](deployment.md). |
+| Public validation | [PR checks](../.github/workflows/ci.yml): public helper tests, console simulation, deployment isolation, and [enforced host-code coverage](coverage.md) with per-file/job summaries. No private artwork or device credentials. |
+| Release | [Deploy workflow](../.github/workflows/deploy.yml) builds both images on main and requires explicit manual approval for independent Ant/Cat jobs using `goblin-lcd2-ota`. [Build-only cutover](epic-0-deployment-verification.md) passed; live device jobs remain unverified. See [runbook](deployment.md). |
 | Private data | Artwork, firmware images, device secrets, local receipts and the runner cache remain outside Git. The M920 private build directory is documented in the runbook. |
 | Historical references | [Legacy Goblin Camp](legacy-goblin-camp/README.md); no server is needed for GoblinPet gameplay. King and browser Camp are out of scope. |
 

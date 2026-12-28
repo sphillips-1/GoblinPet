@@ -7,8 +7,8 @@ GoblinPet is a **device-only** Goblin Village game for the Waveshare LCD-2 **Ant
 - `firmware/cyd/` — the deployable Cat/Ant firmware, including the chaotic dungeon swarm renderer.
 - `tests/` — source and release tests.
 - `scripts/goblin-lcd2/` — isolated M920 builder, authenticated OTA tooling and deployment tests.
-- `.github/workflows/ci.yml` — safe, no-secrets PR checks on GitHub-hosted runners.
-- `.github/workflows/deploy.yml` — **automatic on every push/merge to main**, with **one** automatic deployment job for both pets.
+- `.github/workflows/ci.yml` — safe, no-secrets PR checks and enforced host-code coverage on GitHub-hosted runners.
+- `.github/workflows/deploy.yml` — build on every push/merge to main, one release approval, independent Ant and Cat deployment jobs.
 - `docs/deployment.md` — mandatory one-time runner, input and environment setup.
 - `docs/legacy-goblin-camp/` — historical design notes, **not** an active server architecture.
 
@@ -18,11 +18,11 @@ Start each session with [AGENTS.md](AGENTS.md) and the [shared development conte
 
 1. Work in a short-lived feature branch; open a PR against `main`.
 2. PR checks run without access to device credentials or private artwork; full firmware compilation requires the private bundle on the M920.
-3. Merging to `main` automatically schedules the **one** OTA deployment job. No separate manual approval is required.
-4. The M920 builds Ant and Cat from the **exact triggering GoblinPet commit**, runs the full private asset and console validation, then preflights, uploads and verifies both devices.
+3. Merging to `main` schedules the shared private build. Default manual mode requires one explicit approved workflow dispatch after that build; native reviewer mode waits for a single GitHub environment review if supported and configured.
+4. The M920 builds and validates both images from the **exact triggering GoblinPet commit** once and freezes a private bundle. After one approval, separate Ant and Cat jobs preflight, upload and verify their device independently. Re-run only a failed device job against the frozen approved bundle.
 5. A stale queued deployment refuses to flash if a newer commit has reached main.
 
-No manual source SHA input, cross-repository CYD clone, separate device approvals or canary deployment. **A GitHub Actions job is not an atomic two-device transaction**: each device is attempted independently; partial updates are possible if either fails. Do not merge until the new runner, private inputs, environment secrets in [the runbook](docs/deployment.md) are configured.
+No manual source SHA input, cross-repository CYD clone, separate device approvals or canary deployment. Partial updates remain possible; one device failure never prevents the other from running. One M920 runner queues jobs serially, with parallel eligibility for additional trusted runners. See [the runbook](docs/deployment.md) for approval setup and frozen private release retention. The old OTA workflow remains live until the split PR is explicitly merged.
 
 ## Firmware provenance
 
@@ -37,3 +37,7 @@ Original/baked artwork, firmware binaries, OTA keys, Wi-Fi credentials, SD card 
 ## Project backlog
 
 See [TODO.md](TODO.md). King and other legacy CYD projects are **out of scope**.
+
+## Cloud development
+Run `bash scripts/validate-cloud.sh` on Linux with Python 3, Node.js and G++ (C++17) for public CI-equivalent validation. No device access or private artwork is required. For the exact PR coverage gate, see [host-code coverage](docs/coverage.md). This does not prove embedded firmware builds. The private build boundary and production workflow remain as documented above.
+See [Epic 0](docs/epic-0-foundation.md), [tribal redesign](docs/tribal-redesign.md) and [art inventory](docs/art-inventory.md).

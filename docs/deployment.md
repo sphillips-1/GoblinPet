@@ -4,15 +4,16 @@
 
 This is the **device-side** GoblinPet project. Ant and Cat run their own game and saves. The M920 is only a **trusted build/deployment runner**, not a game server.
 
-- **Trunk based:** PRs target `main`; `.github/workflows/deploy.yml` triggers on every `push` to `main` (and supports manual reruns).
-- The exact triggering GoblinPet commit is built and deployed, with no source SHA input and no CYD source clone.
-- **No separate manual approval**: merging to main authorizes deployment; direct pushes also trigger it. Restrict direct pushes where supported.
-- Each selected device independently passes authenticated identity, idle game state, healthy saves/OTA and LAN MAC checks before its own upload. Ant and Cat are attempted consecutively even if either fails.
-- No canary rollout, automatic rollback or atomic pair update is implemented. A failure after the first upload can leave a partial pair.
-- Private artwork, signed device credentials, generated firmware images and private diagnostic receipts stay on the M920; never upload them to GitHub artifacts.
-
+- **Trunk based:** PRs target `main`; every push to main queues a shared private build. Manual workflow dispatch can select both, Ant or Cat, never an arbitrary SHA or external source checkout.
+- **One release approval:** by default, a main push builds only. An authorized maintainer selects `main` in Actions, checks `approve_release`, and runs the workflow; the already validated same-SHA bundle is reused. On plans supporting required reviewers for private repositories, opt into the native single approval gate below to queue approval automatically after every main build.
+- After approval, `Deploy Ant` and `Deploy Cat` have the same prerequisites and no dependency on one another. With one M920 runner they queue serially; additional identically labelled trusted runners with shared private storage can run them simultaneously.
+- Each job receives only its own device credentials and independently authenticates identity, idle game state, healthy saves/OTA and LAN MAC before upload. One failure never cancels the other. Retry only the failed job with its original approved image.
+- No canary rollout, automatic rollback, running-image attestation or atomic pair update is implemented. Private artwork, firmware, credentials and receipts remain on the M920; never upload them to GitHub artifacts.
+- PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. The first main run built both images and skipped approval and device jobs. Both environments now have exact main branch rules, and repository release mode is `manual`. See the [cutover evidence](epic-0-deployment-verification.md).
 
 ## One-time migration setup (manual repository/account configuration)
+
+See the [2026-12-28 verification](epic-0-deployment-verification.md) for observed GitHub settings, M920 input checks, outstanding build evidence and the ordered cutover checklist. The existing credential environment is currently not main-only.
 
 ### 1. Register a separate self-hosted runner
 
@@ -33,37 +34,50 @@ The current isolated Docker build provisions Python 3.12, PlatformIO 6.1.19, gcc
 
 Confirm no licensed artwork or sensitive material was added to Git. Confirm the runner can read its private files and can reach both devices. **Do not change device provisioning, keys, save namespaces or Wi-Fi credentials.**
 
-### 3. Configure the deployment environment
+### 3. Configure the single approval and credential environments
 
-In **GoblinPet → Settings → Environments**, configure `goblin-lcd2-ota`:
+Keep the existing **`goblin-lcd2-ota`** environment as the device-secret scope:
 
-- Restrict deployments to `main`.
-- Add environment secrets `GOBLIN_ANT_IP`, `GOBLIN_CAT_IP`, `GOBLIN_ANT_MAC`, `GOBLIN_CAT_MAC`, `GOBLIN_ANT_OTA_KEY` and `GOBLIN_CAT_OTA_KEY` using existing device credentials.
-- No required reviewer or approval sentinel is needed. The environment remains the secret scope; no repository-level fallback.
+- Restrict deployments to `main`. Use the existing six environment secrets `GOBLIN_ANT_IP`, `GOBLIN_CAT_IP`, `GOBLIN_ANT_MAC`, `GOBLIN_CAT_MAC`, `GOBLIN_ANT_OTA_KEY` and `GOBLIN_CAT_OTA_KEY`. Verify the two devices have distinct IPs, MACs and keys; never copy values into repo-level secrets or Git.
+- Each device step maps only its target's secrets. Do **not** configure additional required reviewers on this credential environment if using the new single gate; verify existing settings with the owner, never weaken a live protection rule silently.
+
+Create **`goblin-lcd2-release`**, restricted to `main`, with no OTA secrets. Choose one approval mode in Settings → Secrets and variables → Actions → Variables:
+
+- **Default/manual (private repositories without required reviewers):** leave `GOBLIN_LCD2_RELEASE_MODE` unset or set it to `manual`. Push builds both images but skips the gate and OTA jobs. In the Actions run list, verify the desired main build succeeded, then select the GoblinPet deploy workflow → Run workflow, choose `main` and target, and check `approve_release`. That dispatch is the one human approval for the current main SHA. An approved manual dispatch requires an existing validated bundle; if missing, run build-only first. An unchecked dispatch only builds; stale or non-main runs cannot flash. Restrict who can dispatch/merge via repository access. This is an explicit release action rather than an independent reviewer feature.
+- **Native reviewer mode:** GitHub required reviewers for private repositories are plan-dependent; see [GitHub's environment docs](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments). Only after confirming support, configure a required reviewer on `goblin-lcd2-release`, optionally prevent self-review according to the owner's access model, and disable admin bypass where supported. Set repository variable `GOBLIN_LCD2_RELEASE_MODE=environment`. Every main push builds then waits for one approval in that environment; both device jobs follow. The gate checks the actual required-reviewer rule and recorded approval for the workflow run using the read-only Actions API, and fails closed if missing/unavailable. A manual dispatch in this mode still requires that native review. If the plan cannot provide the gate, use the explicit manual mode; never make the repository public just to obtain approval.
+
+No approval tokens or OTA secrets are passed through job outputs, cache, Docker or GitHub artifacts. Only the exact source SHA and a release-manifest fingerprint are shared as non-secret job outputs. The gate has read-only permissions; only device steps are given their own environment credentials. Confirm branch restrictions and reviewer behavior in the repository UI before the first approved release; this PR did not modify account settings.
 
 ### 4. Pull-request and main workflows
 
-`ci.yml` runs basic tests on GitHub-hosted runners for PRs. It **does not** receive or recreate the licensed private build bundle. A passing PR check is **not** evidence that full embedded firmware compiled.
+`ci.yml` runs the no-secrets host test suite on GitHub-hosted runners. It does **not** receive or recreate the licensed private build bundle. A passing PR check is **not** evidence that full embedded firmware compiled.
 
-On merge, `deploy.yml` automatically queues one M920 job using environment secrets. `scripts/goblin-lcd2/run.sh deploy`:
+The release workflow has four named jobs:
 
-1. Tests its own deployment logic and checks the triggering commit.
-2. Archives the exact **GoblinPet main commit** into isolated private work storage.
-3. Compiles and validates both LCD-2 OTA images, card art inventory and console tests.
-4. Validates shared configuration and both images; each device is authenticated and checked independently immediately before its upload.
-5. Refuses deployment if `main` advanced while the job was queued or building.
-6. Attempts Ant then Cat independently, verifies signed reboot and preserved tribe/art state, and reports failure if any selected device fails. Manual workflow dispatch can select only Ant or Cat for retry.
+1. **Build and validate both images:** `run.sh build` checks exact main, runs deployment tests, archives the triggering commit, and compiles/validates both LCD-2 images through the existing isolated Docker builder. No OTA credentials or device access. If a valid immutable bundle for this SHA already exists, reuse it; an invalid existing bundle fails instead of silently replacing it.
+2. **Approve release once:** accepts only explicit approved manual dispatch or recorded native environment review, verifies current main, and outputs the approved SHA and manifest fingerprint. No private inputs or device credentials on the hosted gate runner.
+3. **Deploy Ant** and **Deploy Cat:** both depend on build and approval only. Each invokes `run.sh deploy` with its own target, validates the selected image and frozen shared uploader/console against the approved manifest fingerprint, verifies current main and performs existing signed idle/identity/save/art checks, app-only upload, signed reboot and preservation verification. The other device is never contacted. A freshness check also runs immediately before upload. A newer push after an upload begins cannot safely retract that in-flight OTA.
 
-Private logs are stored at `~/.local/share/goblin-lcd2/build-log.*`, `ota-ant-*.log`, `ota-cat-*.log`, and `deployment-*.json`. The public logs intentionally omit credentials, LAN details and private asset contents.
+In Actions, use **Re-run failed jobs** or **Re-run job** from the failed device's job to retry that device alone. Successful build/approval are reused. The retry will fail closed if main changed, approval output is missing, or the original bundle is expired, removed or corrupted; it never rebuilds, silently uses a different artifact, or changes the successful peer. If you deliberately want a new release, select the current main and explicit target using the normal approved workflow. No arbitrary older SHA deployment. A retry of an upload that succeeded but lacked reboot verification may re-upload because running-image identity is not yet attested; it still requires fresh full preflight.
 
-### 5. Cutover
+### 4a. Private release storage and runner scaling
 
-1. Keep the old manual OTA workflow in `homelab-m920` intact during migration; it was used to successfully deploy firmware commit `f4b5180...` to both devices on December 24, 2026.
-2. Validate the imported firmware and ensure the new private runner, asset access and environment secrets are working.
-3. Merge the migration PR when the intended pets are ready; an offline pet will not block the other; deployment starts automatically.
-4. Confirm **both** signed reboot checks, firmware behavior, save integrity, and the chaotic dungeon display on each device.
-5. Only then disable the old `homelab-m920` manual Goblin LCD-2 workflow. Keep GitHub run history and the CYD repo as read-only source provenance until complete.
+Under the existing runner-owned `0700` root `~/.local/share/goblin-lcd2`, each `releases/<40-character-source-sha>/` contains **only** both validated app images, the exact `espota.py` uploader, required console code/catalog, and a private checksummed manifest. No OTA secrets or raw art inputs are copied into the release bundle. Files are staged privately, verified, and atomically renamed into place; existing SHA bundles are never overwritten. The approved fingerprint pins the manifest itself; even a recreated bundle with a different fingerprint for the same SHA cannot be used on an old job retry. `run.lock` serializes builds sharing PlatformIO cache, `releases.lock` guards immutable publication/pruning against active readers, and `deploy-ant.lock` / `deploy-cat.lock` serialize uploads only to the same device. The release workflow also uses existing non-canceling main concurrency; GitHub may replace an older pending run with a newer pending run. Every device rechecks current main before upload.
+
+Retention: keep at most 10 published SHA bundles; prune older bundles on successful new publication (also remove bundles older than 30 days then). A bundle over 30 days old is refused even if still present. Use a new reviewed main commit if the current bundle expired; do not delete/recreate it as an old job retry. An interrupted pre-publication staging directory may be removed with the build lock held, after confirming no active builder; never remove active releases. Existing private build/OTA logs and receipts remain in the runner root, subject to owner-managed retention. No GitHub artifact upload.
+
+Today all jobs use the single labelled GoblinPet M920 runner and its local store. For more runners, use the same labels only after provisioning the same private root on a trusted shared filesystem (atomic same-filesystem rename and cross-host `flock` verified, runner UID/permissions consistent, private input/cache access and LAN routes verified). Otherwise a deployment job on another runner must fail closed on missing bundle, not rebuild or access another runner's workspace. Keep all jobs on the single runner until that setup is tested.
+
+Private logs: `build-log.*`, `ota-ant-*.log`, `ota-cat-*.log`, `deployment-ant-*.json`, `deployment-cat-*.json`. Public logs omit credentials, LAN details and private content. The retained manifest fingerprint is a non-secret release identifier, not a raw artwork or firmware digest.
+
+### 5. Cutover / Epic 0 verification
+
+1. Keep the old homelab workflow intact until the new route is proven; never run both concurrently. Confirm the existing M920 runner and private inputs are ready.
+2. Confirm the repository's approval mode and both environment branch/secret settings; no new runner or credential rotation is required. Ensure the private root has capacity for retained release bundles and supports the locks.
+3. Review and explicitly authorize merging the draft. Default manual mode makes the first push a build-only run; native reviewer mode waits for approval. Validate both private images and the staged manifest after build.
+4. Only when authorized and both devices are ready, approve one release. Confirm independent job results, signed reboot, save integrity, and physical display/touch. Test failed-job retry with one device temporarily unavailable only in an explicitly authorized device test, without weakening preflight. On a single runner, jobs queue; failure must not skip the other.
+5. Only after both devices are proved on this route, deactivate redundant legacy manual OTA workflows if still active. Keep history and source provenance.
 
 ## Known limitations / follow-up work
 
-The current firmware status does **not** cryptographically attest the running Git commit. The pipeline verifies OTA image hashes before upload and signed reboot/state afterward, but does **not** independently read back the running image digest. It will re-upload Ant and Cat on each main release rather than skipping identical firmware. Implement attested firmware version/digest, skip/resume logic and better failure categories before calling the OTA system fully idempotent. Keep Wi-Fi auto-reconnect and external Ant reset access on the backlog.
+The current firmware status does **not** cryptographically attest the running Git commit. The pipeline verifies OTA image hashes before upload and signed reboot/state afterward, but does **not** independently read back the running image digest. A selected device will be re-uploaded on an approved release rather than skipped based on an unverified running version. Implement attested firmware version/digest, skip/resume logic and better failure categories before calling the OTA system fully idempotent. Keep Wi-Fi auto-reconnect and external Ant reset access on the backlog.

@@ -10,21 +10,25 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Compile Python helpers and run public unit tests
+      - name: Install pinned host coverage tool
         run: |
-          python3 -m compileall -q firmware/cyd scripts/goblin-lcd2
-          python3 -B scripts/goblin-lcd2/test_deploy.py
-          python3 -B -m unittest discover -s tests -p 'test_lcd_console.py'
-          node tests/lcd_console_test.cjs
-      - name: Verify deployment isolation
-        run: |
-          ! grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lcd2 .github/workflows/deploy.yml
-      - name: Test dungeon special-animation clipping
-        run: |
-          g++ -std=c++17 -I firmware/cyd/include tests/dungeon_special_clip_test.cpp -o "$RUNNER_TEMP/dungeon-special-clip-test"
-          "$RUNNER_TEMP/dungeon-special-clip-test"
+          python3 -m venv "$RUNNER_TEMP/goblin-coverage-venv"
+          "$RUNNER_TEMP/goblin-coverage-venv/bin/python" -m pip install -r scripts/requirements-coverage.txt
+          echo "$RUNNER_TEMP/goblin-coverage-venv/bin" >> "$GITHUB_PATH"
+      - name: Run hardware-free validation and coverage quality gate
+        run: bash scripts/validate-cloud.sh --coverage "$RUNNER_TEMP/goblin-coverage"
+      - name: Upload source coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goblinpet-host-coverage
+          path: |
+            ${{ runner.temp }}/goblin-coverage/summary.md
+            ${{ runner.temp }}/goblin-coverage/coverage.json
+          if-no-files-found: warn
+          retention-days: 14
