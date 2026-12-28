@@ -41,7 +41,7 @@ Local PlatformIO 6.1.19 / espressif32 6.9.0 build of firmware at `d8c03e8`, usin
 | Target | Application image | PlatformIO flash usage | Static RAM |
 | --- | ---: | ---: | ---: |
 | Ant | 1,222,848 bytes | 1,222,481 / 1,966,080 bytes (62.2%) | 127,036 / 327,680 bytes (38.8%) |
-| Cat | Build in progress | Pending | Pending |
+| Cat | 1,226,336 bytes | 1,225,973 / 1,966,080 bytes (62.4%) | 127,036 / 327,680 bytes (38.8%) |
 
 PlatformIO static RAM includes linked data and does not measure runtime free heap or PSRAM. Its generic board description reports an 8 MB/no-PSRAM DevKit; the project enables PSRAM and configures a 16 MB flash upload size. Verify installed capacity on hardware. The application partition is 1,966,080 bytes per OTA slot.
 
