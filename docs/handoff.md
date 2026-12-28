@@ -1,5 +1,9 @@
 # Session handoff
 
+## 2026-12-28 · Dungeon special-animation clipping
+
+Pass the display width to the special-animation renderer to fix clipping beyond the screen midpoint. The public synthetic regression covers both directions and the right edge for 40- and 46-pixel canvases. No save, identity, color, scale or gameplay changes. Physical acceptance remains pending.
+
 ## 2026-12-28 · Build-only cutover complete
 
 PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. [Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) compiled and validated both private images and published the verified bundle. Approval, Ant and Cat jobs were skipped. Read-only M920 verification confirmed the SHA identity, all six bundle file hashes and store mode 0700. Both environments restrict deployment to the exact main branch. The release environment has no secrets and repository variable `GOBLIN_LCD2_RELEASE_MODE` is `manual`. Existing device secrets were unchanged.

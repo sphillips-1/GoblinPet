@@ -42,6 +42,12 @@ for name in anim5_projectiles art_animation_public art_pack camp_care camp_motio
   "$tmp/$name"
   echo "PASS: $name"
 done
+# The display renderer regression runs on synthetic rows. Keep embedded
+# rendering outside the host-logic coverage metric, as for other display code.
+g++ -std=c++17 -I firmware/cyd/include tests/dungeon_special_clip_test.cpp -o "$tmp/dungeon_special_clip"
+"$tmp/dungeon_special_clip"
+echo 'PASS: dungeon_special_clip (renderer regression)'
+
 # This test is compile-time static_asserts only; no executable coverage.
 g++ -std=c++17 -I firmware/cyd/include -c tests/idle_clock_test.cpp -o "$tmp/idle_clock.o"
 echo 'PASS: idle_clock (compile-time)'
