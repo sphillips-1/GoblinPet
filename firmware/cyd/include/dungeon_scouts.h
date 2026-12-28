@@ -142,7 +142,7 @@ void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, 
     int specialFrame;
     const auto *special = anim4::selectClip(s.id, battle, returning, entering, tick, i, count, specialFrame);
     if (special) {
-      special->draw(row, dy, specialFrame, s.x + width/2, width, returning);
+      special->draw(row, dy, specialFrame, s.x + width/2, width, returning, displayWidth);
       continue;
     }
     const auto *variant=battle ? anim2::pick(s.id-40, (tick+4*(i%3))/12) : nullptr;

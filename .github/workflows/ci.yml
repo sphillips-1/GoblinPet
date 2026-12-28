@@ -24,3 +24,7 @@ jobs:
       - name: Verify deployment isolation
         run: |
           ! grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lcd2 .github/workflows/deploy.yml
+      - name: Test dungeon special-animation clipping
+        run: |
+          g++ -std=c++17 -I firmware/cyd/include tests/dungeon_special_clip_test.cpp -o "$RUNNER_TEMP/dungeon-special-clip-test"
+          "$RUNNER_TEMP/dungeon-special-clip-test"

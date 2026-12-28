@@ -1,13 +1,11 @@
 # Session handoff
 
-## 2026-12-24 · Continuous dungeon swarm and shared development rules
+## 2026-12-28 · Dungeon special-animation clipping
 
-Based on main commit `3702be0c1c915893d784b57a654e3238bce6f806`. [PR #9](https://github.com/sphillips-1/GoblinPet/pull/9) merged continuous, independent movement throughout dungeon travel and combat while preserving encounter timing, outcomes and save schema. The associated [main deployment run](https://github.com/sphillips-1/GoblinPet/actions/runs/51698194158) reports success.
+Based on main `239bf4440bc4f3dc40060ec58307535bca4d7add`. The approved correction passes the LCD display width to the dungeon special-animation renderer. The former default clipped special sprites beyond the midpoint of the 320-pixel row. No save, content, identity, color or scale changes are included.
 
-This documentation change imports the Homelab [agent guide](https://github.com/sphillips-1/homelab-m920/blob/main/AGENTS.md) and shared-session conventions, adapted to GoblinPet. No firmware, server, private input or workflow edits are part of this change. No new hardware checks were performed.
+The synthetic regression covers 40- and 46-pixel scout canvases, both travel directions and the right screen edge. It fails against the original source and passes with the fix. The existing dungeon host test and public deployment and console tests passed.
 
-Next: review this PR and its public checks; merge only when an automatic Cat/Ant deployment is acceptable. On both devices verify continuous movement across approach, combat and return, touch response and preserved saves. Check the [backlog](../TODO.md) against current evidence before starting another reliability or migration task.
+Both Ant and Cat compiled in an isolated local PlatformIO build using private inputs. The staged card and release-image checks passed. This is local build evidence. No hardware inspection, OTA, or deployment was performed.
 
-## Updating this file
-
-Replace the current entry when work changes hands. Include the date, goal, revision or workflow run, completed checks, unverified assumptions and next action. Keep longer history in Git and link to durable decisions. Never include private logs or credentials.
+Next: review the PR and hosted checks. Physical acceptance should verify special animations on both halves of each display and during return travel. Merging to main triggers automatic OTA, so obtain release authorization before merging.
