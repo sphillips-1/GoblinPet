@@ -1,5 +1,10 @@
 # Session handoff
 
+## 2026-12-28 · Epic 0 artwork audit
+
+Read-only manifest audit validated nine firmware inputs and 282 card files, all 291 hashes, 140 correctly sized PNG/RGB565 pairs, and no missing or extra card files. Local source inspection checked 18 classes and 100×100 frame cells. Private 320×240 source previews favor the approved Swordsman first choice provisionally, with Skeleton as fallback. Physical readability and license-document verification remain open. See [art inventory](art-inventory.md). No firmware, deployment, private assets or device state changed.
+
+
 ## 2026-12-27 · Epic 0 release pipeline implementation
 Draft PR #12 (unmerged), based on the existing main baseline `239bf4440bc4f3dc40060ec58307535bca4d7add`. Implemented independent Cat and Ant jobs with one shared validated build, one explicit approval job, selected-device credentials, private immutable release bundle / manifest fingerprint, per-device locks, bounded retention and stale-main checks before each transfer. Default private-repo mode is push-to-main build then explicit approved manual dispatch; native environment reviewers are opt-in after verifying plan and actual review history. No repository settings, firmware, device saves or provisioning changed; no authorized deployment or merge.
 

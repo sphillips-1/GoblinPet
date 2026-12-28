@@ -30,7 +30,8 @@ Cloud validation after split: 25 deployment/release tests, six console tests, No
 ## Exit criteria and remaining tasks
 - [x] Capture target design and UI decisions, deferred multiplayer boundary, baseline source review and preliminary asset/reference inventory.
 - [x] Reproducible hardware-free tests in cloud; expanded native tests, portability fixture correction, and enforced coverage reporting/quality gate in PR checks.
-- [ ] Inspect sanitized private manifest (with owner-authorized M920 access), source asset licensing and all clip dimensions; provide final existing-vs-missing shopping list.
+- [x] Audit the private manifest and local source clip dimensions, and compare Stealth candidates in 320×240 source previews. See [art inventory](art-inventory.md).
+- [ ] Verify license documents separately and complete physical Stealth readability checks. The owner authorized modification and embedding of owned art on personal devices.
 - [ ] Configure actual repository-linked Codex Cloud environment; install pinned toolchain where network policy permits; design an explicitly non-deployable synthetic asset fixture and verify both targets compile without private production art, or document limitation. Full production build remains M920-only with manifest verification.
 - [ ] Design versioned save envelope, journaled/atomic migration with separate preserved legacy banks, migration backup/rollback, checksums and fixture tests (empty, max roster, absent slots, corrupt/partial/unknown records, reboot mid-migration, repeated migration, device identity/config untouched). Get owner decision for legacy currency and eligibility mapping; migrate only in the relevant gameplay release.
 - [x] Implement split deployment workflow; mocked isolation, stale and frozen-retry checks, approval validation, retention and runner scaling documented.
