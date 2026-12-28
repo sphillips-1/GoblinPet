@@ -1,5 +1,9 @@
 # Session handoff
 
+## 2026-12-28 · Epic 0 save migration design
+
+Added a host-only versioned envelope, checksummed backups and journal, deterministic recovery and logical rollback. Owner selected discarding active legacy gold after provenance recording and preserving the current chief with future eligibility earned through new progression. The firmware does not call the migration engine. See [save migration](save-migration.md) for the contract and remaining activity handoff and hardware checks. No devices or releases were touched. PR checks provide host validation only.
+
 ## 2026-12-28 · Epic 0 read-only deployment verification
 
 For draft PR #12 at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.

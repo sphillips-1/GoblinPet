@@ -1,5 +1,10 @@
 # Operating decisions
 
+## Save migration decisions
+
+* Discard spendable legacy gold from the new save after recording provenance. Preserve original bytes in rollback banks and backups.
+* Preserve the current chief. Future eligibility requires new progression because legacy scout levels are unavailable. See [save migration](save-migration.md).
+
 | Decision | Reason and consequence |
 | --- | --- |
 | Use GitHub Actions for releases | Reviewable source and deployment history. PRs target main; main builds one private release, then uses one approval and separate device jobs (draft until cutover). Follow [deployment](deployment.md) for retries; no direct SSH deployment. |
