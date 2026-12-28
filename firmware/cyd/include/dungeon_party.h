@@ -7,9 +7,14 @@ struct Formation {
   Scout scouts[tribe::slots];
   int count = 0, width = 0;
   bool entering = false;
+  bool spacedCombat = false;
   Scout poses[tribe::slots]{};
   int order[tribe::slots]{};
   uint32_t motionTick = 0;
+
+  int visibleCount() const {
+    return spacedCombat && count > 8 ? 8 : count;
+  }
   void advance(bool battle, int target);
 
   void prepare(const tribe::Save &save) {
