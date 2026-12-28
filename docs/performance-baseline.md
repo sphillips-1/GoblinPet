@@ -34,6 +34,17 @@ Windows x64, Intel family 6 model 165, Zig C++ 0.13, `-O2`. Values are median / 
 
 The synthetic attack fixture uses one frame and omits alternate and special art. These timings exercise representative scanline loops, and are not a worst-case bound.
 
+## Private compilation
+
+Local PlatformIO 6.1.19 / espressif32 6.9.0 build of firmware at `d8c03e8`, using the existing private workspace inputs. The subsequent PR revision adds a host-only migration header without changing the firmware entry point. The private inputs were not checked against the M920 manifest, so this is local compilation evidence and does not replace the authorized runner's release validation.
+
+| Target | Application image | PlatformIO flash usage | Static RAM |
+| --- | ---: | ---: | ---: |
+| Ant | 1,222,848 bytes | 1,222,481 / 1,966,080 bytes (62.2%) | 127,036 / 327,680 bytes (38.8%) |
+| Cat | Build in progress | Pending | Pending |
+
+PlatformIO static RAM includes linked data and does not measure runtime free heap or PSRAM. Its generic board description reports an 8 MB/no-PSRAM DevKit; the project enables PSRAM and configures a 16 MB flash upload size. Verify installed capacity on hardware. The application partition is 1,966,080 bytes per OTA slot.
+
 ## Physical acceptance
 
 For each device, record firmware revision, panel rotation/color, PSRAM detected and free/largest internal and PSRAM blocks at boot and during camp, maximum roster, dungeon battle and rescue. Verify no allocation failure or reset, working touch and responsive menus. Measure frame completion intervals and render/transfer time separately over at least 30 seconds per scene, reporting median, p95 and dropped or stalled frames. Include Wi-Fi/OTA idle operation, card present/absent and return travel. Capture observations per board and compare against the baseline before accepting later epics. Instrumentation or flashing requires separate authorization.
