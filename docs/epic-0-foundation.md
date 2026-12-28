@@ -15,6 +15,9 @@ Run `bash scripts/validate-cloud.sh` from repo root on Linux with Python 3, Node
 * Nine host executable C++ tests: anim5_projectiles, art_pack, camp_care, camp_motion, encounter_packs, lift, local_tribe, nearby, wilderness. Idle-clock compile-only test passed.
 * Private-art animation fixtures (anim3_solo, anim6_pairs, animation_cache, clearing, danger, dungeon_party, interlude, rescue) are not covered by public checks; they need the generated `.pio/animation_stills.h` / other private assets. Legacy monitoring tests refer to files outside this device repository; out of scope. No full ESP32 firmware build or live testing performed. Confirm actual Codex Cloud repo environment setup and ability to run this command; do not upload private bundle to enable it.
 
+## PR coverage quality gate
+The same hardware-free PR check now instruments Python and C++ host code, with separate weighted line/branch floors and per-file line floors. Current cloud baseline: deployment 91.13% lines/70.59% branches, console 85.07% lines/84.78% branches, C++ host headers 94.59% lines. Added synthetic/mocked tests for the deployment boundaries, console HTTP control and animation parser. See [coverage](coverage.md) for scope, thresholds, local command and required check. CI coverage is not embedded firmware coverage.
+
 ## Deployment pipeline: implemented in draft, live validation pending
 The baseline main workflow is one M920 job, no extra approval, both devices attempted consecutively, and whole-job retry. Draft PR #12 now replaces that with a shared private build, one gate, and independent Ant/Cat jobs with exact SHA and immutable manifest fingerprint binding. No firmware/gameplay change, merge or device deployment has occurred.
 
@@ -26,7 +29,7 @@ Cloud validation after split: 25 deployment/release tests, six console tests, No
 
 ## Exit criteria and remaining tasks
 - [x] Capture target design and UI decisions, deferred multiplayer boundary, baseline source review and preliminary asset/reference inventory.
-- [x] Reproducible hardware-free tests in cloud; expanded native coverage and portability fixture correction.
+- [x] Reproducible hardware-free tests in cloud; expanded native tests, portability fixture correction, and enforced coverage reporting/quality gate in PR checks.
 - [ ] Inspect sanitized private manifest (with owner-authorized M920 access), source asset licensing and all clip dimensions; provide final existing-vs-missing shopping list.
 - [ ] Configure actual repository-linked Codex Cloud environment; install pinned toolchain where network policy permits; design an explicitly non-deployable synthetic asset fixture and verify both targets compile without private production art, or document limitation. Full production build remains M920-only with manifest verification.
 - [ ] Design versioned save envelope, journaled/atomic migration with separate preserved legacy banks, migration backup/rollback, checksums and fixture tests (empty, max roster, absent slots, corrupt/partial/unknown records, reboot mid-migration, repeated migration, device identity/config untouched). Get owner decision for legacy currency and eligibility mapping; migrate only in the relevant gameplay release.

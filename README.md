@@ -7,7 +7,7 @@ GoblinPet is a **device-only** Goblin Village game for the Waveshare LCD-2 **Ant
 - `firmware/cyd/` — the deployable Cat/Ant firmware, including the chaotic dungeon swarm renderer.
 - `tests/` — source and release tests.
 - `scripts/goblin-lcd2/` — isolated M920 builder, authenticated OTA tooling and deployment tests.
-- `.github/workflows/ci.yml` — safe, no-secrets PR checks on GitHub-hosted runners.
+- `.github/workflows/ci.yml` — safe, no-secrets PR checks and enforced host-code coverage on GitHub-hosted runners.
 - `.github/workflows/deploy.yml` — build on every push/merge to main, one release approval, independent Ant and Cat deployment jobs.
 - `docs/deployment.md` — mandatory one-time runner, input and environment setup.
 - `docs/legacy-goblin-camp/` — historical design notes, **not** an active server architecture.
@@ -39,5 +39,5 @@ Original/baked artwork, firmware binaries, OTA keys, Wi-Fi credentials, SD card 
 See [TODO.md](TODO.md). King and other legacy CYD projects are **out of scope**.
 
 ## Cloud development
-Run `bash scripts/validate-cloud.sh` on Linux with Python 3, Node.js and G++ (C++17) for public CI-equivalent validation. No device access or private artwork is required. This does not prove embedded firmware builds. The private build boundary and production workflow remain as documented above.
+Run `bash scripts/validate-cloud.sh` on Linux with Python 3, Node.js and G++ (C++17) for public CI-equivalent validation. No device access or private artwork is required. For the exact PR coverage gate, see [host-code coverage](docs/coverage.md). This does not prove embedded firmware builds. The private build boundary and production workflow remain as documented above.
 See [Epic 0](docs/epic-0-foundation.md), [tribal redesign](docs/tribal-redesign.md) and [art inventory](docs/art-inventory.md).

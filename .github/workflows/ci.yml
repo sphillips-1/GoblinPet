@@ -10,10 +10,25 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Run hardware-free cloud validation
-        run: bash scripts/validate-cloud.sh
+      - name: Install pinned host coverage tool
+        run: |
+          python3 -m venv "$RUNNER_TEMP/goblin-coverage-venv"
+          "$RUNNER_TEMP/goblin-coverage-venv/bin/python" -m pip install -r scripts/requirements-coverage.txt
+          echo "$RUNNER_TEMP/goblin-coverage-venv/bin" >> "$GITHUB_PATH"
+      - name: Run hardware-free validation and coverage quality gate
+        run: bash scripts/validate-cloud.sh --coverage "$RUNNER_TEMP/goblin-coverage"
+      - name: Upload source coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goblinpet-host-coverage
+          path: |
+            ${{ runner.temp }}/goblin-coverage/summary.md
+            ${{ runner.temp }}/goblin-coverage/coverage.json
+          if-no-files-found: warn
+          retention-days: 14

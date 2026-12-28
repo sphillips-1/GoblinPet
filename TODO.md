@@ -26,6 +26,8 @@
 - [ ] Keep the entire game device-side; do not reinstate the obsolete Goblin Camp server.
 
 ## Tribal redesign (approved, single-player first)
+- [x] Epic 0 — [PR host-code coverage quality gate](docs/coverage.md), baseline and reporting.
+- [ ] Verify the existing `checks` job is required on `main`; extend measured host-test scope as new game logic is added.
 - [ ] Epic 0 — [foundation](docs/epic-0-foundation.md): cloud build/test, artwork inventory, migration contract and independent release jobs.
 - [ ] Epic 1 — Rise of a Chieftain: dedicated/group training, passive indefinite progression, visual growth.
 - [ ] Epic 2 — Inner Circle: four permanent martial archetypes and elite specialists; verify legacy eligibility.
