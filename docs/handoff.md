@@ -1,5 +1,9 @@
 # Session handoff
 
+## 2026-12-28 · Dungeon combat sprite occlusion
+
+Physical Cat observation confirmed that a crowded fight can hide the leader and final boss. Combat now preserves their opaque pixels above the scout layer and separates the leader's normal-combat position from the boss. Travel and rescue layout remain unchanged. A synthetic host test covers scanline restoration. Private desktop comparisons stay outside Git. Physical acceptance and release remain pending.
+
 ## 2026-12-28 · Dungeon special-animation clipping
 
 Pass the display width to the special-animation renderer to fix clipping beyond the screen midpoint. The public synthetic regression covers both directions and the right edge for 40- and 46-pixel canvases. No save, identity, color, scale or gameplay changes. Physical acceptance remains pending.

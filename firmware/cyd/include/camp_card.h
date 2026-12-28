@@ -4,6 +4,7 @@
 #include "dungeon_party.h"
 #include "anim2_attacks.h"
 #include "anim5_projectiles.h"
+#include "combat_foreground.h"
 #endif
 
 // The poll task loads one encounter. The UI only reads the cache, never the SD bus.
@@ -212,7 +213,9 @@ class CardRaid {
 #ifdef LOCAL_CAMP
     const auto *alt = battle ? anim2::pick(campSeat == 2 ? 12 : 0, tick/16) : nullptr;
     const int half = campSeat == 2 ? 18 : 11;
-    const int anchor = party.count ? 76 : 60;
+    // Leave room between the leader's attack and the boss in normal combat.
+    // Rescue uses its existing layout and larger enemy scale.
+    const int anchor = battle && !view.rescue ? 36 : (party.count ? 76 : 60);
     const int left = view.returning ? 160 - anchor + half - heroW :
                      anchor - half + (battle ? max(0, 6 - abs(beat - 5) * 2) : 0);
     const int top = 50 - (battle && campSeat == 1 ? 3 : 0);
@@ -244,12 +247,20 @@ class CardRaid {
     }
     screen.startWrite();
     for (int y = 0; y < 84; ++y) {
+#ifdef LOCAL_CAMP
+      CombatForeground foreground;
+#endif
       for (int x = 0; x < 160; ++x) {
         unsigned p = scene.pixels[y * 160 + column[x]];
         if (battle && y >= foeTop && y < foeTop + scale*foeSize &&
             x >= foeLeft && x < foeLeft + scale*foeSize) {
           auto c = clips->foe[foe][(y-foeTop)/scale][(x-foeLeft)/scale];
-          if (c != 0xe3) p = c;
+          if (c != 0xe3) {
+            p = c;
+#ifdef LOCAL_CAMP
+            foreground.protect(x);
+#endif
+          }
         }
 #ifdef LOCAL_CAMP
         if (alt) {
@@ -259,6 +270,7 @@ class CardRaid {
             auto pixel = line[sx-alt->left];
             if (pixel!=0xf81f && y!=81) {
               row[2*x] = row[2*x+1] = pixel;
+              if (battle) foreground.protect(x);
               continue;
             }
           }
@@ -266,7 +278,12 @@ class CardRaid {
 #endif
         if (y >= top && y < top + heroH && x >= left && x < left + heroW) {
           auto c = clips->hero[hero][y - top][view.returning ? heroW - 1 - (x - left) : x - left];
-          if (c != 0xe3) p = c;
+          if (c != 0xe3) {
+            p = c;
+#ifdef LOCAL_CAMP
+            if (battle) foreground.protect(x);
+#endif
+          }
         }
         if (y == 81 && x >= 5 && x < 155) p = (x - 5) * 100 < view.progress * 150 ? 0x9e : 0x25;
         row[2*x] = row[2*x+1] = (((p >> 5) * 31 / 7) << 11) | ((((p >> 2) & 7) * 9) << 5) | ((p & 3) * 31 / 3);
@@ -275,7 +292,10 @@ class CardRaid {
       uint16_t second[320];
       memcpy(second, row, sizeof(row));
       party.draw(row, y*2, tick, battle, view.returning);
+      if (battle) foreground.restore(row, second);
       party.draw(second, y*2+1, tick, battle, view.returning);
+      // Protected pixels in the first line still contain the original sprite.
+      if (battle) foreground.restore(second, row);
       if (battle) {
         party.strikes(row, y*2, ms, 2*right + foeSize);
         party.strikes(second, y*2+1, ms, 2*right + foeSize);
