@@ -47,6 +47,9 @@ done
 g++ -std=c++17 -I firmware/cyd/include tests/dungeon_special_clip_test.cpp -o "$tmp/dungeon_special_clip"
 "$tmp/dungeon_special_clip"
 echo 'PASS: dungeon_special_clip (renderer regression)'
+g++ -std=c++17 -I firmware/cyd/include tests/dungeon_spaced_combat_test.cpp -o "$tmp/dungeon_spaced_combat"
+"$tmp/dungeon_spaced_combat"
+echo 'PASS: dungeon_spaced_combat (renderer regression)'
 
 # This test is compile-time static_asserts only; no executable coverage.
 g++ -std=c++17 -I firmware/cyd/include -c tests/idle_clock_test.cpp -o "$tmp/idle_clock.o"

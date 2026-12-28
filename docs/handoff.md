@@ -1,5 +1,9 @@
 # Session handoff
 
+## 2026-12-28 · Spaced dungeon combat
+
+Cat's physical check found that the leader still looked covered after PR #16. Normal combat now shows up to eight spaced scouts while preserving the full party count and save. Travel and rescue layouts remain unchanged. Synthetic renderer tests and private desktop comparisons cover the revision. Physical acceptance and release remain pending.
+
 ## 2026-12-28 · Dungeon combat sprite occlusion
 
 Physical Cat observation confirmed that a crowded fight can hide the leader and final boss. Combat now preserves their opaque pixels above the scout layer and separates the leader's normal-combat position from the boss. Travel and rescue layout remain unchanged. A synthetic host test covers scanline restoration. Private desktop comparisons stay outside Git. Physical acceptance and release remain pending.

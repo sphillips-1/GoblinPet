@@ -62,6 +62,22 @@ inline int approach(int from, int to, int speed) {
 }
 inline void Formation::advance(bool battle, int target) {
   ++motionTick;
+  if (battle && spacedCombat) {
+    // Keep a representative group clear of the leader and boss. The full
+    // roster remains in count and in the save, and still appears in travel.
+    constexpr int xs[] = {8, 65, 126, 188, 246, 130, 250, 0};
+    constexpr int feet[] = {76, 76, 76, 76, 76, 168, 168, 168};
+    for (int i=0; i<visibleCount(); ++i) {
+      const auto s=scouts[i];
+      auto &pos=poses[s.slot-1];
+      pos=s;
+      pos.x=uint8_t(constrain(xs[i]+swarmWave(int(motionTick%100000)+i*7,37)/25-2,
+                             0, 320-width));
+      pos.feet=uint8_t(feet[i]+swarmWave(int(motionTick%100000)+i*5,31)/50-1);
+      order[i]=i;
+    }
+    return;
+  }
   for (int i=0; i<count; ++i) {
     const auto s=scouts[i];
     auto &pos=poses[s.slot-1];
@@ -89,6 +105,7 @@ inline void Formation::advance(bool battle, int target) {
 }
 
 void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
+  const int count = visibleCount();
   for (int group = 0; group < count && group < 3; ++group) {
     int t = (ms % 1200 + 400 * group) % 1200;
     if (t < 400) continue;
@@ -135,6 +152,7 @@ void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
 void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, bool returning) const {
   using namespace clearing;
   if (!count || !width) return;
+  const int count = battle ? visibleCount() : this->count;
   for (int n=0; n<count; ++n) {
     const int i=order[n];
     const auto &s = poses[scouts[i].slot-1];

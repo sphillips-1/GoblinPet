@@ -10,4 +10,6 @@ The dungeon graphics now use a visually free-moving swarm renderer. This is a **
 
 During combat, opaque leader and boss pixels are protected when the scout layer is composited. Normal dungeon combat places the leader to the left of the boss with room for the attack animation. Travel retains the existing layout. Rescue retains its larger enemy layout.
 
+Normal dungeon combat displays up to eight scouts in spaced positions around the leader and boss. The complete roster and party count remain intact. Travel and rescue retain their existing formation behavior.
+
 The M920 has two roles only: it hosts the **separate** private GitHub Actions runner used for builds and serves the local LAN route for authenticated OTA transfer. It does not host gameplay, adventures or saves.
