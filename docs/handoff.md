@@ -1,5 +1,11 @@
 # Session handoff
 
+## 2026-12-28 · Build-only cutover complete
+
+PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. [Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) compiled and validated both private images and published the verified bundle. Approval, Ant and Cat jobs were skipped. Read-only M920 verification confirmed the SHA identity, all six bundle file hashes and store mode 0700. Both environments restrict deployment to the exact main branch. The release environment has no secrets and repository variable `GOBLIN_LCD2_RELEASE_MODE` is `manual`. Existing device secrets were unchanged.
+
+No release was dispatched or device contacted. The next separately authorized release must use the current main SHA and confirm signed reboot, save integrity, and physical display/touch. A later merge changes main and requires a fresh build-only run before an approved dispatch.
+
 ## 2026-12-28 · Synthetic firmware validation
 
 Added a Linux PR compile check and a temporary, original geometric fixture

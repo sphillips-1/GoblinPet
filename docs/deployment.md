@@ -9,7 +9,7 @@ This is the **device-side** GoblinPet project. Ant and Cat run their own game an
 - After approval, `Deploy Ant` and `Deploy Cat` have the same prerequisites and no dependency on one another. With one M920 runner they queue serially; additional identically labelled trusted runners with shared private storage can run them simultaneously.
 - Each job receives only its own device credentials and independently authenticates identity, idle game state, healthy saves/OTA and LAN MAC before upload. One failure never cancels the other. Retry only the failed job with its original approved image.
 - No canary rollout, automatic rollback, running-image attestation or atomic pair update is implemented. Private artwork, firmware, credentials and receipts remain on the M920; never upload them to GitHub artifacts.
-- This is the proposed split workflow in Epic 0 draft PR #12; the old one-job automatic deployment remains live until reviewed and merged.
+- PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. The first main run built both images and skipped approval and device jobs. Both environments now have exact main branch rules, and repository release mode is `manual`. See the [cutover evidence](epic-0-deployment-verification.md).
 
 ## One-time migration setup (manual repository/account configuration)
 
