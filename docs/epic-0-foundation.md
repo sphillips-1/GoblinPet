@@ -28,6 +28,31 @@ are permitted. The compile uses only `camp-s3-ant` and `camp-s3-cat`.
 The saved environment list currently has no GoblinPet-linked entry. Environment
 creation and repository selection remain to be performed in Codex settings.
 
+## Synthetic firmware validation
+
+The [synthetic compile check](../.github/workflows/synthetic-firmware.yml) uses a
+GitHub-hosted Linux runner, Python 3.12, PlatformIO Core 6.1.19 and the existing
+Espressif32 6.9.0 profiles. It generates original geometric placeholders in a
+temporary checkout, compiles Ant and Cat, and discards the images. It has
+read-only repository permissions, no credentials, no private inputs and no
+artifact upload. The generated headers require a synthetic-only compile flag.
+The production M920 build still requires the full private manifest and hashes.
+
+For a repository-linked Codex Cloud environment, select this repository and
+install `platformio==6.1.19` in its setup script. Provide Python 3, Node.js,
+G++ and gcov for `bash scripts/validate-cloud.sh --coverage <output-dir>`,
+with the pinned host coverage dependency from `scripts/requirements-coverage.txt`.
+Run `python scripts/validate-synthetic-firmware.py` when public package downloads
+are permitted. The compile uses only `camp-s3-ant` and `camp-s3-cat`.
+The saved environment list currently has no GoblinPet-linked entry. Environment
+creation and repository selection remain to be performed in Codex settings.
+
+[Linux PR run 52354353705](https://github.com/sphillips-1/GoblinPet/actions/runs/52354353705)
+compiled both targets at `dd258cd` with synthetic inputs. Ant used 127,036 bytes
+of static RAM and 1,223,317 bytes of flash; Cat used 127,036 and 1,226,801
+respectively. These are placeholder-build measurements. Production image size,
+runtime memory and frame timing still require separate validation.
+
 ## Cloud development validation
 Run `bash scripts/validate-cloud.sh` from repo root on Linux with Python 3, Node.js and G++ (C++17). This never initiates deployment. GitHub PR checks use it too. The existing fixture for encounter packs was renamed to avoid conflicting with libc strlcpy; idle-clock test is compiled as static_asserts. Public checks passed in the current cloud scratch environment reconstructed from repository text files:
 * Python compileall, 10 deployment helper unit tests, 6 LCD console unit tests, Node console simulation, deployment source isolation.
@@ -51,7 +76,8 @@ Cloud validation after split: 25 deployment/release tests, six console tests, No
 - [x] Reproducible hardware-free tests in cloud; expanded native tests, portability fixture correction, and enforced coverage reporting/quality gate in PR checks.
 - [x] Audit the private manifest and local source clip dimensions, and compare Stealth candidates in 320×240 source previews. See [art inventory](art-inventory.md).
 - [ ] Verify license documents separately and complete physical Stealth readability checks. The owner authorized modification and embedding of owned art on personal devices.
-- [ ] Configure actual repository-linked Codex Cloud environment; install pinned toolchain where network policy permits; design an explicitly non-deployable synthetic asset fixture and verify both targets compile without private production art, or document limitation. Full production build remains M920-only with manifest verification.
+- [x] Generate non-deployable synthetic fixtures and compile both targets on hosted Linux with the pinned toolchain. Full production build remains M920-only with manifest verification.
+- [ ] Select GoblinPet in a saved Codex Cloud environment and verify its setup in a new repository-linked task.
 - [x] Design the [save migration contract](save-migration.md) and host fixtures. Owner chose to discard active gold after recording provenance, preserve the current chief and require new progression for future eligibility. Firmware activation and hardware validation remain deferred to the relevant gameplay release.
 - [x] Implement split deployment workflow; mocked isolation, stale and frozen-retry checks, approval validation, retention and runner scaling documented.
 - [x] Verify M920 private compilation, bundle storage, main-only environments and manual build-only routing. [Cutover evidence](epic-0-deployment-verification.md) records the successful run. Live approved device jobs and physical acceptance remain separately authorized work.

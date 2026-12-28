@@ -14,14 +14,19 @@ and uses the existing Espressif32 6.9.0 profiles. It discards images and has no
 deployment credentials or artifact upload. Production manifest validation and
 the private M920 workflow remain unchanged.
 
-The fixture-generation test, nine console tests, five coverage-gate tests and
-Node console simulation passed locally. Windows cannot run the Linux
-`fcntl` release tests. The installed ESP32 compiler passed a minimal probe,
-but the Windows PlatformIO build failed with `CreateProcess: No such file or
-directory` before application compilation. Confirm both targets in the
-Linux PR check. No saved GoblinPet-linked Codex Cloud environment was listed;
-select the repository in Codex settings to establish that link. No private
-art, device contact, merge or deployment was used.
+[Synthetic Linux build 52354353705](https://github.com/sphillips-1/GoblinPet/actions/runs/52354353705)
+passed for both targets at `dd258cd`. Ant used 127,036 bytes of static RAM
+and 1,223,317 bytes of flash; Cat used 127,036 and 1,226,801 respectively.
+The [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52354353578)
+also passed. These sizes describe synthetic builds only.
+
+The Windows host passed fixture generation, nine console tests, five
+coverage-gate tests and the Node simulation. Its PlatformIO build failed with
+`CreateProcess: No such file or directory`, and Windows lacks `fcntl` for
+the release tests. Linux CI supplies the successful evidence. No saved
+GoblinPet-linked Codex Cloud environment was listed. Select the repository in
+Codex settings and verify a new linked task. No private art, device contact,
+merge or deployment was used.
 
 ## 2026-12-28 · Epic 0 read-only deployment verification
 
