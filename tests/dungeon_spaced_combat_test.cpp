@@ -1,6 +1,9 @@
 #include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <initializer_list>
+
+using std::abs;
 
 constexpr int displayWidth=320;
 constexpr uint16_t petTransparent=0xf81f;
