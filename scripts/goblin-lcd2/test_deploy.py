@@ -49,13 +49,18 @@ class Validation(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 deploy.private_ip(ip)
 
-    def test_distinct_devices(self):
-        values = {f"GOBLIN_{p}_IP": "192.168.4.1" for p in ("ANT", "CAT")}
-        values.update({f"GOBLIN_{p}_MAC": "00:11:22:33:44:55" for p in ("ANT", "CAT")})
-        values.update({f"GOBLIN_{p}_OTA_KEY": "a" * 64 for p in ("ANT", "CAT")})
-        with patch.dict(os.environ, values):
-            with self.assertRaises(RuntimeError):
-                deploy.targets()
+    def test_target_credentials_are_independent(self):
+        for pet, seat in deploy.PETS.items():
+            prefix = f"GOBLIN_{pet.upper()}_"
+            values = {prefix + "IP": "192.168.4.1", prefix + "MAC": "00:11:22:33:44:55",
+                      prefix + "OTA_KEY": "a" * 64}
+            with patch.dict(os.environ, values, clear=True):
+                self.assertEqual(deploy.target(pet)["seat"], seat)
+                with self.assertRaises(KeyError):
+                    deploy.target("cat" if pet == "ant" else "ant")
+                with patch.dict(os.environ, {prefix + "OTA_KEY": "invalid"}):
+                    with self.assertRaises(RuntimeError):
+                        deploy.target(pet)
 
     def test_idle_gate(self):
         deploy.idle(healthy())
@@ -105,38 +110,55 @@ class Validation(unittest.TestCase):
     def test_missing_device_credentials(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises((RuntimeError, KeyError)):
-                deploy.targets()
+                deploy.target("ant")
 
     def test_independent_deployments(self):
         for failed in ("ant", "cat"):
-            for failure_stage in ("preflight", "upload"):
+            for failure_stage in ("configuration", "preflight", "upload"):
                 with self.subTest(failed=failed, stage=failure_stage), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
-                    targets = {pet: {"pet": pet} for pet in deploy.PETS}
+                    def target(pet):
+                        if pet == failed and failure_stage == "configuration":
+                            raise KeyError("missing")
+                        return {"pet": pet}
                     def status(console, target):
-                        pet = target["pet"]
-                        if pet == failed and failure_stage == "preflight":
+                        if target["pet"] == failed and failure_stage == "preflight":
                             raise OSError("offline")
                         return healthy(), "192.168.4.1"
-                    def upload(source, pet, target, local_ip, private_root):
+                    def upload(source, pet, target, local_ip, private_root, espota):
                         if pet == failed and failure_stage == "upload":
                             raise RuntimeError("upload failed")
-                    with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "targets", return_value=targets), patch.object(deploy, "verify_image", return_value="digest"), patch.object(deploy, "status", side_effect=status), patch.object(deploy, "upload", side_effect=upload) as uploader, patch.object(deploy, "check_reboot"), patch.object(deploy.time, "sleep"):
+                    with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "target", side_effect=target), patch.object(deploy, "verify_image", return_value="digest"), patch.object(deploy, "status", side_effect=status), patch.object(deploy, "upload", side_effect=upload) as uploader, patch.object(deploy, "check_reboot"), patch.object(deploy.time, "sleep"):
                         with self.assertRaises(RuntimeError):
-                            deploy.deploy(root, root)
-                    receipt = json.loads(next(root.glob("deployment-*.json")).read_text())
-                    other = "cat" if failed == "ant" else "ant"
-                    self.assertEqual(receipt["status"], "partial deployment")
-                    self.assertEqual(receipt["devices"][failed]["status"], "failed")
-                    self.assertEqual(receipt["devices"][other]["status"], "verified reboot")
+                            deploy.deploy(root, root, failed, before_upload=lambda: None, espota=root / "espota.py")
+                        other = "cat" if failed == "ant" else "ant"
+                        deploy.deploy(root, root, other, before_upload=lambda: None, espota=root / "espota.py")
+                    for pet in deploy.PETS:
+                        receipt = json.loads(next(root.glob(f"deployment-{pet}-*.json")).read_text())
+                        self.assertEqual(set(receipt["devices"]), {pet})
+                        self.assertEqual(receipt["devices"][pet]["status"], "failed" if pet == failed else "verified reboot")
                     self.assertIn(other, [call.args[1] for call in uploader.call_args_list])
 
     def test_selected_device_only(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "targets", return_value={pet: {} for pet in deploy.PETS}), patch.object(deploy, "verify_image", return_value="digest"), patch.object(deploy, "status", return_value=(healthy(), "192.168.4.1")), patch.object(deploy, "upload") as uploader, patch.object(deploy, "check_reboot"), patch.object(deploy.time, "sleep"):
-                deploy.deploy(root, root, "cat")
+            with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "target", return_value={}) as target, patch.object(deploy, "verify_image", return_value="digest") as verify, patch.object(deploy, "status", return_value=(healthy(), "192.168.4.1")), patch.object(deploy, "upload") as uploader, patch.object(deploy, "check_reboot"), patch.object(deploy.time, "sleep"):
+                deploy.deploy(root, root, "cat", before_upload=lambda: None, espota=root / "espota.py")
+            target.assert_called_once_with("cat")
+            self.assertEqual([call.args[1] for call in verify.call_args_list], ["cat"])
             self.assertEqual([call.args[1] for call in uploader.call_args_list], ["cat"])
+
+    def test_stale_main_after_preflight_blocks_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def stale():
+                raise RuntimeError("main advanced")
+            with patch.dict(os.environ, {"SOURCE_SHA": "a" * 40}), patch.object(deploy, "load_console"), patch.object(deploy, "target", return_value={}), patch.object(deploy, "verify_image", return_value="digest"), patch.object(deploy, "status", return_value=(healthy(), "192.168.4.1")), patch.object(deploy, "upload") as uploader:
+                with self.assertRaises(RuntimeError):
+                    deploy.deploy(root, root, "ant", before_upload=stale, espota=root / "espota.py")
+                uploader.assert_not_called()
+            receipt = json.loads(next(root.glob("deployment-ant-*.json")).read_text())
+            self.assertEqual(receipt["devices"]["ant"]["stage"], "release freshness")
 
 
 if __name__ == "__main__":

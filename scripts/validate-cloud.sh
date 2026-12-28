@@ -9,7 +9,7 @@ for command in python3 node g++; do
 done
 export PYTHONPYCACHEPREFIX="$tmp/pycache"
 python3 -m compileall -q firmware/cyd scripts/goblin-lcd2
-python3 -B scripts/goblin-lcd2/test_deploy.py
+python3 -B -m unittest discover -s scripts/goblin-lcd2 -p 'test_*.py'
 python3 -B -m unittest discover -s tests -p 'test_lcd_console.py'
 node tests/lcd_console_test.cjs
 if grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lcd2 .github/workflows/deploy.yml; then

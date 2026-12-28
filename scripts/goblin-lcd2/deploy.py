@@ -119,18 +119,15 @@ def load_console(source):
     return lcd_console
 
 
-def targets():
-    result = {}
-    for pet, seat in PETS.items():
-        prefix = f"GOBLIN_{pet.upper()}_"
-        ip = private_ip(os.environ[prefix + "IP"])
-        mac = os.environ[prefix + "MAC"].lower()
-        key = os.environ[prefix + "OTA_KEY"]
-        require(re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac), "Invalid expected MAC")
-        require(re.fullmatch(r"[0-9a-f]{64}", key), "Invalid device OTA key")
-        result[pet] = dict(ip=ip, mac=mac, key=key, seat=seat)
-    require(all(result["ant"][k] != result["cat"][k] for k in ("ip", "mac", "key")), "Device IPs, MACs and keys must be distinct")
-    return result
+def target(pet):
+    require(pet in PETS, "Unsupported device")
+    prefix = f"GOBLIN_{pet.upper()}_"
+    ip = private_ip(os.environ[prefix + "IP"])
+    mac = os.environ[prefix + "MAC"].lower()
+    key = os.environ[prefix + "OTA_KEY"]
+    require(re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac), "Invalid expected MAC")
+    require(re.fullmatch(r"[0-9a-f]{64}", key), "Invalid device OTA key")
+    return dict(ip=ip, mac=mac, key=key, seat=PETS[pet])
 
 
 def command_json(*args):
@@ -189,9 +186,9 @@ def check_reboot(before, after):
     require(after.get("artPending") == 0, "Pending artwork after update")
 
 
-def upload(source, pet, target, local_ip, private_root):
+def upload(source, pet, target, local_ip, private_root, espota):
     # Pass the key in-process, never in argv or public Actions logs.
-    path = Path(os.environ["PLATFORMIO_CORE_DIR"]) / "packages/framework-arduinoespressif32/tools/espota.py"
+    path = espota
     spec = importlib.util.spec_from_file_location("goblin_espota", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -212,69 +209,63 @@ def upload(source, pet, target, local_ip, private_root):
     require(code == 0, f"{pet} OTA failed; inspect private runner log")
 
 
-def deploy(source, private_root, selection="both"):
+def deploy(source, private_root, pet, *, before_upload, espota):
+    """Exactly one device per job; no peer credentials or connection required."""
+    require(pet in PETS, "Invalid device selection")
     console = load_console(source)
-    devices = targets()
-    hashes = {pet: verify_image(image_path(source, pet), pet) for pet in PETS}
-    record = {"source_sha": os.environ["SOURCE_SHA"], "images": hashes, "devices": {}, "status": "preflight"}
-    receipt = private_root / f"deployment-{time.time_ns()}.json"
+    image_hash = verify_image(image_path(source, pet), pet)
+    record = {"source_sha": os.environ["SOURCE_SHA"], "images": {pet: image_hash},
+              "devices": {pet: {"status": "preflight"}}, "status": "deploying"}
+    receipt = private_root / f"deployment-{pet}-{time.time_ns()}.json"
     def persist():
         receipt.write_text(json.dumps(record, indent=2) + "\n")
     persist()
-    require(selection in ("both", *PETS), "Invalid device selection")
-    selected = [pet for pet in PETS if selection in ("both", pet)]
-    failures = []
-    record["status"] = "deploying"
-    persist()
-    for pet in selected:
-        target = devices[pet]
+    stage = "configuration"
+    print(f"::group::Deploy {pet}", flush=True)
+    try:
+        device = target(pet)
         stage = "preflight"
-        record["devices"][pet] = {"status": stage}
+        before, local_ip = status(console, device)
+        record["devices"][pet]["before"] = before
         persist()
-        print(f"::group::Deploy {pet}", flush=True)
-        try:
-            before, local_ip = status(console, target)
-            record["devices"][pet]["before"] = before
-            persist()
-            idle(before)
-            stage = "upload"
-            record["devices"][pet] = {"status": "uploading", "before": before}
-            persist()
-            upload(source, pet, target, local_ip, private_root)
-            record["devices"][pet]["status"] = "upload accepted"
-            persist()
-            stage = "post-reboot verification"
-            deadline = time.monotonic() + 120
-            while True:
-                time.sleep(4)
-                try:
-                    after, _ = status(console, target)
-                    check_reboot(before, after)
-                    break
-                except (OSError, RuntimeError, ValueError):
-                    if time.monotonic() >= deadline:
-                        raise
-            record["devices"][pet].update(status="verified reboot", after=after)
-            persist()
-            print(f"{pet}: authenticated upload and signed post-reboot checks passed", flush=True)
-        except Exception as exc:
-            failures.append(pet)
-            record["devices"][pet].update(status="failed", stage=stage, error_type=type(exc).__name__)
-            reason = exc.check if isinstance(exc, CheckFailed) else type(exc).__name__
-            record["devices"][pet]["failed_check"] = reason
-            persist()
-            print(f"::error::{pet}: {stage} failed: {reason}; inspect private receipt", flush=True)
-        finally:
-            print("::endgroup::", flush=True)
-    record["status"] = ("failed" if len(failures) == len(selected) else "partial deployment") if failures else ("both verified reboot" if selection == "both" else "selected device verified reboot")
-    persist()
-    print("Deployment summary: " + ", ".join(f"{pet}: {record['devices'][pet]['status']}" for pet in selected), flush=True)
-    require(not failures, "One or more selected devices failed")
+        idle(before)
+        # A retry or a slow preflight must never upload an old main SHA.
+        stage = "release freshness"
+        before_upload()
+        stage = "upload"
+        record["devices"][pet]["status"] = "uploading"
+        persist()
+        upload(source, pet, device, local_ip, private_root, espota)
+        record["devices"][pet]["status"] = "upload accepted"
+        persist()
+        stage = "post-reboot verification"
+        deadline = time.monotonic() + 120
+        while True:
+            time.sleep(4)
+            try:
+                after, _ = status(console, device)
+                check_reboot(before, after)
+                break
+            except (OSError, RuntimeError, ValueError):
+                if time.monotonic() >= deadline:
+                    raise
+        record["devices"][pet].update(status="verified reboot", after=after)
+        record["status"] = "selected device verified reboot"
+        print(f"{pet}: authenticated upload and signed post-reboot checks passed", flush=True)
+    except Exception as exc:
+        reason = exc.check if isinstance(exc, CheckFailed) else type(exc).__name__
+        record["devices"][pet].update(status="failed", stage=stage, error_type=type(exc).__name__, failed_check=reason)
+        record["status"] = "failed"
+        print(f"::error::{pet}: {stage} failed: {reason}; inspect private receipt", flush=True)
+        raise RuntimeError("Selected device failed") from None
+    finally:
+        persist()
+        print("::endgroup::", flush=True)
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=("build", "report", "deploy"))
+    p.add_argument("mode", choices=("build", "report"))
     p.add_argument("source", type=Path)
     p.add_argument("private", type=Path, nargs="?")
     a = p.parse_args()
@@ -286,8 +277,6 @@ def main():
                 path = image_path(a.source, pet)
                 verify_image(path, pet)
                 print(f"{pet}: {path.stat().st_size} bytes, verified OTA image")
-        else:
-            deploy(a.source, a.private, os.environ.get("GOBLIN_DEPLOY_TARGET", "both"))
     except Exception as exc:
         # Build diagnostics are already redirected privately; avoid exposing IPs,
         # secret values or private paths from third-party errors in Actions logs.

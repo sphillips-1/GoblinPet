@@ -2,10 +2,11 @@
 
 ## Migration / deployment
 - [ ] Register and test a **dedicated GoblinPet repository runner** on the M920 (separate from the existing homelab-m920 runner).
-- [ ] Configure `goblin-lcd2-ota` in **this repository** with main-only releases, and environment secrets.
+- [ ] Verify existing main-only `goblin-lcd2-ota` environment secrets and configure the single `goblin-lcd2-release` gate / approval mode in this repository.
 - [ ] Verify the existing private art input bundle and Docker/PlatformIO access under the new runner account.
 - [ ] Run full private firmware build from GoblinPet and confirm both Cat and Ant binaries are valid.
-- [ ] Merge migration PR only after the required environment and runner are ready; verify automatic push-to-main trigger.
+- [x] Implement split release jobs, immutable private artifacts and mocked per-device retry/isolation checks in Epic 0 draft.
+- [ ] Verify actual M920 private release build/storage, gate configuration and GitHub job routing; explicitly approve merge and first OTA before live cutover.
 - [ ] Deploy from GoblinPet and perform on-device visual, touch, save and OTA acceptance tests.
 - [ ] Disable the old M920 manual Goblin Village OTA workflow **after** the new route is proven. Keep its deployment history.
 - [ ] Preserve or migrate relevant filtered Git history from CYD, if desired; source snapshot and provenance are already retained.
@@ -13,7 +14,7 @@
 ## Reliability
 - [ ] Implement automatic Wi-Fi reconnect and network recovery on Cat and Ant; Ant previously required a hardware reset.
 - [ ] Add firmware build identity reporting (Git main SHA) in signed status for verified idempotent/skipped OTA deployments.
-- [ ] Add automatic attested resume/skip logic; independent device attempts and manual single-device retries are implemented.
+- [ ] Add automatic attested resume/skip logic; independent per-device jobs and frozen-artifact retries implemented in draft; live acceptance pending.
 - [ ] Improve stage-specific, sanitized deployment errors and private runner diagnostics.
 - [ ] Add bounded OTA transfer retry strategy that never flashes without full preflight, correct device identity and idle/safe state.
 - [ ] Evaluate Cat's weak Wi-Fi signal during OTA (previously roughly -82 dBm).

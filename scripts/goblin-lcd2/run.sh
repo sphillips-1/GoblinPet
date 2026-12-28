@@ -2,23 +2,37 @@
 # Trusted main workflow only. Never publish licensed firmware as an artifact.
 set -euo pipefail
 umask 077
-mode=${1:?validate or deploy}
-[[ "$mode" == validate || "$mode" == deploy ]] || exit 2
+mode=${1:?build or deploy}
+[[ "$mode" == build || "$mode" == deploy ]] || exit 2
 [[ ${SOURCE_SHA:-} =~ ^[0-9a-f]{40}$ ]] || { echo 'Use an exact lowercase source commit SHA.'; exit 2; }
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-python3 -B "$script_dir/test_deploy.py"
 private_root="$HOME/.local/share/goblin-lcd2"
-[[ -d "$private_root/inputs" ]] || { echo 'Private LCD-2 input bundle missing; see the runbook.'; exit 2; }
+[[ -d "$private_root" && ! -L "$private_root" ]] || { echo 'Private LCD-2 root missing; see runbook.'; exit 2; }
 [[ $(stat -c %u "$private_root") == $(id -u) && $(stat -c %a "$private_root") == 700 ]] || { echo 'Private LCD-2 root must be owned by the runner, mode 0700.'; exit 2; }
-exec 9>"$private_root/run.lock"
-flock -n 9 || { echo 'Another LCD-2 run is active.'; exit 2; }
-work=$(mktemp -d "$private_root/build.XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
-# Keep all build logs local because the firmware source depends on licensed data.
-log=$(mktemp "$private_root/build-log.XXXXXXXX")
 repo_root=$(git -C "$script_dir" rev-parse --show-toplevel)
 [[ $(git -C "$repo_root" rev-parse HEAD) == "$SOURCE_SHA" ]] || { echo 'Checkout commit differs from requested source SHA.'; exit 2; }
-[[ ${GITHUB_REPOSITORY:-sphillips-1/GoblinPet} == sphillips-1/GoblinPet ]] || { echo 'Wrong deployment repository.'; exit 2; }
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == sphillips-1/GoblinPet && ${GITHUB_REF:-} == refs/heads/main ]] || { echo 'Only the trusted GoblinPet main Actions workflow may release.'; exit 2; }
+if [[ "$mode" == deploy ]]; then
+  exec python3 -B "$script_dir/release.py" deploy "$private_root"
+fi
+python3 -B -m unittest discover -s "$script_dir" -p 'test_*.py'
+python3 -B "$script_dir/release.py" check-main
+# Serialize access to the shared PlatformIO build cache, not independent OTA jobs.
+exec 9>"$private_root/run.lock"
+flock 9
+python3 -B "$script_dir/release.py" check-main
+if python3 -B "$script_dir/release.py" available "$private_root"; then
+  python3 -B "$script_dir/release.py" identify "$private_root"
+  exit 0
+else
+  result=$?
+  [[ "$result" == 3 ]] || exit "$result"
+fi
+[[ ${GOBLIN_REQUIRE_EXISTING_BUNDLE:-false} != true ]] || { echo 'No existing validated main bundle; run build-only first, then approve release.'; exit 2; }
+[[ -d "$private_root/inputs" ]] || { echo 'Private LCD-2 input bundle missing; see the runbook.'; exit 2; }
+work=$(mktemp -d "$private_root/build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+log=$(mktemp "$private_root/build-log.XXXXXXXX")
 echo 'Staging trusted GoblinPet commit.'
 mkdir -p "$work/source"
 git -C "$repo_root" archive "$SOURCE_SHA" | tar -x -C "$work/source"
@@ -47,33 +61,7 @@ if ! docker run --rm --init --user "$(id -u):$(id -g)" \
 fi
 echo 'Both LCD-2 targets built; staged card and source tests passed.'
 python3 "$script_dir/deploy.py" report "$work/source"
-if [[ "$mode" == deploy ]]; then
-  # A queued deployment must not deploy an older commit after main advances.
-  # Read the private repository's main tip without exposing the token to Docker.
-  python3 - <<'PY'
-import json
-import os
-import urllib.request
-
-expected = os.environ["SOURCE_SHA"]
-token = os.environ.get("GOBLINPET_READ_TOKEN", "")
-if not token:
-    raise SystemExit("Missing GitHub read token; refusing deployment.")
-req = urllib.request.Request(
-    "https://api.github.com/repos/sphillips-1/GoblinPet/branches/main",
-    headers={
-        "Authorization": "Bearer " + token,
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "GoblinPet-deploy",
-    },
-)
-try:
-    with urllib.request.urlopen(req, timeout=15) as response:
-        actual = json.load(response)["commit"]["sha"]
-except Exception:
-    raise SystemExit("Could not verify current main; refusing deployment.")
-if actual != expected:
-    raise SystemExit("Main advanced since this workflow started; refusing stale deployment.")
-PY
-  python3 "$script_dir/deploy.py" deploy "$work/source" "$private_root"
-fi
+# Freeze the actual uploader along with the application binaries and console.
+python3 -B "$script_dir/release.py" publish "$private_root" "$work/source" \
+  "$PLATFORMIO_CORE_DIR/packages/framework-arduinoespressif32/tools/espota.py"
+python3 -B "$script_dir/release.py" identify "$private_root"
