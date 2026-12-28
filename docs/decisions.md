@@ -1,12 +1,24 @@
 # Operating decisions
 
+## Save migration decisions
+
+* Discard spendable legacy gold from the new save after recording provenance. Preserve original bytes in rollback banks and backups.
+* Preserve the current chief. Future eligibility requires new progression because legacy scout levels are unavailable. See [save migration](save-migration.md).
+
 | Decision | Reason and consequence |
 | --- | --- |
-| Use GitHub Actions for releases | Reviewable source and deployment history. PRs target main; main releases use one automatic Cat/Ant job. Follow [deployment](deployment.md) for retries; no direct SSH deployment. |
+| Use GitHub Actions for releases | Reviewable source and deployment history. PRs target main; main builds one private release, then uses one approval and separate device jobs (draft until cutover). Follow [deployment](deployment.md) for retries; no direct SSH deployment. |
 | Keep gameplay device-side | Ant and Cat run their own game and saves. M920 is only the trusted build/OTA runner; King and Browser Camp are not release targets here. See [architecture](architecture.md). |
 | Separate source and persistent/private data | A clean checkout must reproduce the build when authorized private inputs are available, without exposing game saves, private artwork, firmware images or credentials. |
 | Keep device identities and save/content compatibility stable | Do not change firmware paths, save namespaces or established identifiers without an explicit compatibility plan. Version save, content and protocol independently. |
-| Deploy both pets in a single workflow job, not an atomic update | Each pet independently passes signed identity and safe-state checks. One failure need not block the other; do not claim both succeeded if only one did. |
+| Deploy pets in separate jobs, not an atomic update | Supersedes the legacy one-job workflow after cutover. Shared build and approval; each pet independently validates signed identity and safe state. Retry only the failed job using the approved bundle. |
 | Treat the dungeon swarm as presentation | [PR #9](https://github.com/sphillips-1/GoblinPet/pull/9) changes movement across travel and combat, not gameplay rules, outcomes or save formats. |
 
 For a new decision, record the constraint, chosen approach, tradeoff and supporting issue or commit. Include discarded alternatives only when there is evidence for them.
+
+## Approved 2026-12-27 target decisions (not yet deployed)
+* Single-player first; no new multiplayer until both children's single-player experience is complete and accepted. The four archetypes, one Chieftain, three lieutenants and their warbands are the core. See [tribal redesign](tribal-redesign.md).
+* Cloud development and hardware-free validation; licensed private inputs and production builds/releases remain on trusted M920.
+* Supersede the current one-job release design only after tested refactor: single release approval, independent Cat/Ant jobs parallel-eligible on the existing runner pool (one runner today), exact original validated artifacts and individual retry. See [Epic 0 gap](epic-0-foundation.md). The draft runbook now documents the implemented split; live main remains on the old workflow until merged.
+* Keep device credentials scoped to the existing main-only `goblin-lcd2-ota` environment, not repo secrets or a private credential handoff. One separate `goblin-lcd2-release` approval job; default explicit manual dispatch for private repos without required reviewers, opt-in native review only when actually configured and recorded. Main builds automatically in either mode, but never auto-flashes in manual mode. Approval and retry pin both source SHA and immutable manifest fingerprint. Private files stay on the trusted M920, with 10-bundle / 30-day retention and per-device locks. See [deployment](deployment.md).
+* Use the existing PR `checks` job for separate host-code coverage floors: deployment Python 85% lines/65% branches, console Python 80% lines/75% branches, C++ host headers 90% lines, plus individual Python 80% and C++ 65% line floors. Fail on missing tracked coverage. Keep the scope honest and add newly testable headers to it; do not claim full ESP32 or private-art coverage. See [coverage](coverage.md).

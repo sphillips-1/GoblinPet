@@ -125,3 +125,58 @@ class ConsoleTests(unittest.TestCase):
         for assets in ({}, {'room65': b'x'}, {'cat_attack': b'x'}):
             with self.assertRaises(ValueError):
                 art.pack(1, **assets)
+
+
+class ConsoleHttpTests(unittest.TestCase):
+    """Exercise the local HTTP boundary without opening a socket or browser."""
+    def handler(self, *, path="/", headers=None, body=b'{}'):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        h = object.__new__(lcd.Console)
+        h.path = path
+        h.server = SimpleNamespace(host="127.0.0.1:1234", token="fixture-token", target=("192.168.1.10", 2, b"fixture"))
+        h.headers = {"Host": h.server.host, "Origin": "http://" + h.server.host,
+                     "Authorization": h.server.token, "Content-Length": str(len(body))}
+        if headers:
+            h.headers.update(headers)
+        h.rfile = io.BytesIO(body)
+        h.wfile = io.BytesIO()
+        h.send_error, h.send_response, h.send_header, h.end_headers = Mock(), Mock(), Mock(), Mock()
+        return h
+
+    def test_get_host_and_security_headers(self):
+        h = self.handler()
+        h.do_GET()
+        h.send_response.assert_called_once_with(200)
+        h.send_header.assert_any_call("Cache-Control", "no-store")
+        self.assertTrue(any(c.args[0] == "Content-Security-Policy" for c in h.send_header.call_args_list))
+        self.assertIn(b"<script>", h.wfile.getvalue())
+        for h in (self.handler(path="/unknown"), self.handler(headers={"Host": "unexpected"})):
+            h.do_GET()
+            h.send_error.assert_called_once_with(404)
+
+    def test_post_rejects_wrong_origin_host_or_token(self):
+        for headers in ({"Host": "bad"}, {"Origin": "http://bad"}, {"Authorization": "bad"}):
+            with self.subTest(headers=headers), patch.object(lcd, "command") as command:
+                h = self.handler(headers=headers)
+                h.do_POST()
+                h.send_error.assert_called_once_with(403)
+                command.assert_not_called()
+
+    def test_post_success_and_validation_failures(self):
+        h = self.handler(body=b'{"action":"status"}')
+        with patch.object(lcd, "command", return_value={"ok": True}) as command:
+            h.do_POST()
+            command.assert_called_once_with(*h.server.target, {"action": "status"})
+        h.send_response.assert_called_once_with(200)
+        self.assertEqual(len(json.loads(h.wfile.getvalue())["catalog"]), 65)
+        for h in (self.handler(headers={"Content-Length": "0"}), self.handler(body=b'{invalid')):
+            with patch.object(lcd, "command") as command:
+                h.do_POST()
+                command.assert_not_called()
+            h.send_response.assert_called_once_with(400)
+            self.assertIn("error", json.loads(h.wfile.getvalue()))
+        h = self.handler()
+        with patch.object(lcd, "command", side_effect=OSError("fixture offline")):
+            h.do_POST()
+        h.send_response.assert_called_once_with(400)

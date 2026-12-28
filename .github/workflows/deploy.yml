@@ -10,34 +10,119 @@ on:
         type: choice
         options: [both, ant, cat]
         default: both
+      approve_release:
+        description: Approve current main for OTA (manual approval mode)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# One automatic release job for BOTH devices; no canary and no per-device gates.
+# Do not interrupt an in-flight upload. The latest-main check also blocks stale
+# retries; GitHub can supersede older pending runs in this concurrency group.
 concurrency:
   group: goblinpet-ota-main
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
+    name: Build and validate both images
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, m920, goblinpet]
-    environment: goblin-lcd2-ota
     timeout-minutes: 40
+    outputs:
+      release_fingerprint: ${{ steps.build.outputs.release_fingerprint }}
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Build, validate and deploy this exact main commit
+      - name: Build or reuse immutable private release
+        id: build
         env:
-          GOBLIN_DEPLOY_TARGET: ${{ inputs.target || 'both' }}
           SOURCE_SHA: ${{ github.sha }}
           GOBLINPET_READ_TOKEN: ${{ github.token }}
+          GOBLIN_REQUIRE_EXISTING_BUNDLE: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_release && vars.GOBLIN_LCD2_RELEASE_MODE != 'environment' }}
+        run: bash scripts/goblin-lcd2/run.sh build
+
+  approve:
+    name: Approve release once
+    needs: build
+    # Default for private repositories without native required reviewers: a
+    # push builds only; an explicit dispatch is the single human approval.
+    if: github.ref == 'refs/heads/main' && (vars.GOBLIN_LCD2_RELEASE_MODE == 'environment' || (github.event_name == 'workflow_dispatch' && inputs.approve_release))
+    runs-on: ubuntu-latest
+    environment: goblin-lcd2-release
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      approved_sha: ${{ steps.gate.outputs.approved_sha }}
+      approved_fingerprint: ${{ steps.gate.outputs.approved_fingerprint }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify approval and current main
+        id: gate
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
+          GOBLIN_RELEASE_FINGERPRINT: ${{ needs.build.outputs.release_fingerprint }}
+          GOBLIN_RELEASE_MODE: ${{ vars.GOBLIN_LCD2_RELEASE_MODE || 'manual' }}
+          GOBLIN_APPROVE_RELEASE: ${{ inputs.approve_release }}
+        run: |
+          python3 -B scripts/goblin-lcd2/release.py approve
+          echo "approved_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "approved_fingerprint=$GOBLIN_RELEASE_FINGERPRINT" >> "$GITHUB_OUTPUT"
+
+  deploy-ant:
+    name: Deploy Ant
+    needs: [build, approve]
+    if: github.ref == 'refs/heads/main' && (inputs.target == 'ant' || inputs.target == 'both' || github.event_name == 'push')
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    # Existing main-only credential scope; no additional required reviewer.
+    environment: goblin-lcd2-ota
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Deploy and verify Ant only
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLIN_APPROVED_SHA: ${{ needs.approve.outputs.approved_sha }}
+          GOBLIN_APPROVED_FINGERPRINT: ${{ needs.approve.outputs.approved_fingerprint }}
+          GOBLIN_DEPLOY_TARGET: ant
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
           GOBLIN_ANT_IP: ${{ secrets.GOBLIN_ANT_IP }}
-          GOBLIN_CAT_IP: ${{ secrets.GOBLIN_CAT_IP }}
           GOBLIN_ANT_MAC: ${{ secrets.GOBLIN_ANT_MAC }}
-          GOBLIN_CAT_MAC: ${{ secrets.GOBLIN_CAT_MAC }}
           GOBLIN_ANT_OTA_KEY: ${{ secrets.GOBLIN_ANT_OTA_KEY }}
+        run: bash scripts/goblin-lcd2/run.sh deploy
+
+  deploy-cat:
+    name: Deploy Cat
+    needs: [build, approve]
+    if: github.ref == 'refs/heads/main' && (inputs.target == 'cat' || inputs.target == 'both' || github.event_name == 'push')
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    environment: goblin-lcd2-ota
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Deploy and verify Cat only
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLIN_APPROVED_SHA: ${{ needs.approve.outputs.approved_sha }}
+          GOBLIN_APPROVED_FINGERPRINT: ${{ needs.approve.outputs.approved_fingerprint }}
+          GOBLIN_DEPLOY_TARGET: cat
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
+          GOBLIN_CAT_IP: ${{ secrets.GOBLIN_CAT_IP }}
+          GOBLIN_CAT_MAC: ${{ secrets.GOBLIN_CAT_MAC }}
           GOBLIN_CAT_OTA_KEY: ${{ secrets.GOBLIN_CAT_OTA_KEY }}
         run: bash scripts/goblin-lcd2/run.sh deploy

@@ -1,0 +1,2 @@
+# Host-only PR coverage tooling; no device/build dependency.
+coverage==7.10.7

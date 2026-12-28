@@ -10,7 +10,7 @@ The [public workflow](../.github/workflows/ci.yml) intentionally has no private 
 
 ## One device is unavailable during OTA
 
-Check each device's signed preflight and post-reboot status independently. Use the documented single-device workflow dispatch for retries. A partial pair update is possible; never treat a failed pair job as proof that neither device was updated. Consult [deployment](deployment.md), and use authenticated identity rather than trusting an old IP alone.
+Check each device's signed preflight and post-reboot status independently. After the split workflow cutover, re-run only the failed device job; its previous approved source SHA and release fingerprint must still match the private bundle. Use an explicit target-only dispatch for a new release, not a silent rebuild on retry. A partial pair update is possible; never treat failure as proof neither device was updated. Consult [deployment](deployment.md), and use authenticated identity rather than trusting an old IP alone.
 
 ## Wireless recovery and physical reset
 
