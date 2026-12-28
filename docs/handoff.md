@@ -1,5 +1,9 @@
 # Session handoff
 
+## 2026-12-28 · Epic 0 read-only deployment verification
+
+For draft PR #12 at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
+
 ## 2026-12-28 · Epic 0 artwork audit
 
 Read-only manifest audit validated nine firmware inputs and 282 card files, all 291 hashes, 140 correctly sized PNG/RGB565 pairs, and no missing or extra card files. Local source inspection checked 18 classes and 100×100 frame cells. Private 320×240 source previews favor the approved Swordsman first choice provisionally, with Skeleton as fallback. Physical readability and license-document verification remain open. See [art inventory](art-inventory.md). No firmware, deployment, private assets or device state changed.

@@ -13,6 +13,8 @@ This is the **device-side** GoblinPet project. Ant and Cat run their own game an
 
 ## One-time migration setup (manual repository/account configuration)
 
+See the [2026-12-28 verification](epic-0-deployment-verification.md) for observed GitHub settings, M920 input checks, outstanding build evidence and the ordered cutover checklist. The existing credential environment is currently not main-only.
+
 ### 1. Register a separate self-hosted runner
 
 The existing M920 GitHub Actions runner is registered to `homelab-m920` and is **not automatically shared** with a new repository.
