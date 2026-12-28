@@ -23,3 +23,11 @@ No production build, release dispatch, approval, merge, protection change, secre
 3. Confirm the private root, manifest and available disk again. Confirm runner online and label match. Review the exact PR head and successful checks. Obtain explicit merge authorization. A merge to main replaces the old workflow; in manual mode the push should build both images and skip approval and both device jobs. Monitor the Actions job summary and verify the exact main SHA and validated private bundle fingerprint. If the build fails, diagnose privately and stop before release.
 4. With separate release authorization and both devices safely idle, dispatch the current main with `approve_release` checked and the intended target. The manual path requires the existing same-SHA bundle. Verify one gate and the intended independent device jobs. Native mode requires the recorded reviewer approval instead. Never dispatch an arbitrary SHA or run a production build over SSH.
 5. Verify each selected job's signed identity, MAC, idle/save/art checks, upload and signed reboot. Observe physical display, touch and preserved saves separately. On a failed job, use the failed-job retry only while main and the approved bundle fingerprint remain unchanged. A successful peer must not be rerun. Any deliberate offline-device test requires separate authorization.
+
+## Cutover result
+
+PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. Both environments were configured with an exact `main` branch rule. The release environment has no secrets and the repository release mode is `manual`. Device secrets were left unchanged.
+
+[Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) built and validated both private images and published the bundle. The approval and both device jobs were skipped. Read-only SSH confirmed the bundle SHA, all six file hashes and mode 0700 on the release store. No device lock files were created. No release was dispatched or device contacted. Live approval, device routing, signed reboot and physical acceptance remain unverified.
+
+A subsequent main commit requires a new build-only run and a bundle for that exact SHA before an approved manual release.
