@@ -10,7 +10,10 @@ Both synthetic PlatformIO targets compiled successfully. The runtime patrol
 controls and encounter scheduler remain open.
 
 The Windows Python deployment suite cannot import Linux's `fcntl`; the
-Linux PR checks remain necessary for that suite and the coverage gate.
+Linux [PR checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52636561525)
+passed for `ed75dc1`, including the coverage gate. The
+[synthetic firmware workflow](https://github.com/sphillips-1/GoblinPet/actions/runs/52636561520)
+also passed for that revision.
 No OTA or physical acceptance was performed.
 
 ## 2026-12-29 · Epic 4 planning and Beads pilot
