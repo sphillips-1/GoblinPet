@@ -13,6 +13,7 @@
 | Keep device identities and save/content compatibility stable | Do not change firmware paths, save namespaces or established identifiers without an explicit compatibility plan. Version save, content and protocol independently. |
 | Deploy pets in separate jobs, not an atomic update | Supersedes the legacy one-job workflow after cutover. Shared build and approval; each pet independently validates signed identity and safe state. Retry only the failed job using the approved bundle. |
 | Treat the dungeon swarm as presentation | [PR #9](https://github.com/sphillips-1/GoblinPet/pull/9) changes movement across travel and combat, not gameplay rules, outcomes or save formats. |
+| Use role-aware visual positions in normal dungeon combat | The approved layout replaces rigid rows with moving melee, ranged, caster and flanking Stealth groups. Existing class IDs provide visual proxies until permanent archetypes exist. Protect leader and boss pixels after effects; preserve the full roster and travel/rescue behavior. |
 
 For a new decision, record the constraint, chosen approach, tradeoff and supporting issue or commit. Include discarded alternatives only when there is evidence for them.
 

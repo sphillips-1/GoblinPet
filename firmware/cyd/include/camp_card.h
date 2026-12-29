@@ -215,7 +215,7 @@ class CardRaid {
     const int half = campSeat == 2 ? 18 : 11;
     // Leave room between the leader's attack and the boss in normal combat.
     // Rescue uses its existing layout and larger enemy scale.
-    const int anchor = battle && !view.rescue ? 36 : (party.count ? 76 : 60);
+    const int anchor = battle && !view.rescue && !view.returning ? 58 : (party.count ? 76 : 60);
     const int left = view.returning ? 160 - anchor + half - heroW :
                      anchor - half + (battle ? max(0, 6 - abs(beat - 5) * 2) : 0);
     const int top = 50 - (battle && campSeat == 1 ? 3 : 0);
@@ -226,7 +226,7 @@ class CardRaid {
     int right = 102 - max(0, 8 - abs(beat - 11) * 3);
 #ifdef LOCAL_CAMP
     if(view.rescue)right-=12;
-    party.spacedCombat = battle && !view.rescue;
+    party.spacedCombat = battle && !view.rescue && !view.returning;
     party.advance(battle, 2*right+foeSize);
 #endif
     int scale=1;
@@ -293,10 +293,9 @@ class CardRaid {
       uint16_t second[320];
       memcpy(second, row, sizeof(row));
       party.draw(row, y*2, tick, battle, view.returning);
-      if (battle) foreground.restore(row, second);
+      if (battle && !party.spacedCombat) foreground.restore(row, second);
       party.draw(second, y*2+1, tick, battle, view.returning);
-      // Protected pixels in the first line still contain the original sprite.
-      if (battle) foreground.restore(second, row);
+      if (battle && !party.spacedCombat) foreground.restore(second, row);
       if (battle) {
         party.strikes(row, y*2, ms, 2*right + foeSize);
         party.strikes(second, y*2+1, ms, 2*right + foeSize);
@@ -306,6 +305,11 @@ class CardRaid {
             anim5::draw(line ? second : row, y*2+line, age, anchor*2+34,
                         124, 2*right+foeSize, 124, 40, alt != nullptr);
         }
+      }
+      // Keep the leader and boss visible over both scouts and attack effects.
+      if (party.spacedCombat) {
+        foreground.restore(row, second);
+        foreground.restore(second, row);
       }
       if(view.rescue){
         drawCaptives(row,y*2,tick,view.freeStep);
