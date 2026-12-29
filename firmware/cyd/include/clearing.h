@@ -27,12 +27,17 @@ campMotion::Position positions[66];
 campMotion::Clock clock;
 int stride,rotation,departing,exitX,lastTotal;
 bool moving[capacity];
-void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAway=false){
+void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAway=false,
+             bool (*available)(int)=nullptr){
   using namespace life;
   lastFrame=now; count=0;
   live=!localCamp::blocked && localCamp::game.phase==tribe::Home;
   if(!live || followersAway){live=false;source=-1;pal=partner=0;return;}
-  int total=localCamp::game.party()-1;
+  int total=0;
+  for (int slot=1;slot<=tribe::slots;++slot) {
+    const auto id=localCamp::game.scouts[slot-1];
+    if(id && !(id&tribe::lost) && (!available || available(slot))) ++total;
+  }
   update(now,total+1);
   stride=clock.advance(now,hold);
   if(total!=lastTotal || total<=capacity){
@@ -53,7 +58,7 @@ void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAwa
   int rank=0,slot=0;
   for(auto id:localCamp::game.scouts){
     ++slot;
-    if(!id||(id&tribe::lost))continue;
+    if(!id||(id&tribe::lost)||(available && !available(slot)))continue;
     int offset=(rank++ + total-rotation%max(1,total))%total;
     if(offset>=capacity)continue;
     int lane=(rotation+offset)%capacity;

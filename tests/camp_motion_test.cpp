@@ -4,6 +4,7 @@ namespace localCamp { tribe::Save game; bool blocked=false; }
 constexpr int displayWidth=320,petTransparent=65535;
 int max(int a,int b){return a>b?a:b;}
 #include "clearing.h"
+bool available(int slot){return slot!=2 && slot!=4 && slot!=6;}
 
 int main(){
   using namespace clearing;
@@ -55,5 +56,11 @@ int main(){
   prepare(200200,false,true,true);
   assert(!live && !count && source==-1 && !pal && !partner);
   prepare(200300);
+  assert(live && count==capacity);
+  // Occupied slots disappear from the rotation without changing save IDs.
+  prepare(200400,false,false,false,available);
+  assert(live && count==4);
+  for(int i=0;i<count;++i) assert(available(walkers[i].slot));
+  prepare(200500,false,false,false);
   assert(live && count==capacity);
 }

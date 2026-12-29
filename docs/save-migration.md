@@ -223,3 +223,37 @@ individual activities are introduced, the existing group activities still use
 the original fixed cohort. Expanding to independent entitlements requires a
 later migration that preserves each member's earned credit and in-flight
 activity state.
+
+## Epic 2.2: GVC5 individual progression
+
+The `chief1` key becomes a 1,081-byte, little-endian GVC5 record. Its
+first 76 bytes carry the GVC4 fields with updated magic and version. The
+extension contains 65 fourteen-byte member records, three eighteen-byte
+leader work records, four nine-byte participant masks, one legacy-activity
+flag and a final CRC-32. A member stores whole practice as a uint64, a
+quarter remainder, a permanent role and four matching-session counters.
+Matching counters stop at the five-session unlock threshold. Total practice
+continues to grow with diminishing returns.
+
+GVC1–4 records upgrade atomically. Each present slot receives the verified
+legacy cohort's whole practice and remaining war quarter credits. Existing
+lieutenant roles are retained. Ordinary followers receive no inferred
+specialization or matching sessions. An in-flight legacy activity retains
+its timer, frozen combat result and original participants, including any
+appointed leaders who belonged to the old cohort. No new activity can use
+those participants until the old activity releases them.
+
+New mentoring snapshots the assigned entourage. Completion writes all
+participant credits, matching-session progress and the transition to idle
+together. Canceling before the deadline grants nothing. Five completed
+matching sessions unlock a role for an ordinary follower, and a separate
+confirmation makes it permanent. A confirmed role cannot be changed.
+Appointment and redistribution require all activities to be idle.
+
+The game checkpoints active timers at bounded intervals and before sleep
+or authenticated OTA. Trusted UTC can recover elapsed time across a restart.
+Without trustworthy time, uncheckpointed elapsed time may be lost.
+The entire record is verified after each write; failed verification blocks
+further writes until reopening the durable record. The larger NVS writes
+require physical capacity and wear validation. Older firmware cannot read
+GVC5. Do not downgrade after this format is written.

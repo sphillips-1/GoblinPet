@@ -107,7 +107,7 @@ int main() {
     v3.resize(chieftain::combatRecordSize);
     memcpy(v3.data(),"GVC3",4); put16(v3.data()+4,3); seal(v3.data(),v3.size());
     Activation mid(m); assert(mid.open(seat,false,0,5100));
-    assert(m.data[chieftain::key].size()==chieftain::recordSize);
+    assert(m.data[chieftain::key].size()==chieftain::circleRecordSize);
     assert(mid.training.current().circle.pristine());
     assert(mid.training.current().remaining==80 && mid.training.current().combat.die==combat.die);
     assert(mid.training.occupied(1) && mid.training.occupied(2) && !mid.training.occupied(3));

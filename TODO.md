@@ -44,8 +44,8 @@
   - [ ] Milestone 5 acceptance: owner preview approval, real private-art alignment and physical Epic 1 acceptance on both LCDs; actual NVS, activity recovery and approved signed OTA. Do not start Epic 2 or multiplayer until requested.
 - [ ] Epic 2 — [Inner Circle](docs/epic-2-inner-circle.md): four permanent martial archetypes and elite specialists.
   - [x] Owner confirmed 25 earned practice-equivalents for present followers, including verified prior cohort credits.
-  - [ ] 2.1 appointments and archetypes: review, checks, merge and private build.
-  - [ ] 2.2 specialist training and entourage mentoring.
+  - [x] 2.1 appointments and archetypes: [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52595259659) passed without OTA.
+  - [ ] 2.2 specialist training and entourage mentoring: [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) checks passed; awaiting merge and main private build.
   - [ ] 2.3 archetype combat and passive abilities.
   - [ ] 2.4 Inner Circle camp UI, visuals and integration.
 - [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.

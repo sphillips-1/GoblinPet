@@ -955,9 +955,9 @@ void drawScene(int availableHeight, bool fullScene) {
 #ifdef LOCAL_CAMP
   bool attack=localCamp::fighting() && !localCamp::blocked;
   int elapsed=attack?int(millis()-localCamp::phaseAt):0;
-  const bool chiefAway = localCamp::trainingBusy();
-  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway,localCamp::followersBusy());
-  clearing::live = clearing::live && !localCamp::roster && !localCamp::trainingBusy() &&
+  const bool chiefAway = !localCamp::chiefAvailable();
+  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway,false,localCamp::scoutAvailable);
+  clearing::live = clearing::live && !localCamp::roster &&
     !localCamp::chiefScreen && !localCamp::openingChief && snapshot.status == Status::Online;
   if (attack) clearing::live=false;
   if (clearing::live) care::prepare(millis());
@@ -1179,9 +1179,48 @@ void drawCirclePanel(const Player &player) {
     case CircleMenu::Confirm:
       title="CONFIRM CHOICE"; role=localCamp::circleRole;
       line=circleRoleName(role); help="CANNOT BE CHANGED"; break;
+    case CircleMenu::Manage: {
+      title="LEADER ACTIVITIES"; line=position; role=roster.roles[pos];
+      const auto &session=localCamp::activation.training;
+      switch (session.leaderActivity(pos)) {
+        case chieftain::Activity::Training: help="TRAINING"; break;
+        case chieftain::Activity::Mentoring: help="MENTORING"; break;
+        case chieftain::Activity::Duel: help="DUELING"; break;
+        case chieftain::Activity::Warleading: help="BATTLE"; break;
+        case chieftain::Activity::DuelRecovery:
+        case chieftain::Activity::WarRecovery: help="RESTING"; break;
+        default: help="READY"; break;
+      }
+      break;
+    }
+    case CircleMenu::Follower:
+    case CircleMenu::FollowerRole: {
+      title=localCamp::circleMenu==CircleMenu::Follower ? "ENTOURAGE" : "CHOOSE ROLE";
+      const int slot=localCamp::circleFollower;
+      snprintf(detail,sizeof detail,"SCOUT %02d",slot+1); line=detail;
+      const auto &session=localCamp::activation.training;
+      role=session.followerRole(slot);
+      if (role!=inner_circle::Archetype::Unchosen) help="ROLE CONFIRMED";
+      else {
+        unsigned best=0;
+        for (unsigned i=1;i<=4;++i) {
+          auto candidate=inner_circle::Archetype(i);
+          unsigned progress=session.roleProgress(slot,candidate);
+          if (progress>best) { best=progress; role=candidate; }
+        }
+        if (best) {
+          snprintf(hint,sizeof hint,"%s %u OF 5",circleRoleName(role),best); help=hint;
+        } else help="TRAIN WITH LEADERS";
+      }
+      break;
+    }
+    case CircleMenu::FollowerConfirm:
+      title="CONFIRM CHOICE"; role=localCamp::circleRole;
+      line=circleRoleName(role); help="CANNOT BE CHANGED"; break;
     case CircleMenu::Detail:
       title=position; role=roster.roles[pos]; line=circleRoleName(role);
-      if (role==inner_circle::Archetype::Unchosen)
+      if (localCamp::trainingBusy()) help="WAIT FOR ACTIVITIES";
+      else if (role==inner_circle::Archetype::Unchosen)
         help=roster.roles[0]==inner_circle::Archetype::Unchosen ? "CHOOSE CHIEF FIRST" : "TRAIN SCOUTS FIRST";
       else if (pos) {
         snprintf(hint,sizeof hint,"SCOUT %02d",localCamp::circleFollower+1); help=hint;
@@ -1197,6 +1236,15 @@ void drawCirclePanel(const Player &player) {
   screen.startWrite();
   for (int y=0;y<240;++y) {
     inner_circle_panel::paint(row,y,frame);
+    if (localCamp::circleMenu==CircleMenu::Manage &&
+        localCamp::activation.training.leaderBusy(pos)) {
+      const uint32_t left=localCamp::leaderLeft(pos);
+      const uint32_t duration=localCamp::activation.training.leaderDuration(pos);
+      const unsigned pct=duration ? unsigned(uint64_t(duration-min(duration,left))*100/duration) : 0;
+      char timer[20]; snprintf(timer,sizeof timer,"%u:%02u",left/60,left%60);
+      chiefPanel::bar(row,y,15,190,118,pct,0x6e67);
+      pixelUi::text(row,y,74,208,timer,pixelUi::white,2);
+    }
     screen.pushImage(0,y,320,1,row);
   }
   screen.endWrite();
@@ -1205,9 +1253,10 @@ void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
   const auto &session=localCamp::activation.training;
   const auto &state=session.current();
   const unsigned left=state.busy()?localCamp::trainingLeft():0;
-  const chiefPanel::Frame frame(campSeat==2,state,session.followerCount(),left,
+  chiefPanel::Frame frame(campSeat==2,state,session.groupCount(0),left,
                                localCamp::trainingProgress(left),
                                !strcmp(localCamp::trainingMessage,"Great practice!"));
+  frame.cohort=chieftain::growth(session.groupPractice(0));
   const int scale=min(48,132*petIdleHeight/petArtWidth);
   const chiefVisual::Sprite sprite(petArt[idleStep],petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
     campSeat==2?24:petIdleCenterX,74,104,scale,frame.gear);
@@ -1227,7 +1276,12 @@ void drawChiefCombat(uint32_t now, bool entry) {
   const auto &state=localCamp::activation.training.current();
   if (entry) {
     party = dungeonParty::Formation{};
-    if (state.groupBusy()) party.prepare(localCamp::game);
+    if (state.groupBusy()) {
+      tribe::Save group=localCamp::game;
+      for (int i=0;i<tribe::slots;++i)
+        if (!localCamp::activation.training.activityMember(0,i)) group.scouts[i]=0;
+      party.prepare(group);
+    }
     party.spacedCombat=true;
   }
   party.advance(true,244);
@@ -1493,10 +1547,11 @@ void render() {
     }
     if(!localCamp::legacy() && !localCamp::roster) {
       uint16_t row[320];
-      const auto activity=localCamp::activation.training.current().activity;
       screen.startWrite();
       for(int y=196;y<240;++y) {
-        chiefPanel::campFooter(row,y,activity);
+        for (int x=0;x<320;++x) row[x]=chiefPanel::background;
+        chiefPanel::button(row,y,{4,196,152,40},"CIRCLE");
+        chiefPanel::button(row,y,{164,196,152,40},"TRIBE");
         screen.pushImage(0,y,320,1,row);
       }
       screen.endWrite();
@@ -1597,7 +1652,7 @@ int touchTarget() {
   if (bedtimeScreen::active) return noActionTarget;
   interlude::touched=millis();
   const int portraitX = x, portraitY = y;
-  if (clearing::live && !localCamp::chiefScreen && !localCamp::trainingBusy() && !dimmed.load() && !wifi.getConfigPortalActive()) {
+  if (clearing::live && !localCamp::chiefScreen && !dimmed.load() && !wifi.getConfigPortalActive()) {
     if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
@@ -1900,7 +1955,7 @@ void loop() {
       wakeBacklight();
     }
   }
-  care::poll(millis(),clearing::live&&!localCamp::trainingBusy()&&!localCamp::chiefScreen&&!dimmed.load()&&!wifi.getConfigPortalActive());
+  care::poll(millis(),clearing::live&&!localCamp::chiefScreen&&!dimmed.load()&&!wifi.getConfigPortalActive());
 #endif
   const int target = touchTarget();
   if (target >= 0) {
@@ -1995,6 +2050,7 @@ void loop() {
       drawChiefCombat(now, !chiefFrameAt || now-chiefFrameAt>500);
     }
     else if (localCamp::chiefScreen && !localCamp::legacy() && !localCamp::blocked &&
+             localCamp::circleMenu==localCamp::CircleMenu::None &&
              !localCamp::openingChief && localCamp::combatMenu==localCamp::CombatMenu::None &&
              !localCamp::combatView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
              now-chiefPortraitAt>=idleFrameMs[idleStep]) {

@@ -65,3 +65,13 @@ using native pixel overlays in camp, Chief portrait and combat; it does
 not replace or regenerate private art. The new Chief panel shares the
 native scanline renderer and touch geometry with host fixtures. No
 persistent state, roster ID, provisioning or release-path changes.
+
+Epic 2.1 adds confirmed leader roles and stable-slot appointments in GVC4.
+Epic 2.2 expands the same `chief1` key to GVC5. Individual progress, four
+leader timers and frozen participant masks share one verified atomic record.
+The immutable GVS3 archive and activation journal remain unchanged. Each
+unappointed present follower belongs to one deterministic entourage.
+Appointments and redistribution wait for all activities to finish.
+The game loop checkpoints all active timers together, including before
+authenticated OTA. See [save migration](save-migration.md) for recovery
+and NVS wear limits.

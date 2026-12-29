@@ -56,6 +56,11 @@ uint32_t origin(const Memory &m) {
   const auto &archive = m.data.at(save_migration::destinationKey);
   return save_migration::get32(archive.data() + archive.size() - 4);
 }
+void putV4(Memory &m, uint8_t seat, const State &state) {
+  Bytes bytes(recordSize);
+  encode(state, seat, origin(m), bytes.data());
+  m.data[key] = bytes;
+}
 // Actual v1 bytes, not a v2 record relabeled after encoding.
 Bytes v1(const Memory &m, uint8_t seat, const State &s) {
   Bytes bytes(legacyRecordSize);
@@ -89,7 +94,7 @@ void mentoringTests() {
     m.data[key]=v1(m,seat,old);
     Session s(m);
     assert(s.open(seat,true,0,2020));
-    assert(m.data[key].size()==recordSize && s.current().practice==12);
+    assert(m.data[key].size()==circleRecordSize && s.current().practice==12);
     assert(s.current().remaining==60 && s.current().mentoring==0);
     assert(s.followerCount()==43 && s.occupied(0) && !s.occupied(2));
     assert(!s.presentFollower(-1) && !s.presentFollower(tribe::slots));
@@ -137,11 +142,11 @@ void mentoringTests() {
   assert(noFollowers.open(1,true,0,0,true) && !noFollowers.followerCount());
   assert(noFollowers.start(60,true,0,0,Activity::Mentoring)==Outcome::Rejected);
   State impossible; impossible.mentoring=1;
-  encode(impossible,1,origin(empty),empty.data[key].data());
+  putV4(empty,1,impossible);
   assert(!noFollowers.open(1,true,0));
   impossible.mentoring=0; impossible.activity=Activity::Mentoring;
   impossible.duration=impossible.remaining=60;
-  encode(impossible,1,origin(empty),empty.data[key].data());
+  putV4(empty,1,impossible);
   assert(!noFollowers.open(1,true,0));
 
   // Power loss during in-place upgrade, before/after durable replacement.
@@ -233,7 +238,7 @@ void combatTests() {
     old.activity=Activity::Mentoring; old.remaining=40; old.duration=60; old.anchor=1000;
     m.data[key]=v2(m,seat,old);
     Session s(m);
-    assert(s.open(seat,true,0,1010) && m.data[key].size()==recordSize);
+    assert(s.open(seat,true,0,1010) && m.data[key].size()==circleRecordSize);
     assert(s.current().practice==17 && s.current().mentoring==8 &&
            s.current().remaining==30 && s.current().duelCredit==0 && s.current().warCredit==0);
     assert(s.startCombat(false,1,6,true,0,1010)==Outcome::Rejected);
@@ -344,12 +349,12 @@ void combatTests() {
   assert(alone.startCombat(false,1,6,true,0)==Outcome::Saved);
   assert(alone.checkpoint(60)==Outcome::Completed);
   State forged; forged.warCredit=1;
-  encode(forged,1,origin(empty),empty.data[key].data());
+  putV4(empty,1,forged);
   assert(!alone.open(1,true,0));
   // Reject forged v3 metadata even with a valid CRC.
   Memory check=fixture(1); Session cs(check);
   assert(cs.open(1,true,0,0,true) && cs.startCombat(false,1,6,true,0)==Outcome::Saved);
-  auto valid=check.data[key]; State decoded;
+  Bytes valid(recordSize); encode(cs.current(),1,origin(check),valid.data()); State decoded;
   for (int offset : {60,62,64,65,66,67}) {
     auto bad=valid;
     bad[offset]=offset==60||offset==62?0:255;
@@ -549,7 +554,7 @@ int main() {
   // Codec rejects corruption, incompatible versions, cross-seat/source data and impossible state.
   Memory m = fixture(1); Session s(m);
   assert(s.open(1, true, 0, 0, true));
-  auto initial = m.data[key]; State decoded;
+  Bytes initial(recordSize); encode(s.current(),1,origin(m),initial.data()); State decoded;
   assert(decode(initial.data(), initial.size(), 1, origin(m), decoded));
   assert(!decode(initial.data(), initial.size() - 1, 1, origin(m), decoded));
   assert(!decode(initial.data(), initial.size(), 2, origin(m), decoded));

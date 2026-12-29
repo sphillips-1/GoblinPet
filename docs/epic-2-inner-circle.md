@@ -2,8 +2,9 @@
 
 ## Baseline and release boundary
 
-Start from main `decc0a1` ([PR #27](https://github.com/sphillips-1/GoblinPet/pull/27)).
-The [main build-only run](https://github.com/sphillips-1/GoblinPet/actions/runs/52572863076)
+The epic started from main `decc0a1` ([PR #27](https://github.com/sphillips-1/GoblinPet/pull/27)).
+The 2.1 merge baseline is `1b5ea16` ([PR #28](https://github.com/sphillips-1/GoblinPet/pull/28)).
+Its [main build-only run](https://github.com/sphillips-1/GoblinPet/actions/runs/52595259659)
 compiled both private images. The last verified signed release remains
 [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23),
 [run 52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955).
@@ -70,6 +71,27 @@ explicit authorization. Main private builds and signed releases are separate.
   Generate previews outside Git with the firmware renderer and label fixture
   art clearly. Verify private artwork fit and actual panels separately.
 
+## 2.2 implementation plan
+
+Expand the verified GVC4 cohort into individual stable-slot credits before
+assigning entourages. Retain fractional war credit and the original chief's
+in-flight activity and combat snapshot. Keep activity and reward changes in
+one verified save transaction. Assign each unappointed present follower to
+one leader, and freeze the participating slots for each timed activity.
+Appointment and redistribution wait until all activities are idle.
+
+Specialist mentoring records matching sessions for each participant and
+archetype. Five completed matching sessions unlock that role for an ordinary
+follower. A separate confirmation makes the role permanent. Canceled sessions
+grant no credit. Historical cohort credit grants no matching sessions or role.
+Untrained eligible followers may still be appointed directly through the
+confirmed 2.1 flow. A follower with a permanent role can only be appointed
+to that role. Thresholds are balance settings and can be tuned in source.
+
+Use bounded clock checkpoints and force a checkpoint before authenticated
+OTA. Track write size and NVS wear as physical acceptance items. Continue
+to support the existing chief's combat and recovery during this milestone.
+
 ## Progress
 
 - [x] Audit source, design, migration and release evidence; establish baseline.
@@ -79,8 +101,12 @@ explicit authorization. Main private builds and signed releases are separate.
   `365a07a` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255298)
   with 97.14% C++ line coverage and
   [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255272).
-  Owner merge and the main private build remain pending. No release was authorized.
-- [ ] 2.2 implementation, review, checks, PR and verified merge.
+  Owner merged the PR. The main private build passed with approval and OTA
+  jobs skipped. No release was authorized.
+- [x] 2.2 implementation, review and checks on [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29).
+  Code revision `184979b` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672574)
+  with 96.79% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672689).
+- [ ] 2.2 owner merge and verified main private build.
 - [ ] 2.3 implementation, review, checks, PR and verified merge.
 - [ ] 2.4 implementation, review, checks, PR and verified merge.
 - [ ] Integrated physical acceptance and separately authorized releases.

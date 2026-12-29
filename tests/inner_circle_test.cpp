@@ -55,7 +55,7 @@ int main() {
     m.data[key] = v3(m, seat, old);
     auto original = m.data;
     Session s(m); assert(s.open(seat, true, 0));
-    assert(m.data[key].size() == recordSize && s.current().circle.pristine());
+    assert(m.data[key].size() == circleRecordSize && s.current().circle.pristine());
     assert(!s.eligible(1) && !s.eligible(9) && !s.eligible(-1));
     assert(s.chooseChief(Archetype::Melee, false) == Outcome::Rejected);
     assert(s.chooseChief(Archetype::Unchosen, true) == Outcome::Rejected);
@@ -64,7 +64,8 @@ int main() {
     assert(s.appoint(1, 1, Archetype::Ranged, true) == Outcome::Rejected);
     // Existing quarter credits count, but a partial practice does not.
     State threshold = s.current(); threshold.warCredit = 4;
-    encode(threshold, seat, origin(m), m.data[key].data());
+    Bytes v4record(recordSize); encode(threshold, seat, origin(m), v4record.data());
+    m.data[key] = v4record;
     assert(s.open(seat, true, 0));
     assert(s.eligible(1) && !s.eligible(9));
     assert(s.appoint(0, 1, Archetype::Ranged, true) == Outcome::Rejected);

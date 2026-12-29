@@ -157,204 +157,540 @@ public:
   bool write(const char *, const uint8_t *, size_t) override { return false; }
 };
 
-// Single writer on the game loop. mono is an extended monotonic second count
-// in this boot; utc is supplied only after the clock is trustworthy (0 otherwise).
-// The caller checkpoints at bounded intervals, before sleep/OTA, and at completion.
-// Only a successful atomic checkpoint publishes progress to the caller.
-class Session {
-  Store &storage;
-  State state{};
-  uint64_t observed = 0;
-  uint8_t seat = 0;
-  uint32_t origin = 0;
-  bool ready_ = false;
-  bool followers[tribe::slots] = {};
-  unsigned followerCount_ = 0;
-  uint64_t pendingAnchor = 0, bootMono = 0;
+// GVC5 keeps the complete roster, timers and rewards in one atomic NVS key.
+// The GVC4 prefix is retained for lossless migration of the chief's activity.
+constexpr size_t circleMemberSize = 14, circleWorkSize = 18, circleMaskSize = (tribe::slots + 7) / 8;
+constexpr size_t circleMembersAt = 76;
+constexpr size_t circleWorkAt = circleMembersAt + tribe::slots * circleMemberSize;
+constexpr size_t circleMasksAt = circleWorkAt + 3 * circleWorkSize;
+constexpr size_t circleFlagsAt = circleMasksAt + 4 * circleMaskSize;
+constexpr size_t circleRecordSize = circleFlagsAt + 1 + 4;
+constexpr unsigned roleSessions = 5;
 
-  Outcome persist(const State &next, uint64_t mono, bool completed = false) {
-    uint8_t old[recordSize], candidate[recordSize];
-    encode(state, seat, origin, old); encode(next, seat, origin, candidate);
-    const bool changed = memcmp(old, candidate, recordSize) != 0;
-    if (changed &&
-        !save_migration::verifiedWrite(storage, key, candidate, recordSize)) {
-      // A failed read-back can mean the write succeeded. Never retry using
-      // stale in-memory data; reopen from durable storage instead.
-      ready_ = false;
-      return Outcome::StorageError;
-    }
-    state = next;
-    observed = mono;
-    return completed ? Outcome::Completed : changed ? Outcome::Saved : Outcome::Unchanged;
-  }
-  static uint64_t anchorFor(uint64_t previous, uint64_t now) {
-    return now && now >= previous ? now : 0;
-  }
-public:
-  explicit Session(Store &s) : storage(s) {}
-  Session(const Session &) = delete;
-  Session &operator=(const Session &) = delete;
-  bool ready() const { return ready_; }
-  const State &current() const { return state; }
-  unsigned followerCount() const { return ready_ ? followerCount_ : 0; }
-  bool presentFollower(int slot) const {
-    return ready_ && slot >= 0 && slot < tribe::slots && followers[slot];
-  }
-  uint64_t followerPractice(int slot) const {
-    return presentFollower(slot) ? state.cohortPractice() : 0;
-  }
-  // Slot zero is the chief; follower slots are one-based (same as camp care).
-  bool occupied(int slot) const {
-    return ready_ && (slot == 0 ? state.busy() :
-      state.groupBusy() && slot > 0 && presentFollower(slot - 1));
-  }
-
-  // The activation caller must
-  // establish that legacy danger/other activity handoff is safe. Non-home
-  // archived phases are not resolved or silently canceled by this milestone.
-  // allowInitialize is only for the explicitly verified prepared activation.
-  // A normal boot must not turn a missing progressed record into a fresh chief.
-  bool open(uint8_t deviceSeat, bool handoffReady, uint64_t mono, uint64_t utc = 0,
-            bool allowInitialize = false) {
-    using namespace save_migration;
-    ready_ = false;
-    pendingAnchor = 0; bootMono = mono;
-    if (!handoffReady || (deviceSeat != 1 && deviceSeat != 2)) return false;
-    ReadOnly readonly(storage);
-    if (run(readonly, deviceSeat) != Result::AlreadyMigrated) return false;
-    uint8_t archive[envelopeSize]; size_t n = 0;
-    if (storage.read(destinationKey, archive, sizeof archive, n) != Read::Found ||
-        !validEnvelope(archive, n, deviceSeat) || archive[17] != tribe::Home) return false;
-    seat = deviceSeat; origin = get32(archive + envelopeSize - 4);
-    followerCount_ = 0;
-    for (int i = 0; i < tribe::slots; ++i) {
-      const uint8_t id = archive[16 + 6 + i];
-      followers[i] = id && !(id & tribe::lost);
-      followerCount_ += followers[i];
-    }
-    uint8_t data[recordSize];
-    Read r = storage.read(key, data, sizeof data, n);
-    if (r == Read::Error) return false;
-    if (r == Read::Missing) {
-      if (!allowInitialize) return false;
-      state = State{};
-      encode(state, seat, origin, data);
-      if (!verifiedWrite(storage, key, data, sizeof data)) return false;
-    } else {
-      if (!decode(data, n, seat, origin, state) ||
-          (!followerCount_ && (state.mentoring || state.warCredit || state.groupBusy()))) return false;
-      for (auto slot : state.circle.followers)
-        if (slot != inner_circle::vacant && (!followers[slot] ||
-            state.cohortPractice() < inner_circle::appointmentPractice)) return false;
-      if (n != recordSize) {
-        // Replace the old record atomically, retaining an in-flight timer and
-        // its earned count. Interrupted upgrades reopen either valid version.
-        encode(state, seat, origin, data);
-        if (!verifiedWrite(storage, key, data, sizeof data)) return false;
-      }
-    }
-    observed = mono;
-    ready_ = true;
-    if (state.activity == Activity::Idle) return true;
-
-    State next = state;
-    // Never infer offline elapsed from a missing or backward clock. When
-    // synchronization is unavailable, retain the durable remaining duration.
-    uint64_t elapsed = utc && next.anchor && utc >= next.anchor ? utc - next.anchor : 0;
-    if (!utc) pendingAnchor = next.anchor;
-    next.anchor = utc ? anchorFor(next.anchor, utc) : next.anchor;
-    bool completed = advance(next, elapsed);
-    return persist(next, mono, completed) != Outcome::StorageError;
-  }
-
-  // The owner-approved threshold counts earned cohort practice from GVC3,
-  // including quarter-credit war rewards. Legacy class IDs confer no credit.
-  bool eligible(int slot) const {
-    if (!presentFollower(slot) || state.cohortPractice() < inner_circle::appointmentPractice) return false;
-    for (auto assigned : state.circle.followers) if (assigned == slot) return false;
-    return true;
-  }
-
-  Outcome chooseChief(inner_circle::Archetype role, bool confirmed) {
-    if (!ready_ || !confirmed || state.busy() ||
-        state.circle.roles[0] != inner_circle::Archetype::Unchosen ||
-        !inner_circle::validArchetype(role)) return Outcome::Rejected;
-    State next = state;
-    next.circle.roles[0] = role;
-    return persist(next, observed);
-  }
-
-  Outcome appoint(unsigned position, int slot, inner_circle::Archetype role, bool confirmed) {
-    if (!ready_ || !confirmed || state.busy() || position < 1 || position > 3 ||
-        state.circle.followers[position - 1] != inner_circle::vacant || !eligible(slot) ||
-        state.circle.roles[0] == inner_circle::Archetype::Unchosen ||
-        !inner_circle::validArchetype(role)) return Outcome::Rejected;
-    State next = state;
-    next.circle.followers[position - 1] = uint8_t(slot);
-    next.circle.roles[position] = role;
-    if (!next.circle.valid()) return Outcome::Rejected;
-    return persist(next, observed);
-  }
-
-  Outcome start(uint32_t duration, bool available, uint64_t mono, uint64_t utc = 0,
-                Activity activity = Activity::Training) {
-    if (!ready_ || !available || state.busy() || !duration || mono < observed ||
-        (activity != Activity::Training && activity != Activity::Mentoring) ||
-        (activity == Activity::Mentoring && !followerCount_))
-      return Outcome::Rejected;
-    State next = state;
-    pendingAnchor = 0;
-    next.activity = activity;
-    next.lastResult = CombatResult::None;
-    next.duration = next.remaining = duration;
-    next.anchor = utc;
-    return persist(next, mono);
-  }
-  Outcome startCombat(bool group, unsigned skulls, uint8_t die, bool available,
-                      uint64_t mono, uint64_t utc = 0) {
-    if (!ready_ || !available || state.busy() || mono < observed ||
-        !skullChoice(skulls) || die < 1 || die > 6 || (group && !followerCount_))
-      return Outcome::Rejected;
-    State next = state;
-    pendingAnchor = 0;
-    next.activity = group ? Activity::Warleading : Activity::Duel;
-    next.combat = rollCombat(group, skulls, die, state.leaderPractice(),
-                            state.cohortPractice(), followerCount_);
-    next.lastResult = CombatResult::None;
-    next.duration = next.remaining = fightSeconds(group, skulls);
-    next.anchor = utc;
-    return persist(next, mono);
-  }
-  Outcome checkpoint(uint64_t mono, uint64_t utc = 0) {
-    if (!ready_ || !state.busy() || mono < observed) return Outcome::Rejected;
-    State next = state;
-    next.anchor = anchorFor(next.anchor, utc);
-    bool completed = advance(next, mono - observed);
-    if (!next.busy()) pendingAnchor = 0;
-    return persist(next, mono, completed);
-  }
-  // A trusted clock may arrive after boot. Credit the interval before this
-  // boot once, excluding runtime already measured by the monotonic clock.
-  Outcome synchronize(uint64_t mono, uint64_t utc) {
-    if (!ready_ || !state.busy() || !pendingAnchor || !utc ||
-        mono < observed || mono < bootMono) return Outcome::Rejected;
-    State next = state;
-    uint64_t bootElapsed = mono - bootMono;
-    uint64_t offline = utc >= pendingAnchor && utc - pendingAnchor >= bootElapsed
-      ? utc - pendingAnchor - bootElapsed : 0;
-    next.anchor = utc >= pendingAnchor ? utc : 0;
-    bool completed = advance(next, sumPractice(mono - observed, offline));
-    pendingAnchor = 0;
-    return persist(next, mono, completed);
-  }
-  Outcome cancel(uint64_t mono) {
-    if (!ready_ || !state.busy() || state.combatBusy() || mono < observed) return Outcome::Rejected;
-    State next = state;
-    // Completion wins at or after the deadline; incomplete cancellation is unrewarded.
-    bool completed = advance(next, mono - observed);
-    idle(next);
-    pendingAnchor = 0;
-    return persist(next, mono, completed);
+struct Member {
+  uint64_t whole = 0;
+  uint8_t quarter = 0;
+  inner_circle::Archetype role = inner_circle::Archetype::Unchosen;
+  uint8_t matching[4] = {};
+  void credit(uint64_t quarters) {
+    uint64_t add = quarters / 4;
+    unsigned rem = quarter + unsigned(quarters % 4);
+    whole = sumPractice(whole, sumPractice(add, rem / 4));
+    quarter = whole == UINT64_MAX ? 0 : rem % 4;
   }
 };
+struct Work {
+  uint64_t anchor = 0;
+  uint32_t duration = 0, remaining = 0;
+  Activity activity = Activity::Idle;
+  bool busy() const { return activity != Activity::Idle; }
+  void idle() { *this = Work{}; }
+  bool valid() const {
+    return activity == Activity::Idle ? !(anchor || duration || remaining) :
+      (activity == Activity::Training || activity == Activity::Mentoring) &&
+      duration && remaining && remaining <= duration;
+  }
+};
+struct CircleState {
+  State chief;
+  Member members[tribe::slots];
+  Work work[3];
+  uint8_t masks[4][circleMaskSize] = {};
+  bool legacyGroup = false;
+  bool has(unsigned leader, int slot) const {
+    return leader < 4 && slot >= 0 && slot < tribe::slots &&
+      (masks[leader][slot/8] & (1u << (slot%8)));
+  }
+  void mark(unsigned leader, int slot) { masks[leader][slot/8] |= uint8_t(1u << (slot%8)); }
+  void clear(unsigned leader) { memset(masks[leader], 0, circleMaskSize); }
+  bool busy(unsigned leader) const {
+    return leader == 0 ? chief.busy() : leader < 4 && work[leader-1].busy();
+  }
+  bool pristine() const {
+    if (!chief.pristine()) return false;
+    for (const auto &m : members) {
+      if (m.whole || m.quarter || m.role != inner_circle::Archetype::Unchosen) return false;
+      for (auto n : m.matching) if (n) return false;
+    }
+    for (auto &w : work) if (w.busy()) return false;
+    return !legacyGroup;
+  }
+};
+
+inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, uint8_t *out) {
+  using namespace save_migration;
+  uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
+  memcpy(out, prefix, circleMembersAt);
+  memcpy(out, "GVC5", 4); put16(out+4, 5);
+  for (int i=0;i<tribe::slots;++i) {
+    uint8_t *p=out+circleMembersAt+i*circleMemberSize;
+    const auto &m=s.members[i];
+    put64(p,m.whole); p[8]=m.quarter; p[9]=uint8_t(m.role);
+    for (unsigned r=0;r<4;++r) p[10+r]=m.matching[r];
+  }
+  for (unsigned i=0;i<3;++i) {
+    uint8_t *p=out+circleWorkAt+i*circleWorkSize;
+    const auto &w=s.work[i];
+    put64(p,w.anchor); put32(p+8,w.duration); put32(p+12,w.remaining);
+    p[16]=uint8_t(w.activity); p[17]=0;
+  }
+  memcpy(out+circleMasksAt,s.masks,sizeof s.masks);
+  out[circleFlagsAt]=s.legacyGroup ? 1 : 0;
+  seal(out,circleRecordSize);
+}
+
+// Decode the extended record without allocating a second large state on the
+// stack. The caller supplies its persistent scratch state and validates slots
+// against the immutable archive before publishing it.
+inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t origin, CircleState &s) {
+  using namespace save_migration;
+  if (n != circleRecordSize || memcmp(p,"GVC5",4) || get16(p+4)!=5 ||
+      !sealed(p,n) || p[circleFlagsAt]>1) return false;
+  uint8_t prefix[recordSize];
+  memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
+  seal(prefix,recordSize);
+  if (!decode(prefix,recordSize,seat,origin,s.chief)) return false;
+  for (int i=0;i<tribe::slots;++i) {
+    const uint8_t *q=p+circleMembersAt+i*circleMemberSize; auto &m=s.members[i];
+    m.whole=get64(q); m.quarter=q[8]; m.role=inner_circle::Archetype(q[9]);
+    if (m.quarter>3 || (m.whole==UINT64_MAX && m.quarter) ||
+        (m.role!=inner_circle::Archetype::Unchosen && !inner_circle::validArchetype(m.role))) return false;
+    for (unsigned r=0;r<4;++r) {
+      m.matching[r]=q[10+r]; if (m.matching[r]>roleSessions) return false;
+    }
+  }
+  for (unsigned i=0;i<3;++i) {
+    const uint8_t *q=p+circleWorkAt+i*circleWorkSize; auto &w=s.work[i];
+    w.anchor=get64(q); w.duration=get32(q+8); w.remaining=get32(q+12); w.activity=Activity(q[16]);
+    if (q[17] || !w.valid()) return false;
+  }
+  memcpy(s.masks,p+circleMasksAt,sizeof s.masks); s.legacyGroup=p[circleFlagsAt]!=0;
+  return true;
+}
+
+// Single game-loop writer. All concurrent activities and their reward
+// transitions are committed together, including when several timers expire.
+// Scratch states and readback buffers are members to keep the ESP loop stack
+// bounded. No separate reward claim can be replayed after a reset.
+class Session {
+  Store &storage;
+  CircleState state{}, next{};
+  uint8_t encoded[circleRecordSize]{}, check[circleRecordSize]{};
+  uint64_t observed=0, bootMono=0, pendingAnchor[4]={};
+  uint8_t seat=0;
+  uint32_t origin=0;
+  bool ready_=false, followers[tribe::slots]={};
+  unsigned followerCount_=0;
+
+  bool present(int slot) const { return slot>=0 && slot<tribe::slots && followers[slot]; }
+  int appointed(const CircleState &s,int slot) const {
+    for (unsigned i=1;i<4;++i) if (s.chief.circle.followers[i-1]==slot) return int(i);
+    return -1;
+  }
+  int ownerIn(const CircleState &s,int slot) const {
+    if (!present(slot) || appointed(s,slot)>=0) return -1;
+    unsigned leaders[4]={0}, count=1, ordinal=0;
+    for (unsigned i=1;i<4;++i)
+      if (s.chief.circle.followers[i-1]!=inner_circle::vacant) leaders[count++]=i;
+    for (int i=0;i<slot;++i) if (present(i) && appointed(s,i)<0) ++ordinal;
+    return int(leaders[ordinal%count]);
+  }
+  bool leaderExists(unsigned l) const {
+    return l<4 && (l==0 || state.chief.circle.followers[l-1]!=inner_circle::vacant);
+  }
+  Activity activity(const CircleState &s,unsigned l) const {
+    return l==0 ? s.chief.activity : l<4 ? s.work[l-1].activity : Activity::Idle;
+  }
+  uint32_t remaining(const CircleState &s,unsigned l) const {
+    return l==0 ? s.chief.remaining : l<4 ? s.work[l-1].remaining : 0;
+  }
+  uint64_t anchor(const CircleState &s,unsigned l) const {
+    return l==0 ? s.chief.anchor : l<4 ? s.work[l-1].anchor : 0;
+  }
+  static uint64_t anchorFor(uint64_t previous,uint64_t now) {
+    return now && now>=previous ? now : 0;
+  }
+  Outcome persist(uint64_t mono,bool completed=false,bool force=false) {
+    encodeCircle(next,seat,origin,encoded);
+    bool changed=force;
+    if (!changed) {
+      encodeCircle(state,seat,origin,check);
+      changed=memcmp(encoded,check,circleRecordSize)!=0;
+    }
+    if (changed) {
+      size_t n=0;
+      if (!storage.write(key,encoded,circleRecordSize) ||
+          storage.read(key,check,sizeof check,n)!=Read::Found || n!=circleRecordSize ||
+          memcmp(encoded,check,n)) {
+        ready_=false; return Outcome::StorageError;
+      }
+    }
+    state=next; observed=mono;
+    return completed ? Outcome::Completed : changed ? Outcome::Saved : Outcome::Unchanged;
+  }
+  bool validateMembers(const CircleState &s) const {
+    for (auto slot:s.chief.circle.followers)
+      if (slot!=inner_circle::vacant &&
+          (!present(slot) || s.members[slot].whole<inner_circle::appointmentPractice)) return false;
+    for (int i=0;i<tribe::slots;++i) {
+      const auto &m=s.members[i];
+      if (!present(i)) {
+        if (m.whole || m.quarter || m.role!=inner_circle::Archetype::Unchosen) return false;
+        for (auto n:m.matching) if (n) return false;
+      } else {
+        int leader=appointed(s,i);
+        if (leader>=0 && m.role!=s.chief.circle.roles[leader]) return false;
+        if (leader<0 && m.role!=inner_circle::Archetype::Unchosen &&
+            m.matching[unsigned(m.role)-1]<roleSessions) return false;
+      }
+    }
+    for (unsigned l=0;l<4;++l) {
+      bool busy=activity(s,l)!=Activity::Idle;
+      if (l && busy && s.chief.circle.followers[l-1]==inner_circle::vacant) return false;
+      // The original chief may still practice and fight without a role.
+      // Mentoring in that state earns general credit and no matching-role credit.
+      if (l && busy && s.chief.circle.roles[l]==inner_circle::Archetype::Unchosen) return false;
+      bool hasMembers=false;
+      for (int i=0;i<int(circleMaskSize*8);++i) {
+        if (!(s.masks[l][i/8] & (1u<<(i%8)))) continue;
+        hasMembers=true;
+        if (i>=tribe::slots || !present(i) || !busy) return false;
+        bool group=activity(s,l)==Activity::Mentoring || activity(s,l)==Activity::Warleading ||
+                   activity(s,l)==Activity::WarRecovery;
+        if (!group || ((!s.legacyGroup || l!=0) && ownerIn(s,i)!=int(l))) return false;
+        for (unsigned k=0;k<l;++k) if (s.has(k,i)) return false;
+      }
+      if ((activity(s,l)==Activity::Mentoring || activity(s,l)==Activity::Warleading ||
+           activity(s,l)==Activity::WarRecovery) && !hasMembers) return false;
+      if (activity(s,l)==Activity::Mentoring || activity(s,l)==Activity::Warleading ||
+          activity(s,l)==Activity::WarRecovery)
+        for (int i=0;i<tribe::slots;++i)
+          if (s.has(l,i)!=(l==0 && s.legacyGroup ? present(i) : ownerIn(s,i)==int(l))) return false;
+    }
+    if (s.legacyGroup && !s.chief.busy()) return false;
+    // An old cohort may include appointed leaders. They are reserved too.
+    for (unsigned l=1;l<4;++l)
+      if (s.busy(l) && s.has(0,s.chief.circle.followers[l-1])) return false;
+    return true;
+  }
+  void migrateLegacy(CircleState &s) {
+    for (int i=0;i<tribe::slots;++i) if (present(i)) {
+      s.members[i].whole=s.chief.cohortPractice();
+      s.members[i].quarter=s.members[i].whole==UINT64_MAX ? 0 : s.chief.warCredit%4;
+    }
+    for (unsigned l=1;l<4;++l) {
+      uint8_t slot=s.chief.circle.followers[l-1];
+      if (slot!=inner_circle::vacant && present(slot)) s.members[slot].role=s.chief.circle.roles[l];
+    }
+    s.legacyGroup=s.chief.busy();
+    if (s.chief.groupBusy()) {
+      for (int i=0;i<tribe::slots;++i) if (present(i)) s.mark(0,i);
+    }
+  }
+  bool advanceOne(CircleState &s,unsigned l,uint64_t elapsed) {
+    Activity a=activity(s,l);
+    if (a==Activity::Idle) return false;
+    if (elapsed<remaining(s,l)) {
+      if (!l) s.chief.remaining-=uint32_t(elapsed);
+      else s.work[l-1].remaining-=uint32_t(elapsed);
+      return false;
+    }
+    bool award=a==Activity::Training || a==Activity::Mentoring || a==Activity::Warleading;
+    uint64_t quarters= a==Activity::Warleading ? combatReward(s.chief.combat) : 4;
+    if (award && l) {
+      int slot=s.chief.circle.followers[l-1];
+      if (slot!=inner_circle::vacant) s.members[slot].credit(4);
+    }
+    if (award && (a==Activity::Mentoring || a==Activity::Warleading)) {
+      for (int i=0;i<tribe::slots;++i) if (s.has(l,i)) {
+        s.members[i].credit(quarters);
+        if (a==Activity::Mentoring && (l || !s.legacyGroup)) {
+          auto role=s.chief.circle.roles[l];
+          if (inner_circle::validArchetype(role) &&
+              (s.members[i].role==inner_circle::Archetype::Unchosen || s.members[i].role==role)) {
+            uint8_t &n=s.members[i].matching[unsigned(role)-1];
+            if (n<roleSessions) ++n;
+          }
+        }
+      }
+    }
+    if (!l) {
+      bool done=advance(s.chief,elapsed);
+      if (!s.chief.busy()) { s.clear(0); s.legacyGroup=false; }
+      return done;
+    }
+    s.work[l-1].idle(); s.clear(l); return true;
+  }
+  bool advanceAll(const uint64_t elapsed[4]) {
+    bool completed=false;
+    for (unsigned l=0;l<4;++l) completed=advanceOne(next,l,elapsed[l]) || completed;
+    return completed;
+  }
+  bool advanceTo(uint64_t mono) {
+    uint64_t elapsed[4];
+    for (auto &e:elapsed) e=mono-observed;
+    return advanceAll(elapsed);
+  }
+  void resetState() {
+    state.chief=State{};
+    for (auto &m:state.members) m=Member{};
+    for (auto &w:state.work) w.idle();
+    memset(state.masks,0,sizeof state.masks);
+    state.legacyGroup=false;
+  }
+  void anchorActive(uint64_t utc) {
+    for (unsigned l=0;l<4;++l) if (next.busy(l)) setAnchor(l,utc);
+  }
+  void setAnchor(unsigned l,uint64_t utc) {
+    if (!l) next.chief.anchor=anchorFor(next.chief.anchor,utc);
+    else next.work[l-1].anchor=anchorFor(next.work[l-1].anchor,utc);
+  }
+  bool reserve(unsigned l) {
+    if (!l) return true;
+    return !occupiedSlot(state.chief.circle.followers[l-1]);
+  }
+  void markGroup(unsigned l) {
+    next.clear(l);
+    for (int i=0;i<tribe::slots;++i) if (ownerIn(next,i)==int(l)) next.mark(l,i);
+  }
+public:
+  explicit Session(Store &s):storage(s) {}
+  Session(const Session &)=delete;
+  Session &operator=(const Session &)=delete;
+  bool ready() const { return ready_; }
+  const State &current() const { return state.chief; }
+  unsigned followerCount() const { return ready_ ? followerCount_ : 0; }
+  bool presentFollower(int i) const { return ready_ && present(i); }
+  uint64_t followerPractice(int i) const { return presentFollower(i) ? state.members[i].whole : 0; }
+  unsigned followerQuarter(int i) const { return presentFollower(i) ? state.members[i].quarter : 0; }
+  inner_circle::Archetype followerRole(int i) const {
+    return presentFollower(i) ? state.members[i].role : inner_circle::Archetype::Unchosen;
+  }
+  unsigned roleProgress(int i,inner_circle::Archetype role) const {
+    return presentFollower(i) && inner_circle::validArchetype(role) ?
+      state.members[i].matching[unsigned(role)-1] : 0;
+  }
+  int owner(int i) const { return ready_ ? ownerIn(state,i) : -1; }
+  unsigned groupCount(unsigned l) const {
+    if (!ready_ || l>=4) return 0;
+    unsigned n=0;
+    for (int i=0;i<tribe::slots;++i) n+=ownerIn(state,i)==int(l);
+    return n;
+  }
+  uint64_t groupPractice(unsigned l) const {
+    const unsigned n=groupCount(l);
+    if (!n) return 0;
+    // Average without overflowing even when each member is saturated.
+    uint64_t whole=0, remainder=0;
+    for (int i=0;i<tribe::slots;++i) if (ownerIn(state,i)==int(l)) {
+      whole+=state.members[i].whole/n;
+      remainder+=state.members[i].whole%n;
+    }
+    return sumPractice(whole,remainder/n);
+  }
+  bool leaderBusy(unsigned l) const { return ready_ && l<4 && state.busy(l); }
+  bool activityMember(unsigned l,int slot) const {
+    return ready_ && l<4 && state.busy(l) && state.has(l,slot);
+  }
+  bool anyBusy() const {
+    if (!ready_) return false;
+    for (unsigned l=0;l<4;++l) if (state.busy(l)) return true;
+    return false;
+  }
+  Activity leaderActivity(unsigned l) const { return ready_ ? activity(state,l) : Activity::Idle; }
+  uint32_t leaderRemaining(unsigned l) const { return ready_ ? remaining(state,l) : 0; }
+  uint32_t leaderDuration(unsigned l) const {
+    return !ready_ ? 0 : l==0 ? state.chief.duration : l<4 ? state.work[l-1].duration : 0;
+  }
+  uint32_t leaderRemainingAt(unsigned l,uint64_t mono) const {
+    uint32_t left=leaderRemaining(l);
+    return mono>=observed ? (mono-observed>=left ? 0 : left-uint32_t(mono-observed)) : left;
+  }
+  unsigned leaderProgressAt(unsigned l,uint64_t mono) const {
+    uint32_t d=leaderDuration(l), left=leaderRemainingAt(l,mono);
+    return d && left<=d ? unsigned(uint64_t(d-left)*100/d) : 0;
+  }
+  uint64_t leaderPractice(unsigned l) const {
+    if (!ready_ || !leaderExists(l)) return 0;
+    return l ? state.members[state.chief.circle.followers[l-1]].whole : state.chief.leaderPractice();
+  }
+  bool occupiedSlot(int i) const {
+    if (!ready_ || !present(i)) return false;
+    int l=appointed(state,i);
+    if (l>=0 && state.busy(unsigned(l))) return true;
+    for (unsigned k=0;k<4;++k) if (state.busy(k) && state.has(k,i)) return true;
+    return false;
+  }
+  bool occupied(int i) const { return i==0 ? leaderBusy(0) : occupiedSlot(i-1); }
+  bool eligible(int i) const {
+    return presentFollower(i) && appointed(state,i)<0 &&
+      state.members[i].whole>=inner_circle::appointmentPractice;
+  }
+
+  bool open(uint8_t deviceSeat,bool handoffReady,uint64_t mono,uint64_t utc=0,
+            bool allowInitialize=false,bool requirePristine=false) {
+    using namespace save_migration;
+    ready_=false; memset(pendingAnchor,0,sizeof pendingAnchor);
+    bootMono=mono;
+    if (!handoffReady || (deviceSeat!=1 && deviceSeat!=2)) return false;
+    ReadOnly readonly(storage);
+    if (run(readonly,deviceSeat)!=Result::AlreadyMigrated) return false;
+    uint8_t archive[envelopeSize]; size_t n=0;
+    if (storage.read(destinationKey,archive,sizeof archive,n)!=Read::Found ||
+        !validEnvelope(archive,n,deviceSeat) || archive[17]!=tribe::Home) return false;
+    seat=deviceSeat; origin=get32(archive+envelopeSize-4); followerCount_=0;
+    for (int i=0;i<tribe::slots;++i) {
+      uint8_t id=archive[16+6+i]; followers[i]=id && !(id & tribe::lost); followerCount_+=followers[i];
+    }
+    Read r=storage.read(key,encoded,sizeof encoded,n);
+    resetState();
+    bool upgrade=false;
+    if (r==Read::Error) return false;
+    if (r==Read::Missing) {
+      if (!allowInitialize) return false;
+      upgrade=true;
+    } else if (n==circleRecordSize) {
+      if (!decodeCircle(encoded,n,seat,origin,state)) return false;
+    } else {
+      if (!decode(encoded,n,seat,origin,state.chief) ||
+          (!followerCount_ && (state.chief.mentoring || state.chief.warCredit || state.chief.groupBusy())))
+        return false;
+      for (auto slot:state.chief.circle.followers)
+        if (slot!=inner_circle::vacant && !present(slot)) return false;
+      migrateLegacy(state); upgrade=true;
+    }
+    if (!validateMembers(state) || (requirePristine && !state.pristine())) return false;
+    next=state; observed=mono;
+    if (upgrade && persist(mono,false,true)==Outcome::StorageError) return false;
+    ready_=true;
+    if (!anyBusy()) return true;
+    uint64_t elapsed[4]={};
+    for (unsigned l=0;l<4;++l) if (state.busy(l)) {
+      uint64_t a=anchor(state,l);
+      if (!utc) pendingAnchor[l]=a;
+      else if (a && utc>=a) elapsed[l]=utc-a;
+      setAnchor(l,utc ? utc : a);
+    }
+    bool done=advanceAll(elapsed);
+    return persist(mono,done)!=Outcome::StorageError;
+  }
+
+  Outcome chooseChief(inner_circle::Archetype role,bool confirmed) {
+    if (!ready_ || !confirmed || anyBusy() ||
+        state.chief.circle.roles[0]!=inner_circle::Archetype::Unchosen ||
+        !inner_circle::validArchetype(role)) return Outcome::Rejected;
+    next=state; next.chief.circle.roles[0]=role; return persist(observed);
+  }
+  Outcome appoint(unsigned position,int slot,inner_circle::Archetype role,bool confirmed) {
+    using namespace inner_circle;
+    if (!ready_ || !confirmed || anyBusy() || position<1 || position>3 ||
+        state.chief.circle.followers[position-1]!=vacant || !eligible(slot) ||
+        state.chief.circle.roles[0]==Archetype::Unchosen || !validArchetype(role) ||
+        (state.members[slot].role!=Archetype::Unchosen && state.members[slot].role!=role))
+      return Outcome::Rejected;
+    next=state; next.chief.circle.followers[position-1]=uint8_t(slot);
+    next.chief.circle.roles[position]=role;
+    if (!next.chief.circle.valid()) return Outcome::Rejected;
+    next.members[slot].role=role; return persist(observed);
+  }
+  Outcome confirmFollowerRole(int slot,inner_circle::Archetype role,bool confirmed) {
+    if (!ready_ || !confirmed || !present(slot) || appointed(state,slot)>=0 || occupiedSlot(slot) ||
+        !inner_circle::validArchetype(role) || state.members[slot].role!=inner_circle::Archetype::Unchosen ||
+        roleProgress(slot,role)<roleSessions) return Outcome::Rejected;
+    next=state; next.members[slot].role=role; return persist(observed);
+  }
+  Outcome startSpecialist(unsigned l,uint32_t duration,bool available,uint64_t mono,uint64_t utc=0) {
+    return startWork(l,duration,available,mono,utc,false);
+  }
+  Outcome startMentoring(unsigned l,uint32_t duration,bool available,uint64_t mono,uint64_t utc=0) {
+    return startWork(l,duration,available,mono,utc,true);
+  }
+  Outcome startWork(unsigned l,uint32_t duration,bool available,uint64_t mono,uint64_t utc,bool mentoring) {
+    if (!ready_ || !available || !duration || mono<observed || !leaderExists(l) || state.busy(l) ||
+        (l && state.chief.circle.roles[l]==inner_circle::Archetype::Unchosen) || !reserve(l))
+      return Outcome::Rejected;
+    bool hasGroup=false;
+    if (mentoring) for (int i=0;i<tribe::slots;++i) if (ownerIn(state,i)==int(l)) {
+      hasGroup=true; if (occupiedSlot(i)) return Outcome::Rejected;
+    }
+    if (mentoring && !hasGroup) return Outcome::Rejected;
+    next=state; anchorActive(utc); advanceTo(mono);
+    Activity a=mentoring ? Activity::Mentoring : Activity::Training;
+    if (!l) {
+      next.chief.activity=a; next.chief.duration=next.chief.remaining=duration; next.chief.anchor=utc;
+      next.chief.lastResult=CombatResult::None; next.legacyGroup=false;
+    } else {
+      auto &w=next.work[l-1]; w.activity=a; w.duration=w.remaining=duration; w.anchor=utc;
+    }
+    if (mentoring) markGroup(l);
+    pendingAnchor[l]=0;
+    return persist(mono);
+  }
+  Outcome start(uint32_t duration,bool available,uint64_t mono,uint64_t utc=0,
+                Activity a=Activity::Training) {
+    if (a!=Activity::Training && a!=Activity::Mentoring) return Outcome::Rejected;
+    return startWork(0,duration,available,mono,utc,a==Activity::Mentoring);
+  }
+  Outcome startCombat(bool group,unsigned skulls,uint8_t die,bool available,uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || !available || state.busy(0) || mono<observed || !skullChoice(skulls) || die<1 || die>6)
+      return Outcome::Rejected;
+    unsigned count=0;
+    if (group) for (int i=0;i<tribe::slots;++i) if (ownerIn(state,i)==0) {
+      if (occupiedSlot(i)) return Outcome::Rejected;
+      ++count;
+    }
+    if (group && !count) return Outcome::Rejected;
+    next=state; anchorActive(utc); advanceTo(mono);
+    next.chief.activity=group ? Activity::Warleading : Activity::Duel;
+    next.chief.combat=rollCombat(group,skulls,die,leaderPractice(0),groupPractice(0),count);
+    next.chief.lastResult=CombatResult::None;
+    next.chief.duration=next.chief.remaining=fightSeconds(group,skulls); next.chief.anchor=utc;
+    next.legacyGroup=false; if (group) markGroup(0);
+    pendingAnchor[0]=0; return persist(mono);
+  }
+  Outcome checkpoint(uint64_t mono,uint64_t utc=0) {
+    if (!anyBusy() || mono<observed) return Outcome::Rejected;
+    next=state;
+    anchorActive(utc);
+    bool done=advanceTo(mono);
+    for (unsigned l=0;l<4;++l) if (!next.busy(l)) pendingAnchor[l]=0;
+    return persist(mono,done);
+  }
+  Outcome synchronize(uint64_t mono,uint64_t utc) {
+    if (!anyBusy() || !utc || mono<observed || mono<bootMono) return Outcome::Rejected;
+    bool pending=false; uint64_t elapsed[4];
+    for (unsigned l=0;l<4;++l) {
+      elapsed[l]=mono-observed;
+      if (state.busy(l) && pendingAnchor[l]) {
+        pending=true;
+        uint64_t bootElapsed=mono-bootMono;
+        if (utc>=pendingAnchor[l] && utc-pendingAnchor[l]>=bootElapsed)
+          elapsed[l]=sumPractice(elapsed[l],utc-pendingAnchor[l]-bootElapsed);
+      }
+    }
+    if (!pending) return Outcome::Rejected;
+    next=state;
+    anchorActive(utc);
+    for (unsigned l=0;l<4;++l) if (next.busy(l)) {
+      if (pendingAnchor[l]) {
+        uint64_t a=pendingAnchor[l];
+        if (!l) next.chief.anchor=utc>=a ? utc : 0;
+        else next.work[l-1].anchor=utc>=a ? utc : 0;
+      }
+      pendingAnchor[l]=0;
+    }
+    bool done=advanceAll(elapsed); return persist(mono,done);
+  }
+  Outcome cancel(unsigned l,uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || l>=4 || !state.busy(l) || mono<observed ||
+        (activity(state,l)!=Activity::Training && activity(state,l)!=Activity::Mentoring))
+      return Outcome::Rejected;
+    next=state; anchorActive(utc); bool done=advanceTo(mono);
+    if (!l) { if (!next.chief.combatBusy()) { idle(next.chief); next.clear(0); next.legacyGroup=false; } }
+    else { next.work[l-1].idle(); next.clear(l); }
+    pendingAnchor[l]=0; return persist(mono,done);
+  }
+  Outcome cancel(uint64_t mono) { return cancel(0,mono); }
+};
+
 } // namespace chieftain
