@@ -28,3 +28,16 @@ For a new decision, record the constraint, chosen approach, tradeoff and support
 * Supersede the current one-job release design only after tested refactor: single release approval, independent Cat/Ant jobs parallel-eligible on the existing runner pool (one runner today), exact original validated artifacts and individual retry. See [Epic 0 gap](epic-0-foundation.md). The draft runbook now documents the implemented split; live main remains on the old workflow until merged.
 * Keep device credentials scoped to the existing main-only `goblin-lcd2-ota` environment, not repo secrets or a private credential handoff. One separate `goblin-lcd2-release` approval job; default explicit manual dispatch for private repos without required reviewers, opt-in native review only when actually configured and recorded. Main builds automatically in either mode, but never auto-flashes in manual mode. Approval and retry pin both source SHA and immutable manifest fingerprint. Private files stay on the trusted M920, with 10-bundle / 30-day retention and per-device locks. See [deployment](deployment.md).
 * Use the existing PR `checks` job for separate host-code coverage floors: deployment Python 85% lines/65% branches, console Python 80% lines/75% branches, C++ host headers 90% lines, plus individual Python 80% and C++ 65% line floors. Fail on missing tracked coverage. Keep the scope honest and add newly testable headers to it; do not claim full ESP32 or private-art coverage. See [coverage](coverage.md).
+
+
+## Epic 1.2 implementation decisions (provisional, not deployed)
+
+* Require explicit safe Home handoff before creating the activation marker;
+  do not cancel or reward legacy activities in migration. Freeze legacy
+  banks and danger after activation; disable legacy mutable gameplay until
+  the replacement activities ship. Keep care/friendship/badge data.
+* One personal training action of five minutes for this milestone, pending
+  balance in milestone 3. No XP numbers, passive stats or equipment claims.
+* Prefer a conservative 15-second checkpoint and boot synchronization window
+  over frequent NVS commits or assumed powered-off elapsed time. Report busy
+  via existing signed phase preflight; no secret/provisioning changes.

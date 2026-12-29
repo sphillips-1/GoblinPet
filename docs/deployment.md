@@ -81,3 +81,17 @@ Private logs: `build-log.*`, `ota-ant-*.log`, `ota-cat-*.log`, `deployment-ant-*
 ## Known limitations / follow-up work
 
 The current firmware status does **not** cryptographically attest the running Git commit. The pipeline verifies OTA image hashes before upload and signed reboot/state afterward, but does **not** independently read back the running image digest. A selected device will be re-uploaded on an approved release rather than skipped based on an unverified running version. Implement attested firmware version/digest, skip/resume logic and better failure categories before calling the OTA system fully idempotent. Keep Wi-Fi auto-reconnect and external Ant reset access on the backlog.
+
+### Epic 1.2 save compatibility (after the activation release)
+
+Installing the firmware alone does not activate a save. Chief > Begin is
+offered only after legacy Home/danger/nearby handoff. Once activated do not
+deploy earlier mutable legacy gameplay or restore older banks; the legacy
+firmware cannot interpret the activation marker. A migration-aware recovery
+must be reviewed separately. Signed phase 4 means busy training, pending
+activation recovery or nearby occupancy, so existing phase-0 preflight
+refuses upload. Device OTA service also declines requests while occupied,
+keeping authenticated maintenance/status available. Before any authorized
+release confirm physical storage capacity, backup integrity, NVS interruption
+behavior and the on-screen activation/touch flow; source/CI checks cannot
+establish these. See [save migration](save-migration.md).

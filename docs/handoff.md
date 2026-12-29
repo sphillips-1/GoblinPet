@@ -1,42 +1,45 @@
 # Session handoff
 
-## 2026-12-28 · Epic 1 milestone 1 — persistent Chieftain training core
+## 2026-12-29 · Epic 1 milestone 2 — safe activation and personal training UI
 
-Based on verified main `d64498acb9fb1fafd3c45b92334d7919b4a17566` (PR #19).
-Main build-only run [52418223118](https://github.com/sphillips-1/GoblinPet/actions/runs/52418223118)
-and approved release [52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339)
-succeeded; both independent device logs explicitly confirm authenticated upload
-and signed post-reboot checks. Physical acceptance and firmware SHA attestation
-remain separate. No live device contact during this task.
+Verified main `44069026dfe387ca1be1eacb0889df431e7c707e`, PR #20 merged.
+Its [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255542)
+and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255583)
+passed; [main build-only run 52440344323](https://github.com/sphillips-1/GoblinPet/actions/runs/52440344323)
+built both private images, approval and OTA skipped. Last signed live
+deployment remains PR #19 [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339).
 
-The [Epic 1 plan](epic-1-chieftain.md) captures the implementation audit,
-independent milestones, and activation boundary. The first milestone adds
-the host-tested seat-bound `chief1` persistence, manual personal training,
-exclusive occupancy, checkpoint/resume, cancel without incomplete reward,
-and exactly-once earned practice. It verifies committed migration read-only
-and requires explicit initialization and safe handoff. Both LCD-2 targets
-compile the header without activating it. No game saves, gold, archetypes,
-visuals, networking, release logic or provisioned identity were changed.
+Milestone 2 integrates raw NVS, the checksummed seat/archive/danger-bound
+Prepared/Active activation marker, strict legacy selection and boot recovery.
+No migration merely on install; Chief > Begin only after safe Home handoff.
+Original banks and danger are immutable from that point, without resetting
+scout slots, chief, care/friendship, badges or provisioning. Legacy
+dungeon/shop/danger/nearby gameplay pauses; no downgrade after activation.
+The landscape UI keeps the selected chief art, offers one provisional
+five-minute Train action, Cancel and Back, and shows progress/time without
+exposing XP. Training continues while away from the screen or during
+display sleep, with bounded checkpoints and trustworthy SNTP-only offline
+credit. Signed idle preflight rejects busy phase 4; OTA handling is gated.
 
-Validation in the reconstructed, blob-verified Linux source snapshot:
-50 Python tests (36 deployment, 9 console, 5 coverage policy), Node console
-simulation, 13 host C++ executables, two synthetic renderer regressions and
-compile-time idle-clock check passed. Coverage gate: deployment 91.13% lines /
-70.59% branches, console 85.07% / 84.78%, C++ 96.17% lines; new training header
-104/104 measured lines. PlatformIO 6.1.19 with pinned Espressif32 6.9.0 and
-synthetic fixtures built both targets: Ant 127,316 bytes RAM / 1,225,481 flash;
-Cat 127,316 bytes RAM / 1,228,977 flash. These are non-deployable synthetic
-images, discarded after compilation. Private M920 compilation for this
-revision and physical verification remain release gates.
+Validation: source retrieved from verified GitHub main (local scratch source
+normalized CRLF for host tools; remote commit based on the exact main tree).
+50 Python tests, Node console simulation, 14 host C++ executables, two
+renderer regressions and compile-time idle-clock check passed. Unchanged
+coverage floors passed: deployment 91.13% lines / 70.59% branches, console
+85.07% / 84.78%, C++ 96.62% lines; activation 98/99 and danger 40/40.
+PlatformIO 6.1.19 synthetic fixture builds passed: Ant 127,484 RAM /
+1,235,817 flash bytes; Cat 127,484 RAM / 1,239,301 flash bytes. No release
+images retained. No actual NVS, physical touch or display, device clock,
+save capacity, power-loss or signed busy preflight tested on hardware.
 
-Work is on `epic1/chieftain-training-core`. Do not merge or dispatch without
-explicit owner authorization. Start the next separate chat after reviewing
-the PR and its checks: **Epic 1.2 — safe activation and training UI**. Read
-the current main, PR status, AGENTS.md, context, this handoff, system map,
-Epic 1 and save-migration contracts; resolve the legacy activity/danger
-handoff and prove initialization, NVS and clock trust before enabling
-the new save path. Keep training/progression, combat and visual milestones
-in separate chats/PRs with these same release boundaries.
+Branch `epic1/safe-activation-training-ui`. No merge or deployment authorized.
+Review the PR and hosted checks; before release require approved physical
+acceptance plan for both independent devices (especially real NVS
+interruption and rollback boundary). Next separate chat: Epic 1.3 mentoring,
+permanent passive growth and visible stars/progress. Read current main,
+PR status, AGENTS.md, context, this handoff, system map, Epic 1 and migration
+contract. Do not treat practiced count as legacy level or assign an archetype
+without the agreed future design.
 
 ## 2026-12-28 · Leader foreground in dungeon travel
 

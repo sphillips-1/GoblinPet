@@ -37,7 +37,9 @@ extern "C" {
 }
 
 #include "local_tribe.h"
-#include "chieftain_training.h" // Compile the staged core; no live activation.
+#include "chieftain_nvs.h"
+#include <esp_timer.h>
+#include <esp_sntp.h>
 #else
 #include "camp_roots.h"
 #endif
@@ -847,7 +849,8 @@ constexpr ButtonPosition infoButton{centeredButtonLeft, infoTop};
 
 int actionsOnPage(const Player &player) {
 #ifdef LOCAL_CAMP
-  if (player.count==3 && !strcmp(player.options[1].action,"shop")) return 3;
+  if (player.count==3 && (!strcmp(player.options[1].action,"shop") ||
+                          !strcmp(player.options[2].action,"chief"))) return 3;
 #endif
   return min(visibleOptions, static_cast<int>(player.count) - page * visibleOptions);
 }
@@ -941,8 +944,10 @@ void drawScene(int availableHeight, bool fullScene) {
 #ifdef LOCAL_CAMP
   bool attack=localCamp::fighting() && !localCamp::blocked;
   int elapsed=attack?int(millis()-localCamp::phaseAt):0;
-  clearing::prepare(millis(),attack || care::holdScouts());
-  clearing::live = clearing::live && !localCamp::roster && snapshot.status == Status::Online;
+  const bool chiefAway = localCamp::trainingBusy();
+  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway);
+  clearing::live = clearing::live && !localCamp::roster && !localCamp::trainingBusy() &&
+    !localCamp::chiefScreen && !localCamp::openingChief && snapshot.status == Status::Online;
   if (attack) clearing::live=false;
   if (clearing::live) care::prepare(millis());
   interlude::prepare(millis(), clearing::live && !nearby::visible && !care::down &&
@@ -1027,7 +1032,7 @@ void drawScene(int availableHeight, bool fullScene) {
 #else
       uint16_t pixel = row[x];
       const int dy = y - feetY;
-      if (abs(dy) <= 2 && abs(x - displayWidth / 2 - drift) < 14 - dy * dy * 2)
+      if (!chiefAway && abs(dy) <= 2 && abs(x - displayWidth / 2 - drift) < 14 - dy * dy * 2)
         pixel = (pixel & 0xf7de) >> 1;
 #endif
       int sx=x, sy=y;
@@ -1038,7 +1043,7 @@ void drawScene(int availableHeight, bool fullScene) {
         care::rotate(sx,sy,care::motion.fall);
         sx+=care::cx; sy+=pivot;
       }
-      if (sy>=top && sy<top+height && sx>=left && sx<left+width) {
+      if (!chiefAway && sy>=top && sy<top+height && sx>=left && sx<left+width) {
 #else
       if (onPortraitRow && x >= left && x < left + width) {
 #endif
@@ -1051,8 +1056,10 @@ void drawScene(int availableHeight, bool fullScene) {
     }
 #ifdef LOCAL_CAMP
     clearing::paint(row,y,anim6::scout);
-    if(interlude::scene==interlude::Quiet) life::effects(row,y);
-    else interlude::paint(row,y);
+    if (!chiefAway) {
+      if(interlude::scene==interlude::Quiet) life::effects(row,y);
+      else interlude::paint(row,y);
+    }
     care::overlay(row,y);
     }
     if (previous) {
@@ -1251,7 +1258,59 @@ void render() {
     return;
   }
 #ifdef LOCAL_CAMP
-  if (online && !localCamp::blocked && !localCamp::roster && localCamp::game.phase == tribe::Home &&
+  if (online && localCamp::openingChief && !localCamp::blocked) {
+    portraitHeight = 0;
+    clearing::live = false;
+    screen.fillScreen(panel);
+    screen.drawCentreString("Opening saved training...",160,108,2);
+    return;
+  }
+  if (online && localCamp::chiefScreen && !localCamp::blocked) {
+    portraitHeight = 0;
+    clearing::live = false;
+    infoPages = 1; infoPage = 0;
+    screen.fillScreen(panel);
+    screen.setTextColor(0xffda, panel);
+    screen.drawCentreString(player.name, 160, 9, 2);
+    screen.setTextColor(TFT_WHITE, panel);
+    // Draw the existing selected Chieftain's resting artwork, not a new identity.
+    constexpr int h = 90, w = petArtWidth * h / petArtHeight;
+    uint16_t row[w];
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        uint16_t pixel = pgm_read_word(petArt[0] + y * petArtHeight / h * petArtWidth +
+                                      x * petArtWidth / w);
+        row[x] = pixel == petTransparent ? panel : pixel;
+      }
+      screen.pushImage(74-w/2, 48+y, w, 1, row);
+    }
+    const bool active = localCamp::trainingBusy();
+    if (localCamp::legacy()) {
+      screen.drawCentreString("New training camp", 224, 49, 2);
+      screen.drawCentreString("Keep your tribe", 224, 77, 2);
+      screen.drawCentreString("Old dungeon & shop", 224, 105, 1);
+      screen.drawCentreString("will pause", 224, 119, 1);
+      screen.drawCentreString("No return to old saves", 224, 137, 1);
+    } else {
+      screen.drawCentreString(active ? "Training!" : localCamp::trainingMessage, 226, 57, 2);
+      if (active) {
+        uint32_t left = localCamp::trainingLeft();
+        screen.drawCentreString(String(left/60) + ":" + (left%60<10?"0":"") + String(left%60), 226, 86, 2);
+        screen.drawRoundRect(146, 114, 160, 18, 5, TFT_WHITE);
+        unsigned pct = localCamp::trainingProgress(left);
+        if (pct) screen.fillRect(149, 117, 154*pct/100, 12, 0x6e67);
+      } else {
+        screen.drawCentreString("Personal practice", 226, 89, 2);
+        screen.drawCentreString(String(chief_activation::trainingSeconds/60) + " minutes", 226, 113, 2);
+      }
+    }
+    screen.setTextColor(TFT_WHITE, panel);
+    screen.drawCentreString(localCamp::legacy() ? "Choose when you are ready" :
+                           active ? "Back keeps training going" : "Finish practice to earn progress", 160, 161, 2);
+    for (unsigned i = 0; i < player.count; ++i) button(actionPosition(i, player.count), player.options[i].label);
+    return;
+  }
+  if (online && !localCamp::blocked && !localCamp::openingChief && !localCamp::roster && localCamp::game.phase == tribe::Home &&
       (!localCamp::occupied() || localCamp::fighting())) {
     infoPages = 1;
     infoPage = 0;
@@ -1382,7 +1441,7 @@ int touchTarget() {
   if (bedtimeScreen::active) return noActionTarget;
   interlude::touched=millis();
   const int portraitX = x, portraitY = y;
-  if (clearing::live && !dimmed.load() && !wifi.getConfigPortalActive()) {
+  if (clearing::live && !localCamp::chiefScreen && !localCamp::trainingBusy() && !dimmed.load() && !wifi.getConfigPortalActive()) {
     if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
@@ -1517,6 +1576,7 @@ void setup() {
 #endif
   WiFi.begin();
 #ifdef LOCAL_CAMP
+  sntp_set_time_sync_notification_cb(localCamp::timeSynced);
   configTzTime("EST5EDT,M3.2.0/2,M11.1.0/2","time.cloudflare.com","pool.ntp.org");
 #else
   configTime(0, 0, "time.cloudflare.com", "pool.ntp.org");
@@ -1533,7 +1593,7 @@ void setup() {
   commands = xQueueCreate(1, sizeof(Command));
 #ifdef LOCAL_CAMP
   localCamp::blocked = !localCamp::begin();
-  if(!localCamp::blocked) localCamp::blocked=!localCamp::loadEvent();
+  if(!localCamp::blocked && localCamp::legacy()) localCamp::blocked=!localCamp::loadEvent();
   if(!localCamp::blocked) care::begin();
   if (!updates || !commands) {
 #elif defined(KING_146)
@@ -1562,7 +1622,11 @@ void loop() {
 #if defined(WAVESHARE_LCD_2) && defined(LOCAL_CAMP)
   cydOta::recoverNetwork(wifi.getConfigPortalActive());
 #endif
-  cydOta::serviceOta(WiFi.status() == WL_CONNECTED, wifi.getConfigPortalActive());
+  cydOta::serviceOta(WiFi.status() == WL_CONNECTED, wifi.getConfigPortalActive()
+#ifdef LOCAL_CAMP
+                     , localCamp::otaSafe()
+#endif
+                     );
 #ifdef LOCAL_CAMP
   maintenance::poll();
 #endif
@@ -1613,6 +1677,7 @@ void loop() {
 #ifdef LOCAL_CAMP
   const bool sleeping = bedtimeScreen::scheduled();
   if (sleeping != bedtimeScreen::active) {
+    localCamp::checkpointTraining(true);
     bedtimeScreen::active = sleeping;
     care::down = care::dragging = care::menu = clearing::live = false;
     if (pressed >= 0) pressed = noActionTarget;
@@ -1624,7 +1689,7 @@ void loop() {
       wakeBacklight();
     }
   }
-  care::poll(millis(),clearing::live&&!dimmed.load()&&!wifi.getConfigPortalActive());
+  care::poll(millis(),clearing::live&&!localCamp::trainingBusy()&&!localCamp::chiefScreen&&!dimmed.load()&&!wifi.getConfigPortalActive());
 #endif
   const int target = touchTarget();
   if (target >= 0) {
@@ -1657,7 +1722,7 @@ void loop() {
     setBacklight(true);
   }
 #ifdef LOCAL_CAMP
-  if (idleClock::update(millis(), sleeping) || sleeping) {
+  if (idleClock::update(millis(), sleeping, localCamp::trainingBusy() || localCamp::openingChief) || sleeping) {
     delay(10);
     return;
   }

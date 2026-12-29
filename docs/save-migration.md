@@ -1,12 +1,12 @@
 # Epic 0 save migration contract
 
-The implementation in `firmware/cyd/include/save_migration.h` is a host-testable design. It is deliberately not called by the firmware. No device is migrated by this change. Activation requires a later gameplay release, review of the activity handoff and physical power-loss testing.
+The host-testable migration contract in `firmware/cyd/include/save_migration.h` is now consumed by the Epic 1.2 activation controller. No device has been migrated in development. Release requires owner authorization and physical power-loss validation.
 
 ## Legacy evidence
 
 The active local camp uses 80-byte `tribe::Save` records in keys `a` and `b` in the device-specific `tribe-ant` or `tribe-cat` namespace. The format byte is 1 or 2, the catalog byte is 1, and the FNV-1a checksum covers the first 76 bytes. The 65 slot bytes retain class IDs and the missing bit. A zero slot is unrescued. The leader byte identifies the device seat. There are no legacy per-goblin levels or experience values.
 
-The newest valid bank wins using wrapping 32-bit revision ordering. Identical revisions with different bytes and half-range revision differences are ambiguous and stop migration. A corrupt or truncated bank can fall back to the other valid bank. A future format/catalog or a valid wrong-seat record stops migration even if the other bank is valid. Oversized reads and storage failures stop without proceeding. Two absent banks return `NoLegacy`; fresh-install initialization is outside this contract.
+The newest valid bank wins using wrapping 32-bit revision ordering. Identical revisions with different bytes and half-range revision differences are ambiguous and stop migration. A corrupt or truncated bank can fall back to the other valid bank. A future format/catalog or a valid wrong-seat record stops migration even if the other bank is valid. Oversized reads and storage failures stop without proceeding. Two absent banks return `NoLegacy`; the Epic 1.2 controller handles fresh-install initialization only if no activation or existing gameplay keys indicate prior state.
 
 ## Envelope and owner decisions
 
@@ -31,6 +31,45 @@ An explicit rollback marks the journal rolled back after verifying the source an
 
 `tests/save_migration_test.cpp` covers empty and full rosters, missing and absent slots, legacy phase preservation, corrupt and future records, revision wrap and ambiguity, power loss after each durable write, failed writes, repeated migration, rollback, and untouched unrelated keys. Simulated power loss assumes atomic per-key writes. Hardware testing must verify NVS behavior, capacity and write failures on both devices. The host test is included in the public coverage gate. No live device access or firmware integration is authorized by this design.
 
-## Epic 1 staged consumer
+## Epic 1 live consumer
 
-The [personal training core](epic-1-chieftain.md) checks committed provenance via a read-only migration adapter and writes only a separately versioned `chief1` record. It requires an archived home phase and explicit safe handoff. This adds no live migration, does not update GVS3 or the banks, and must not be used to bypass the activation journal or unresolved legacy activity/danger decisions. Normal startup refuses a missing training record; the first-activation flag is reserved for a future verified activation transaction.
+The [personal training core](epic-1-chieftain.md) verifies committed provenance
+read-only and writes only the separately versioned `chief1` record. On a
+safe legacy Home screen the player can choose Chief > Begin; no migration
+runs merely by installing firmware. Legacy journey, battle, return, danger
+warning (with scouts), attack, missing/rescue, nearby and open merchant
+activities must settle through legacy UI first. The fresh-install dormant
+warning is allowed when the tribe consists only of its chief.
+
+`chief-act1` is a 20-byte, little-endian GVA1 record: magic (4), version (1),
+state (1: Prepared, 2: Active), seat (1), danger-present (1), GVS3 CRC (4),
+danger bytes CRC (4), record CRC (4). The prepared record is written and
+read back before any backups/migration writes. The source banks are selected
+with the same strict rules as migration. The danger record is verified
+against the original roster, and its exact bytes and presence are bound to
+the activation marker. Only while Prepared may a missing chief record be
+initialized; if present it must be valid, idle and pristine. After GVS3
+commit and verified chief creation, write/read back Active. No player action
+can run until Active is verified. An interruption at any individual write
+reuses earlier verified writes. Active startup verifies migration and
+requires the existing chief record; it never reinitializes it. Orphaned
+migration keys, unexpected marker, future/invalid source, wrong seat or
+storage error block progress. Do not erase keys to recover.
+
+The current code never rewrites a/b or danger1 after the marker exists.
+Legacy values including gold remain in original banks and verified backups,
+not spendable in the new camp. Other save keys (friendship, care, badges)
+are retained; idle care and friendship may continue without touching the
+archived banks. No Wi-Fi or OTA namespace changes. Prior firmware is not
+aware of this marker, so **do not downgrade** after activation, including
+by reverting this feature on main. No automatic rollback/restore is
+implemented after activation; require a separately reviewed migration-aware
+recovery. Old mutable dungeon/shop/danger/nearby gameplay is intentionally
+unavailable until its replacement is implemented, and this is disclosed
+on the activation screen.
+
+The host fixtures exercise every activation write interruption and failure,
+both seats/fresh installs, legacy events, lost slots, corruption and
+wrong-seat/missing-progress refusal, timer discontinuity and occupancy.
+They do not simulate actual ESP32 NVS power loss, clock hardware or touch.
+Require physical, authorized verification before activating children's saves.

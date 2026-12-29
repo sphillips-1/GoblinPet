@@ -30,7 +30,7 @@ void sleeper(const uint16_t *pixels, int width, int height, int center, int feet
 
 void draw() {
   screen.fillScreen(TFT_BLACK);
-  sleeper(petArt[0],petArtWidth,petArtHeight,petIdleCenterX,petIdleFeet,petIdleHeight,160,130);
+  if (!localCamp::trainingBusy()) sleeper(petArt[0],petArtWidth,petArtHeight,petIdleCenterX,petIdleFeet,petIdleHeight,160,130);
   int n=0;
   for (auto id : localCamp::game.scouts) {
     if (id<40 || id>=58) continue;

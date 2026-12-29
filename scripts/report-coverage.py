@@ -22,8 +22,8 @@ CPP_PREFIX = "firmware/cyd/include/"
 # Require all existing host-testable headers so dropping a test cannot produce
 # an artificially high aggregate. Any additional instrumented headers also count.
 CPP_REQUIRED = tuple(CPP_PREFIX + name + ".h" for name in (
-    "anim5_projectiles", "art_animation", "art_pack", "camp_care", "camp_life",
-    "camp_motion", "chieftain_training", "clearing", "combat_foreground", "encounter_packs", "lift", "local_tribe", "nearby", "save_migration", "wilderness",
+    "anim5_projectiles", "art_animation", "art_pack", "camp_care", "camp_danger", "camp_life",
+    "camp_motion", "chieftain_activation", "chieftain_training", "clearing", "combat_foreground", "encounter_packs", "lift", "local_tribe", "nearby", "save_migration", "wilderness",
 ))
 
 

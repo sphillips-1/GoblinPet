@@ -16,4 +16,13 @@ Leader and boss pixels are restored after normal-combat attack effects as well a
 
 The M920 has two roles only: it hosts the **separate** private GitHub Actions runner used for builds and serves the local LAN route for authenticated OTA transfer. It does not host gameplay, adventures or saves.
 
-Epic 1 adds a staged, host-testable [Chieftain training core](epic-1-chieftain.md) to both LCD-2 compile profiles. It binds a separate checksummed progress record to the verified, immutable GVS3 migration archive and seat. No firmware caller activates it yet; live saves, identity, provisioning, danger, controls and combat remain unchanged. The activation journal, NVS adapter and clock trust policy are future milestones.
+Epic 1.2 adds a [deliberate migration and personal-training surface](epic-1-chieftain.md)
+to both LCD-2 profiles. The same tribe namespace holds a verified GVS3 archive,
+an activation journal and separately versioned training record, with strictly
+read-only legacy roster/danger after activation. The old game remains playable
+until a safe Home handoff is explicitly chosen; post-activation old mutable
+dungeon/shop/danger/nearby systems are paused. The sole gameplay loop owns
+all writes. A raw NVS adapter distinguishes missing keys from storage errors.
+Training relies on monotonic elapsed time and only trusted SNTP-based offline
+credit. Signed maintenance remains available but OTA is unsafe during activity
+or activation recovery. No new provisioning, King or server gameplay.
