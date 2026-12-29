@@ -1,13 +1,14 @@
 # GoblinPet TODO
 
 ## Migration / deployment
-- [ ] Register and test a **dedicated GoblinPet repository runner** on the M920 (separate from the existing homelab-m920 runner).
-- [ ] Verify existing main-only `goblin-lcd2-ota` environment secrets and configure the single `goblin-lcd2-release` gate / approval mode in this repository.
-- [ ] Verify the existing private art input bundle and Docker/PlatformIO access under the new runner account.
-- [ ] Run full private firmware build from GoblinPet and confirm both Cat and Ant binaries are valid.
+- [x] Register and test a **dedicated GoblinPet repository runner** on the M920 (separate from the existing homelab-m920 runner).
+- [x] Verify existing main-only `goblin-lcd2-ota` environment secrets and configure the single `goblin-lcd2-release` gate / approval mode in this repository.
+- [x] Verify the existing private art input bundle and Docker/PlatformIO access under the new runner account.
+- [x] Run full private firmware build from GoblinPet and confirm both Cat and Ant binaries are valid.
 - [x] Implement split release jobs, immutable private artifacts and mocked per-device retry/isolation checks in Epic 0 draft.
-- [ ] Verify actual M920 private release build/storage, gate configuration and GitHub job routing; explicitly approve merge and first OTA before live cutover.
-- [ ] Deploy from GoblinPet and perform on-device visual, touch, save and OTA acceptance tests.
+- [x] Verify M920 private release build/storage, gate routing and authorized live release (PR #19, [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339)).
+- [x] Deploy PR #19 to both devices with authenticated upload and signed reboot verification.
+- [ ] Complete physical visual, touch, save/power-loss and performance acceptance on both devices; signed OTA checks are not hands-on acceptance.
 - [ ] Disable the old M920 manual Goblin Village OTA workflow **after** the new route is proven. Keep its deployment history.
 - [ ] Preserve or migrate relevant filtered Git history from CYD, if desired; source snapshot and provenance are already retained.
 
@@ -29,7 +30,12 @@
 - [x] Epic 0 — [PR host-code coverage quality gate](docs/coverage.md), baseline and reporting.
 - [ ] Verify the existing `checks` job is required on `main`; extend measured host-test scope as new game logic is added.
 - [ ] Epic 0 — [foundation](docs/epic-0-foundation.md): cloud build/test, artwork inventory, migration contract and independent release jobs.
-- [ ] Epic 1 — Rise of a Chieftain: dedicated/group training, passive indefinite progression, visual growth.
+- [ ] Epic 1 — [Rise of a Chieftain](docs/epic-1-chieftain.md):
+  - [x] Milestone 1: inactive personal-training persistence core, exclusive occupancy, cancel, timer/reward and host fixtures (PR branch; not live).
+  - [ ] Milestone 2: explicit activation/handoff, NVS/clock adapter and personal training UI.
+  - [ ] Milestone 3: mentoring, automatic passive growth, progress bars/stars.
+  - [ ] Milestone 4: solo duels and group warleading with chaotic combat and recovery.
+  - [ ] Milestone 5: visual equipment/headgear milestones and single-player device acceptance.
 - [ ] Epic 2 — Inner Circle: four permanent martial archetypes and elite specialists; verify legacy eligibility.
 - [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.
 - [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.

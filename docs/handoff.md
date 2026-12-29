@@ -1,5 +1,43 @@
 # Session handoff
 
+## 2026-12-28 · Epic 1 milestone 1 — persistent Chieftain training core
+
+Based on verified main `d64498acb9fb1fafd3c45b92334d7919b4a17566` (PR #19).
+Main build-only run [52418223118](https://github.com/sphillips-1/GoblinPet/actions/runs/52418223118)
+and approved release [52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339)
+succeeded; both independent device logs explicitly confirm authenticated upload
+and signed post-reboot checks. Physical acceptance and firmware SHA attestation
+remain separate. No live device contact during this task.
+
+The [Epic 1 plan](epic-1-chieftain.md) captures the implementation audit,
+independent milestones, and activation boundary. The first milestone adds
+the host-tested seat-bound `chief1` persistence, manual personal training,
+exclusive occupancy, checkpoint/resume, cancel without incomplete reward,
+and exactly-once earned practice. It verifies committed migration read-only
+and requires explicit initialization and safe handoff. Both LCD-2 targets
+compile the header without activating it. No game saves, gold, archetypes,
+visuals, networking, release logic or provisioned identity were changed.
+
+Validation in the reconstructed, blob-verified Linux source snapshot:
+50 Python tests (36 deployment, 9 console, 5 coverage policy), Node console
+simulation, 13 host C++ executables, two synthetic renderer regressions and
+compile-time idle-clock check passed. Coverage gate: deployment 91.13% lines /
+70.59% branches, console 85.07% / 84.78%, C++ 96.17% lines; new training header
+104/104 measured lines. PlatformIO 6.1.19 with pinned Espressif32 6.9.0 and
+synthetic fixtures built both targets: Ant 127,316 bytes RAM / 1,225,481 flash;
+Cat 127,316 bytes RAM / 1,228,977 flash. These are non-deployable synthetic
+images, discarded after compilation. Private M920 compilation for this
+revision and physical verification remain release gates.
+
+Work is on `epic1/chieftain-training-core`. Do not merge or dispatch without
+explicit owner authorization. Start the next separate chat after reviewing
+the PR and its checks: **Epic 1.2 — safe activation and training UI**. Read
+the current main, PR status, AGENTS.md, context, this handoff, system map,
+Epic 1 and save-migration contracts; resolve the legacy activity/danger
+handoff and prove initialization, NVS and clock trust before enabling
+the new save path. Keep training/progression, combat and visual milestones
+in separate chats/PRs with these same release boundaries.
+
 ## 2026-12-28 · Leader foreground in dungeon travel
 
 The owner reported poor leader visibility during travel. Inspection also found that normal combat could restore protected pixels from a scanline already covered by scouts. The renderer now restores each line before drawing over the other, with the leader protected throughout outbound, return and rescue scenes. Attack effects and captives are composited before restoration. No save or gameplay rules changed.

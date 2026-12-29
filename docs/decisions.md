@@ -1,5 +1,10 @@
 # Operating decisions
 
+## Epic 1 implementation decisions
+
+* Stage the new personal-training state separately from immutable migration provenance. Require read-only committed migration verification, explicit safe handoff, a seat-bound CRC-protected record and atomic verified reward writes. Never create a missing progress record on a normal boot. No active migration or UI changes until the activation/clock/NVS contract is established. See [Epic 1](epic-1-chieftain.md).
+* Count only newly completed training; a 64-bit saturating count avoids wrap. Duration, passive scaling, archetypes and visual tiers are deferred balance/design work, not inferred legacy values.
+
 ## Save migration decisions
 
 * Discard spendable legacy gold from the new save after recording provenance. Preserve original bytes in rollback banks and backups.

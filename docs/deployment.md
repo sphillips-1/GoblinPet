@@ -13,7 +13,7 @@ This is the **device-side** GoblinPet project. Ant and Cat run their own game an
 
 ## One-time migration setup (manual repository/account configuration)
 
-See the [2026-12-28 verification](epic-0-deployment-verification.md) for observed GitHub settings, M920 input checks, outstanding build evidence and the ordered cutover checklist. The existing credential environment is currently not main-only.
+See the [2026-12-28 verification](epic-0-deployment-verification.md) for observed GitHub settings, M920 input checks, outstanding build evidence and the ordered cutover checklist. The initial audit found the credential environment was not main-only; the subsequent cutover configured exact main-only rules for both environments. PR #19 later completed a manual approved release with independent signed reboot verification.
 
 ### 1. Register a separate self-hosted runner
 

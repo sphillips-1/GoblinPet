@@ -1,0 +1,213 @@
+#include "chieftain_training.h"
+#include <assert.h>
+#include <map>
+#include <string>
+#include <vector>
+#include <stdio.h>
+
+using namespace chieftain;
+using Bytes = std::vector<uint8_t>;
+struct PowerLoss {};
+struct Memory : Store {
+  std::map<std::string, Bytes> data;
+  bool trainingOnly = false, failWrite = false, failVerify = false, cut = false;
+  bool writeHappened = false;
+  int writes = 0;
+  const char *failRead = nullptr;
+  Read read(const char *k, uint8_t *p, size_t cap, size_t &n) override {
+    if ((failRead && !strcmp(k, failRead)) ||
+        (failVerify && writeHappened && !strcmp(k, key))) return Read::Error;
+    auto it = data.find(k);
+    if (it == data.end()) return Read::Missing;
+    n = it->second.size();
+    if (n > cap) return Read::Error;
+    memcpy(p, it->second.data(), n);
+    return Read::Found;
+  }
+  bool write(const char *k, const uint8_t *p, size_t n) override {
+    assert(trainingOnly ? !strcmp(k, key) :
+      (!strcmp(k, "mig-a") || !strcmp(k, "mig-b") || !strcmp(k, "mig-j") || !strcmp(k, "tribe3")));
+    if (failWrite) return false;
+    ++writes; data[k] = Bytes(p, p + n); writeHappened = true;
+    if (cut) throw PowerLoss{};
+    return true;
+  }
+};
+Memory fixture(uint8_t seat, bool active = false, bool migrate = true) {
+  tribe::Save s;
+  s.leader = seat; s.format = 2; s.gold = 999; s.revision = 123;
+  for (int i = 0; i < tribe::slots; ++i)
+    s.scouts[i] = (40 + i % tribe::bosses[i].classCount) | (i % 3 == 0 ? tribe::lost : 0);
+  if (active) s.phase = tribe::Journey;
+  s.checksum = s.digest();
+  auto p = reinterpret_cast<const uint8_t *>(&s);
+  Memory m;
+  m.data["a"] = Bytes(p, p + sizeof s);
+  m.data["danger1"] = {7}; m.data["wifi"] = {2}; m.data["cyd-ota"] = {1};
+  if (migrate) assert(save_migration::run(m, seat) == save_migration::Result::Migrated);
+  m.trainingOnly = true; m.writes = 0; m.writeHappened = false;
+  return m;
+}
+void untouched(const Memory &m, const std::map<std::string, Bytes> &original) {
+  for (const auto &entry : original) assert(m.data.at(entry.first) == entry.second);
+}
+uint32_t origin(const Memory &m) {
+  const auto &archive = m.data.at(save_migration::destinationKey);
+  return save_migration::get32(archive.data() + archive.size() - 4);
+}
+int main() {
+  for (uint8_t seat : {1, 2}) {
+    Memory m = fixture(seat); auto before = m.data;
+    Session s(m);
+    assert(!s.ready() && s.start(60, true, 0) == Outcome::Rejected);
+    assert(!s.open(seat, false, 0) && !m.writes);
+    assert(!s.open(seat, true, 10, 1000) && !m.writes);
+    assert(s.open(seat, true, 10, 1000, true) && s.ready());
+    assert(s.current().practice == 0 && s.current().progress() == 0 && m.writes == 1);
+    assert(s.start(0, true, 10) == Outcome::Rejected);
+    assert(s.start(60, false, 10) == Outcome::Rejected);
+    assert(s.start(60, true, 9) == Outcome::Rejected);
+    assert(s.start(60, true, 10, 1000) == Outcome::Saved);
+    assert(s.start(60, true, 11) == Outcome::Rejected);
+    assert(s.checkpoint(9) == Outcome::Rejected && s.cancel(9) == Outcome::Rejected);
+    assert(s.checkpoint(10, 1000) == Outcome::Unchanged && m.writes == 2);
+    assert(s.checkpoint(30, 1020) == Outcome::Saved);
+    assert(s.current().remaining == 40 && s.current().progress() == 33);
+    assert(s.checkpoint(30, 1020) == Outcome::Unchanged);
+    Session reboot(m);
+    assert(reboot.open(seat, true, 0, 1030));
+    assert(reboot.current().remaining == 30 && reboot.current().practice == 0);
+    assert(reboot.checkpoint(30, 1060) == Outcome::Completed);
+    assert(reboot.current().practice == 1 && reboot.current().activity == Activity::Idle);
+    assert(reboot.checkpoint(31, 1061) == Outcome::Rejected && reboot.cancel(31) == Outcome::Rejected);
+    Session idleBoot(m);
+    assert(idleBoot.open(seat, true, 0, 2000) && idleBoot.current().practice == 1);
+    assert(idleBoot.start(30, true, 5) == Outcome::Saved);
+    assert(idleBoot.cancel(10) == Outcome::Saved && idleBoot.current().practice == 1);
+    assert(idleBoot.start(30, true, 11) == Outcome::Saved);
+    assert(idleBoot.cancel(41) == Outcome::Completed && idleBoot.current().practice == 2);
+    untouched(m, before);
+  }
+  // No unverified migration, unsafe handoff, missing or changed legacy record, or wrong seat.
+  Memory unmigrated = fixture(1, false, false);
+  Session noMigration(unmigrated);
+  assert(!noMigration.open(1, true, 0, 0, true) && !unmigrated.writes);
+  Memory active = fixture(1, true); Session activeSession(active);
+  assert(!activeSession.open(1, true, 0, 0, true) && !active.writes);
+  Memory bad = fixture(2); Session invalid(bad);
+  assert(!invalid.open(3, true, 0) && !invalid.open(1, true, 0) && !bad.writes);
+  bad.data["mig-a"][6] ^= 1;
+  assert(!invalid.open(2, true, 0) && !bad.writes);
+
+  // Trusted wall time at both ends or same-boot monotonic time, never both.
+  Memory clock = fixture(1); Session c(clock);
+  assert(c.open(1, true, 0, 0, true) && c.start(100, true, 0, 2000) == Outcome::Saved);
+  assert(c.checkpoint(20, 2020) == Outcome::Saved);
+  Session offline(clock);
+  assert(offline.open(1, true, 0, 0) && offline.current().remaining == 80);
+  assert(offline.checkpoint(10, 4000) == Outcome::Saved && offline.current().remaining == 70);
+  Session backward(clock);
+  assert(backward.open(1, true, 0, 3000) && backward.current().remaining == 70 && !backward.current().anchor);
+  assert(backward.checkpoint(10, 0) == Outcome::Saved && backward.current().remaining == 60);
+  Session validLater(clock);
+  assert(validLater.open(1, true, 0, 6000) && validLater.current().remaining == 60);
+  assert(validLater.checkpoint(20, 6020) == Outcome::Saved);
+  Session longOff(clock);
+  assert(longOff.open(1, true, 0, 100000) && longOff.current().practice == 1);
+  assert(longOff.current().activity == Activity::Idle);
+  Session repeat(clock);
+  assert(repeat.open(1, true, 0, 100001) && repeat.current().practice == 1);
+
+  // Power loss after durable initialization, start, checkpoint, completion, or cancel.
+  for (int stage = 0; stage < 5; ++stage) {
+    Memory m = fixture(2); auto original = m.data; Session s(m);
+    if (stage > 0) assert(s.open(2, true, 0, 0, true));
+    if (stage > 1) assert(s.start(100, true, 0, 5000) == Outcome::Saved);
+    m.cut = true;
+    try {
+      if (stage == 0) s.open(2, true, 0, 0, true);
+      if (stage == 1) s.start(100, true, 0, 5000);
+      if (stage == 2) s.checkpoint(20, 5020);
+      if (stage == 3) s.checkpoint(100, 5100);
+      if (stage == 4) s.cancel(20);
+      assert(false);
+    } catch (const PowerLoss &) {}
+    m.cut = false;
+    Session reboot(m);
+    assert(reboot.open(2, true, 0, stage == 2 ? 5020 : 5000));
+    assert(reboot.current().practice == (stage == 3 ? 1u : 0u));
+    assert(reboot.current().remaining == (stage == 1 ? 100u : stage == 2 ? 80u : 0u));
+    untouched(m, original);
+  }
+  // Failed writes and failed read-back: never continue from stale RAM.
+  Memory f = fixture(1); Session failure(f);
+  f.failWrite = true;
+  assert(!failure.open(1, true, 0, 0, true) && !failure.ready());
+  f.failWrite = false;
+  assert(failure.open(1, true, 0, 0, true));
+  f.failWrite = true;
+  assert(failure.start(10, true, 0, 1000) == Outcome::StorageError && !failure.ready());
+  assert(failure.checkpoint(10) == Outcome::Rejected);
+  f.failWrite = false;
+  assert(failure.open(1, true, 0));
+  assert(failure.start(10, true, 0, 1000) == Outcome::Saved);
+  f.writeHappened = false; f.failVerify = true;
+  assert(failure.checkpoint(10, 1010) == Outcome::StorageError && !failure.ready());
+  f.failVerify = false;
+  assert(failure.open(1, true, 0, 1010) && failure.current().practice == 1);
+  f.failRead = key;
+  assert(!failure.open(1, true, 0) && !failure.ready());
+  f.failRead = nullptr;
+
+  // Codec rejects corruption, incompatible versions, cross-seat/source data and impossible state.
+  Memory m = fixture(1); Session s(m);
+  assert(s.open(1, true, 0, 0, true));
+  auto initial = m.data[key]; State decoded;
+  assert(decode(initial.data(), initial.size(), 1, origin(m), decoded));
+  assert(!decode(initial.data(), initial.size() - 1, 1, origin(m), decoded));
+  assert(!decode(initial.data(), initial.size(), 2, origin(m), decoded));
+  assert(!decode(initial.data(), initial.size(), 1, origin(m) ^ 1, decoded));
+  for (size_t offset : {0u, 4u, 7u, 20u, 24u, 28u}) {
+    auto broken = initial; broken[offset] = 255;
+    save_migration::seal(broken.data(), broken.size());
+    assert(!decode(broken.data(), broken.size(), 1, origin(m), decoded));
+  }
+  auto corrupt = initial; corrupt.back() ^= 1;
+  m.data[key] = corrupt;
+  assert(!s.open(1, true, 0) && m.data[key] == corrupt);
+  corrupt = initial; corrupt.push_back(0); m.data[key] = corrupt;
+  assert(!s.open(1, true, 0));
+  State impossible; impossible.activity = Activity::Training;
+  encode(impossible, 1, origin(m), initial.data());
+  assert(!decode(initial.data(), initial.size(), 1, origin(m), decoded));
+  impossible.duration = 3; impossible.remaining = 4;
+  encode(impossible, 1, origin(m), initial.data());
+  assert(!decode(initial.data(), initial.size(), 1, origin(m), decoded));
+  // Long progression never resets from an ordinary visual milestone or overflows.
+  State high; high.practice = UINT64_MAX - 1;
+  encode(high, 1, origin(m), initial.data()); m.data[key] = initial;
+  assert(s.open(1, true, 0) && s.start(1, true, 0) == Outcome::Saved);
+  assert(s.checkpoint(1) == Outcome::Completed && s.current().practice == UINT64_MAX);
+  assert(s.start(1, true, 1) == Outcome::Saved);
+  assert(s.checkpoint(2) == Outcome::Completed && s.current().practice == UINT64_MAX);
+  assert(!advance(high, 10) && high.practice == UINT64_MAX - 1);
+  // A missing progressed record does not initialize on ordinary boot.
+  m.data.erase(key);
+  int writes = m.writes;
+  assert(!s.open(1, true, 0) && m.writes == writes);
+  // Offline completion itself is a durable transaction, even if rebooted
+  // after the write and before returning success to the game loop.
+  Memory cutOffline = fixture(1); Session first(cutOffline);
+  assert(first.open(1, true, 0, 0, true));
+  assert(first.start(10, true, 1, 5000) == Outcome::Saved);
+  cutOffline.cut = true;
+  try {
+    Session reboot(cutOffline);
+    reboot.open(1, true, 0, 5010);
+    assert(false);
+  } catch (const PowerLoss &) {}
+  cutOffline.cut = false;
+  Session recovered(cutOffline);
+  assert(recovered.open(1, true, 0, 9999) && recovered.current().practice == 1);
+  puts("Chieftain training persistence fixtures passed");
+}
