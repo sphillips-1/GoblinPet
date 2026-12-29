@@ -18,7 +18,7 @@ constexpr uint16_t fixedEnemy(bool group, unsigned skulls) {
 // Enemy strength never scales with roster size or player progression.
 inline uint16_t playerPower(uint64_t chief, uint64_t cohort, unsigned followers) {
   return uint16_t(10 + discount(chief, 1200) / 100 +
-    (followers ? 20u * followers / (followers + 8) + discount(cohort, 1200) / 100 : 0));
+    (followers ? 20ull * followers / (uint64_t(followers) + 8) + discount(cohort, 1200) / 100 : 0));
 }
 struct Combat {
   uint16_t player = 0, enemy = 0;

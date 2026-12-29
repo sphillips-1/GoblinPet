@@ -16,6 +16,11 @@ In addition, each measured Python module must have at least 80% line coverage an
 
 ## Scope and limitations
 
+Epic 3 adds required host coverage for collective warband projections,
+camp scenery and representative sprites, tribal combat state and scene.
+The tribal session regression also exercises save migration and recovery.
+Synthetic scanline tests do not establish physical LCD acceptance.
+
 Epic 2.4 adds the shared camp scene's role mapping, motion, hit testing and
 scanline painting to the required C++ scope. Native preview fixtures exercise
 the same renderer with synthetic sprites. Optional private-art previews remain

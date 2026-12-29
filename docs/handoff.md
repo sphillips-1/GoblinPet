@@ -1,5 +1,20 @@
 # Session handoff
 
+## 2026-12-29 · Epic 3 source integration
+
+[PR #31](https://github.com/sphillips-1/GoblinPet/pull/31) is merged at
+`1895fdc`. Epic 3 source adds projected warbands and automatic recruitment,
+tribal combat with a GVC8 transaction, position-bound recruited leaders and
+bounded camp and battle scenes.
+The existing Ant/Cat targets, stable roster slots and device keys remain.
+See [the Epic 3 tracker](epic-3-rise-of-the-tribe.md) for behavior and
+remaining acceptance checks.
+
+Run the new host tests and coverage gate, compile both firmware targets,
+review the PR and verify the main private build after merge. Physical
+display, touch, save/power-loss and signed OTA continuity require separate
+acceptance. No deployment was authorized for this work.
+
 ## 2026-12-29 · Epic 2.4 camp integration
 
 [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) merged at

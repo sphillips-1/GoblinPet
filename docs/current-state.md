@@ -1,5 +1,11 @@
 # GoblinPet system map
 
+**Epic 3 source work:** [Rise of the Tribe](epic-3-rise-of-the-tribe.md)
+adds derived warbands, automatic recruitment, tribal combat and camp
+evolution. GVC7 stores the tribal snapshot and timer alongside existing
+progress. Host checks and firmware builds must be verified before merge.
+Physical acceptance and deployment remain separate.
+
 Repository baseline audited on 2026-12-29 at `7d3ef4a223ba09af84f1ed50ecfbd8649d8ca7c5` ([PR #26](https://github.com/sphillips-1/GoblinPet/pull/26)). This records repository evidence, not a live device observation. Check subsequent commits, Actions and device status before reporting current behavior.
 
 | Area | Where to start |

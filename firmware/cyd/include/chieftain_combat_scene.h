@@ -6,6 +6,7 @@
 #include "chieftain_sprite.h"
 #include "inner_circle_archetypes.h"
 #include "pixel_ui.h"
+#include "warband_combat_scene.h"
 
 namespace chiefScene {
 constexpr int width = 320, height = 240, arenaTop = 36, arenaBottom = 196;
@@ -113,7 +114,8 @@ inline void scoutLeader(uint16_t *row,int y,const uint16_t *art,int center,int f
 }
 inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formation &party,
                   const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX, chieftain::Equipment equipment,
-                  const uint16_t *scout=nullptr,bool lieutenant=false) {
+                  const uint16_t *scout=nullptr,bool lieutenant=false,
+                  const warbandCombatScene::Group *recruits=nullptr) {
   const int worldY=y-arenaTop+10;
   for (int x=0;x<width;++x) {
     const int tile=(x+((y/16)&1)*12)/24;
@@ -125,6 +127,7 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
   if (f.group) {
     party.draw(row,worldY,f.tick,true,false);
     party.strikes(row,worldY,uint32_t(f.tick)*100,244);
+    if (recruits) recruits->paint(row,worldY,f.tick);
   }
   if (f.group) {
     monster(row,worldY,277-wave(f.tick+3,17),95+wave(f.tick,11),2,f.tick%5,f.combat.skulls);
@@ -190,9 +193,10 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
 inline void paint(uint16_t *row,int y,const Frame &f,const dungeonParty::Formation &party,
                   const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX,
                   const char *name, chieftain::Equipment equipment=chieftain::Equipment::Original,
-                  const uint16_t *scout=nullptr,bool lieutenant=false) {
+                  const uint16_t *scout=nullptr,bool lieutenant=false,
+                  const warbandCombatScene::Group *recruits=nullptr) {
   if (y>=arenaTop && y<arenaBottom) {
-    arena(row,y,f,party,chief,artW,artH,idleHeight,idleFeet,centerX,equipment,scout,lieutenant);
+    arena(row,y,f,party,chief,artW,artH,idleHeight,idleFeet,centerX,equipment,scout,lieutenant,recruits);
     return;
   }
   for (int x=0;x<width;++x) row[x]=panelColor;

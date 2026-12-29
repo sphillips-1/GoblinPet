@@ -95,3 +95,17 @@ The individual leader panel uses the same role art and activity state, with
 an animated portrait and large touch controls. Training, mentoring, combat,
 recovery and care continue through the existing single-writer game loop.
 The camp adds no persistent fields or protocol changes.
+
+Epic 3 derives each warband from the appointed leader's saved practice and
+existing stable-slot followers. Ordinary recruits need no individual roster
+slots. GVC8 adds three position-bound recruited-leader records for tribes
+without eligible legacy followers. Their roles and earned credit persist.
+The projection supplies population and base power to the tribal battle flow
+and the bounded camp and battle renderers. Camp tiers derive from combined
+practice and reuse the existing art bank. See
+[Rise of the Tribe](epic-3-rise-of-the-tribe.md).
+
+Tribal combat reserves all four leaders through a fight and any recovery.
+The frozen power, die, outcome, remaining time and trusted clock anchor share
+the same single-writer record as leader progression. The transition awards
+credits atomically. See [save migration](save-migration.md).

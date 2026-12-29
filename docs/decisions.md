@@ -99,3 +99,19 @@ approval, not recorded owner preferences. The common native Chief panel
 uses large two-column controls and separate Back; the shared hit rectangles
 avoid rendering and touch drift. Production-art visual and physical
 acceptance are separate.
+
+## 2026-12-29 — Collective warbands
+
+Derive recruits from durable leader practice rather than assigning new
+individual save slots. Increasing recruitment thresholds preserve indefinite
+progress while the camp and battle scenes show a bounded sample. Keep
+legacy identities, roles and earned credit intact. Store the tribal combat
+snapshot and its timer alongside existing activity state so a reward and
+transition share one verified write. The recruitment curve, camp thresholds,
+tribal enemy powers and timers are provisional balance choices.
+
+Allow a vacant lieutenant position to be filled by a recruited leader after
+25, 50 or 75 whole Chieftain practice-equivalents, according to position.
+This keeps a fresh tribe with no legacy followers able to reach tribal
+combat. Persist the three position-bound leaders' roles and credit in GVC8
+alongside the existing activity record. Legacy slot identities remain intact.
