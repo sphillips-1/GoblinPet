@@ -31,6 +31,14 @@ void sleeper(const uint16_t *pixels, int width, int height, int center, int feet
 void draw() {
   screen.fillScreen(TFT_BLACK);
   if (!localCamp::trainingBusy()) sleeper(petArt[0],petArtWidth,petArtHeight,petIdleCenterX,petIdleFeet,petIdleHeight,160,130);
+  // Occupied cohorts must not appear as idle sleepers while away, even
+  // when the bedtime display takes over an active fight or mentoring.
+  if (localCamp::followersBusy()) {
+    screen.setTextColor(0xb6df,TFT_BLACK);
+    screen.drawCentreString(localCamp::activation.training.current().recovering() ?
+        "Tribe recovering" : "Away together",160,110,2);
+    return;
+  }
   int n=0;
   for (auto id : localCamp::game.scouts) {
     if (id<40 || id>=58) continue;

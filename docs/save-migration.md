@@ -130,3 +130,53 @@ recruits. Chief lifetime growth is the saturating sum of the two counters.
 One verified atomic record awards the chief and all participants and changes
 activity to idle; no partial group claims or replay. A cancel before expiry
 awards nothing and releases all occupancy. No catch-up sessions.
+
+## Epic 1.4: GVC3 combat and recovery
+
+The same `chief1` key grows to 72 bytes (still below the 91-byte verified
+write buffer). Little-endian GVC3/version 3 retains bytes 6–43 of GVC2
+including previous practice, mentoring, durations and UTC anchor. Activity
+values 3 duel, 4 warleading, 5 duel recovery, 6 war recovery extend the
+unchanged 0–2 values. New fields:
+
+| Offset | Size | Meaning |
+| --- | --- | --- |
+| 44 | 8 | Lifetime duel quarter-practice credits |
+| 52 | 8 | Lifetime warleading quarter-practice credits (chief and every present stable follower) |
+| 60 | 2 | Frozen player base power |
+| 62 | 2 | Frozen enemy power |
+| 64 | 1 | Difficulty 1–3 skulls |
+| 65 | 1 | Frozen player die 1–6 |
+| 66 | 1 | Last result: 0 none, 1 duel won, 2 duel lost, 3 war won, 4 war lost |
+| 67 | 1 | Reserved zero |
+| 68 | 4 | CRC-32 |
+
+GVC1/GVC2 decode and verified, atomic replacement preserve all original
+fields; newly added fields initialize zero. Read errors, unsupported
+versions, CRC/seat/archive mismatch, impossible timer/combat/result shape,
+nonzero war credits or group activity without present followers, and
+progressed Prepared activation block without reinitializing. Prepared
+requires pristine activity and all four credit counts zero. No GVS3,
+activation journal, legacy bank, care, friendship, danger or provisioning
+changes. Never downgrade to firmware unable to decode GVC3.
+
+Start saves exactly one player roll and strength snapshot along with the
+duration before publishing activity. No cancel after battle starts. Timer
+completion compares frozen power+die to fixed enemy power. The same atomic
+verified write gives victory or defeat credit and transitions to idle
+(victory) or the corresponding recovery phase (defeat). No separate reward
+claim. Recovery keeps participants occupied, receives no further reward
+and clears the activity/snapshot upon elapsed completion. A trusted elapsed
+interval can span both phases; delayed UTC reconciliation subtracts current
+boot monotonic time once. If time is unavailable, retain the bounded
+checkpoint interval; no invented offline progress. The last result
+persists until a new activity starts, including when boot crosses both
+phases. No automatic repeat or permanent losses.
+
+A quarter credit is intentionally smaller than a completed training
+session. Every present stable follower receives identical mentoring and
+warleading history while membership is immutable. Future roster changes
+must expand **both** counters into individual slot-bound state before any
+recruitment or splitting. No old scout gains inferred experience, and a
+missing or unrescued slot receives none. All durable counters saturate
+rather than wrap. No actual NVS or physical device tests occur in public CI.

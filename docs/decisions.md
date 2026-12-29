@@ -70,3 +70,19 @@ one-write completion. Initial durations (5/10 minutes), asymptotic training
 speed benefits (20% chief, 15% cohort) and square-number star milestones are
 provisional implementation balance, not new owner preferences. No
 archetype, equipment, combat, multiplayer, or deployment behavior added.
+
+## 2026-12-29 — Duel and warleading
+
+Maintain one exclusive activated activity and one verified record, now
+GVC3. Store the roll and both opposing strength snapshots before play,
+not a reroll or a mutable simulated enemy level. Aggregate health bars
+interpolate toward the frozen result. Award combat quarter-credits with
+the phase transition itself, using a small defeat credit and non-skippable
+recovery; no roster mutation, permanent loss or separate claim. Keep
+cohort war credit alongside mentoring and expand both before later
+membership changes. The 1–3 skull strengths, 60/90-second base and
+120/180-second recovery timers, reward scaling and bounded power bonuses
+are provisional implementation balance; preserve prior growth. Existing
+device artwork/identity and free-moving animation stay, with an original
+enemy presentation and temporary chief marker. No multiplayer, equipment,
+permanent archetype assignment, or release gate changes.

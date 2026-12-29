@@ -190,8 +190,191 @@ void mentoringTests() {
   high.activity=Activity::Mentoring; high.duration=high.remaining=1;
   assert(advance(high,1) && high.mentoring==UINT64_MAX && high.leaderPractice()==UINT64_MAX);
 }
+Bytes v2(const Memory &m, uint8_t seat, const State &s) {
+  auto bytes = v1(m, seat, s);
+  bytes.resize(mentoringRecordSize);
+  memcpy(bytes.data(), "GVC2", 4);
+  save_migration::put16(bytes.data()+4, 2);
+  put64(bytes.data()+36,s.mentoring);
+  save_migration::seal(bytes.data(),bytes.size());
+  return bytes;
+}
+void combatTests() {
+  using save_migration::seal;
+  // Fixed enemy table; different rosters and progression modify only the player.
+  for (bool group : {false,true}) for (unsigned skulls=1;skulls<=3;++skulls) {
+    auto beginner=rollCombat(group,skulls,1,0,0,10);
+    auto veteran=rollCombat(group,skulls,6,100,100,65);
+    assert(beginner.enemy==veteran.enemy && beginner.player<veteran.player);
+    assert(beginner.valid() && veteran.valid() && !beginner.empty());
+    assert(fightSeconds(group,skulls)>0 && recoverySeconds(group)>0);
+    for (const auto &combat : {beginner,veteran}) {
+      auto begin=health(combat,0), end=health(combat,100), clamped=health(combat,101);
+      assert(begin.player==100 && begin.enemy==100);
+      assert(end.player==clamped.player && end.enemy==clamped.enemy);
+      assert(combat.won() ? end.enemy==0 && end.player>0 : end.player==0 && end.enemy>0);
+      for (unsigned percent=1;percent<=100;++percent) {
+        auto h=health(combat,percent), before=health(combat,percent-1);
+        assert(h.player<=before.player && h.enemy<=before.enemy);
+      }
+    }
+  }
+  assert(playerPower(0,0,0)==playerPower(0,100,0));
+  assert(playerPower(0,0,65)>playerPower(0,0,1));
+  assert(playerPower(UINT64_MAX,UINT64_MAX,65)<UINT16_MAX);
+  assert(combatPractice(1,3)==1 && combatPractice(4,8)==3);
+  assert(combatPractice(UINT64_MAX,UINT64_MAX)==UINT64_MAX/2);
+  assert(combatReward({10,12,1,2})==4 && combatReward({10,23,3,6})==1);
+
+  for (uint8_t seat : {1,2}) {
+    Memory m=fixture(seat); auto original=m.data;
+    State old; old.practice=17; old.mentoring=8;
+    old.activity=Activity::Mentoring; old.remaining=40; old.duration=60; old.anchor=1000;
+    m.data[key]=v2(m,seat,old);
+    Session s(m);
+    assert(s.open(seat,true,0,1010) && m.data[key].size()==recordSize);
+    assert(s.current().practice==17 && s.current().mentoring==8 &&
+           s.current().remaining==30 && s.current().duelCredit==0 && s.current().warCredit==0);
+    assert(s.startCombat(false,1,6,true,0,1010)==Outcome::Rejected);
+    assert(s.checkpoint(30,1040)==Outcome::Completed);
+    assert(s.current().mentoring==9);
+    const auto power=playerPower(s.current().leaderPractice(),s.current().cohortPractice(),0);
+    assert(s.startCombat(false,0,6,true,30,1040)==Outcome::Rejected);
+    assert(s.startCombat(false,4,6,true,30,1040)==Outcome::Rejected);
+    assert(s.startCombat(false,1,0,true,30,1040)==Outcome::Rejected);
+    assert(s.startCombat(false,1,7,true,30,1040)==Outcome::Rejected);
+    assert(s.startCombat(false,1,6,false,30,1040)==Outcome::Rejected);
+    assert(s.startCombat(false,1,6,true,29,1040)==Outcome::Rejected);
+    assert(s.startCombat(false,1,6,true,30,1040)==Outcome::Saved);
+    assert(s.current().combat.player==power && s.current().combat.die==6 &&
+           s.current().combat.enemy==fixedEnemy(false,1));
+    assert(s.current().battling() && s.current().combatBusy() && s.occupied(0) && !s.occupied(2));
+    assert(s.cancel(31)==Outcome::Rejected && s.start(60,true,31)==Outcome::Rejected);
+    assert(s.startCombat(true,1,6,true,31)==Outcome::Rejected);
+    assert(s.checkpoint(40,1050)==Outcome::Saved); // same path used by OTA
+    Session reboot(m);
+    assert(reboot.open(seat,true,0,1060) && reboot.current().remaining==40);
+    assert(reboot.current().combat.player==power && reboot.current().combat.die==6);
+    // Failure after durable award, before verification: reopen once.
+    m.writeHappened=false; m.failVerify=true;
+    assert(reboot.checkpoint(40,1100)==Outcome::StorageError && !reboot.ready());
+    m.failVerify=false;
+    assert(reboot.open(seat,true,0,1110) && reboot.current().duelCredit==4 &&
+           reboot.current().lastResult==CombatResult::DuelWon && !reboot.current().busy());
+    assert(reboot.current().leaderPractice()==27 && reboot.current().cohortPractice()==9);
+    assert(reboot.startCombat(true,2,6,true,0,1110)==Outcome::Saved);
+    assert(reboot.current().combat.won() && reboot.current().groupBusy());
+    for (int i=0;i<tribe::slots;++i) assert(reboot.occupied(i+1)==(i%3!=0));
+    assert(reboot.checkpoint(180,1290)==Outcome::Completed);
+    assert(reboot.current().warCredit==8 && reboot.current().lastResult==CombatResult::WarWon);
+    assert(reboot.current().cohortPractice()==11 && reboot.followerPractice(1)==11 && reboot.followerPractice(0)==0);
+    assert(reboot.current().leaderPractice()==29 && !reboot.occupied(2));
+    untouched(m,original);
+  }
+  // Losing duel and losing group: no cancellation, reward exactly once at
+  // battle->recovery, no roster mutation and no reward on recovery->idle.
+  for (bool group : {false,true}) {
+    Memory m=fixture(1); auto original=m.data;
+    Session s(m); assert(s.open(1,true,0,0,true));
+    assert(s.startCombat(group,3,1,true,0,5000)==Outcome::Saved);
+    assert(!s.current().combat.won());
+    unsigned duration=s.current().duration;
+    m.cut=true;
+    try { s.checkpoint(duration,5000+duration); assert(false); } catch (const PowerLoss &) {}
+    m.cut=false;
+    Session reboot(m);
+    assert(reboot.open(1,true,0,5000+duration+5));
+    assert(reboot.current().recovering() && reboot.current().remaining==recoverySeconds(group)-5);
+    assert(reboot.current().lastResult==(group?CombatResult::WarLost:CombatResult::DuelLost));
+    assert(reboot.current().warCredit==unsigned(group) && reboot.current().duelCredit==unsigned(!group));
+    assert(reboot.occupied(0) && reboot.occupied(2)==group);
+    assert(reboot.cancel(0)==Outcome::Rejected && reboot.startCombat(group,1,6,true,0)==Outcome::Rejected);
+    assert(reboot.checkpoint(5,5000+duration+10)==Outcome::Saved);
+    Session offline(m);
+    assert(offline.open(1,true,0,10000) && !offline.current().busy());
+    assert(offline.current().warCredit==unsigned(group) && offline.current().duelCredit==unsigned(!group));
+    assert(offline.current().combat.empty());
+    untouched(m,original);
+  }
+  // Delayed trusted clock spans battle and recovery without double-credit or
+  // skipping recovery when no elapsed time is proven.
+  Memory m=fixture(2); Session s(m);
+  assert(s.open(2,true,0,0,true));
+  assert(s.startCombat(true,3,1,true,0,1000)==Outcome::Saved);
+  Session late(m); assert(late.open(2,true,0));
+  assert(late.checkpoint(280)==Outcome::Completed && late.current().recovering());
+  assert(late.current().remaining==170 && late.current().warCredit==1);
+  assert(late.synchronize(290,1400)==Outcome::Saved);
+  assert(late.current().remaining==50 && late.current().warCredit==1);
+  assert(late.checkpoint(340,1450)==Outcome::Completed && !late.current().busy());
+  assert(late.current().warCredit==1);
+  assert(late.startCombat(true,3,1,true,340,1450)==Outcome::Saved);
+  Session across(m); assert(across.open(2,true,0,9999) && !across.current().busy());
+  assert(across.current().warCredit==2 && across.current().lastResult==CombatResult::WarLost);
+
+  // True GVC2 bytes survive a cut at the upgrade write; no reset or reroll.
+  for (bool after : {false,true}) {
+    Memory m=fixture(2); State before;
+    before.practice=5; before.mentoring=3; before.activity=Activity::Mentoring;
+    before.duration=before.remaining=60; before.anchor=1000;
+    m.data[key]=v2(m,2,before);
+    m.cut=after; m.failWrite=!after;
+    Session s(m);
+    try { assert(!s.open(2,true,0,1010) && !after); }
+    catch(const PowerLoss &) { assert(after); }
+    m.cut=m.failWrite=false;
+    Session resumed(m); assert(resumed.open(2,true,0,1020));
+    assert(resumed.current().remaining==40 && resumed.current().practice==5 && resumed.current().mentoring==3);
+    assert(resumed.checkpoint(40,1060)==Outcome::Completed && resumed.current().mentoring==4);
+  }
+  // Start interruption: stored single roll if the write committed; otherwise idle.
+  for (bool after : {false,true}) {
+    Memory m=fixture(1); Session s(m); assert(s.open(1,true,0,0,true));
+    m.cut=after; m.failWrite=!after;
+    try { assert(s.startCombat(false,1,5,true,0,1000)==Outcome::StorageError && !after); }
+    catch(const PowerLoss &) { assert(after); }
+    m.cut=m.failWrite=false;
+    Session resumed(m); assert(resumed.open(1,true,0,1000));
+    assert(resumed.current().battling()==after && resumed.current().combat.die==(after?5:0));
+  }
+  Memory empty=emptyFixture(1); Session alone(empty);
+  assert(alone.open(1,true,0,0,true));
+  assert(alone.startCombat(true,1,6,true,0)==Outcome::Rejected);
+  assert(alone.startCombat(false,1,6,true,0)==Outcome::Saved);
+  assert(alone.checkpoint(60)==Outcome::Completed);
+  State forged; forged.warCredit=1;
+  encode(forged,1,origin(empty),empty.data[key].data());
+  assert(!alone.open(1,true,0));
+  // Reject forged v3 metadata even with a valid CRC.
+  Memory check=fixture(1); Session cs(check);
+  assert(cs.open(1,true,0,0,true) && cs.startCombat(false,1,6,true,0)==Outcome::Saved);
+  auto valid=check.data[key]; State decoded;
+  for (int offset : {60,62,64,65,66,67}) {
+    auto bad=valid;
+    bad[offset]=offset==60||offset==62?0:255;
+    seal(bad.data(),bad.size());
+    assert(!decode(bad.data(),bad.size(),1,origin(check),decoded));
+  }
+  forged=cs.current(); forged.lastResult=CombatResult::DuelWon;
+  encode(forged,1,origin(check),valid.data());
+  assert(!decode(valid.data(),valid.size(),1,origin(check),decoded));
+  forged=cs.current(); forged.activity=Activity::DuelRecovery; forged.duelCredit=1;
+  forged.lastResult=CombatResult::DuelLost;
+  encode(forged,1,origin(check),valid.data());
+  assert(!decode(valid.data(),valid.size(),1,origin(check),decoded));
+  forged=State{}; forged.combat=rollCombat(false,1,1,0,0,0);
+  encode(forged,1,origin(check),valid.data());
+  assert(!decode(valid.data(),valid.size(),1,origin(check),decoded));
+  forged=State{}; forged.lastResult=CombatResult::DuelWon;
+  encode(forged,1,origin(check),valid.data());
+  assert(!decode(valid.data(),valid.size(),1,origin(check),decoded));
+  forged.lastResult=CombatResult::WarLost;
+  encode(forged,1,origin(check),valid.data());
+  assert(!decode(valid.data(),valid.size(),1,origin(check),decoded));
+}
 int main() {
   mentoringTests();
+  combatTests();
   for (uint8_t seat : {1, 2}) {
     Memory m = fixture(seat); auto before = m.data;
     Session s(m);

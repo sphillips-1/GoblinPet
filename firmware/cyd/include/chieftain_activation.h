@@ -117,7 +117,7 @@ public:
       chieftain::State state;
       if (read == Read::Error || (read == Read::Found &&
           (!chieftain::decode(chief, n, seat, origin, state) ||
-           state.busy() || state.practice || state.mentoring))) return false;
+           !state.pristine()))) return false;
       if (!training.open(seat, true, mono, utc, true)) return false;
       encodeActivation(expected, Mode::Active, seat, origin, digest, present);
       if (!verifiedWrite(store, activationKey, expected, sizeof expected)) return false;
@@ -151,7 +151,7 @@ public:
 constexpr uint32_t trainingSeconds = 5 * 60, mentoringSeconds = 10 * 60;
 inline uint32_t duration(const chieftain::State &s, bool mentoring) {
   return chieftain::practiceDuration(mentoring ? mentoringSeconds : trainingSeconds,
-      s.leaderPractice(), mentoring ? s.mentoring : 0);
+      s.leaderPractice(), mentoring ? s.cohortPractice() : 0);
 }
 constexpr uint32_t checkpointSeconds = 15;
 inline uint32_t remaining(const chieftain::State &s, uint64_t elapsed) {

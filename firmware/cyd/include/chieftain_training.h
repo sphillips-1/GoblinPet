@@ -2,25 +2,41 @@
 // Host-testable training/persistence core. The live activation controller
 // gates access on a committed archive and safe legacy handoff.
 #include "save_migration.h"
-#include "chieftain_growth.h"
+#include "chieftain_combat.h"
 
 namespace chieftain {
 using save_migration::Store;
 using save_migration::Read;
 constexpr const char *key = "chief1";
-constexpr size_t legacyRecordSize = 40, recordSize = 48;
-constexpr uint16_t version = 2;
+constexpr size_t legacyRecordSize = 40, mentoringRecordSize = 48, recordSize = 72;
+constexpr uint16_t version = 3;
 
-enum class Activity : uint8_t { Idle, Training, Mentoring };
+enum class Activity : uint8_t { Idle, Training, Mentoring, Duel, Warleading, DuelRecovery, WarRecovery };
 enum class Outcome { Rejected, Unchanged, Saved, Completed, StorageError };
 struct State {
   uint64_t practice = 0; // Earned since migration, not inferred legacy levels.
   // The immutable archive is the cohort: every present follower participates.
   // Each earns this same count; absent/missing slots never receive credit.
   uint64_t mentoring = 0;
-  uint64_t leaderPractice() const { return sumPractice(practice, mentoring); }
+  uint64_t duelCredit = 0, warCredit = 0;
+  Combat combat{};
+  CombatResult lastResult = CombatResult::None;
+  uint64_t leaderPractice() const {
+    return sumPractice(sumPractice(practice, mentoring), combatPractice(duelCredit, warCredit));
+  }
+  uint64_t cohortPractice() const { return sumPractice(mentoring, warCredit / 4); }
+  bool pristine() const {
+    return !busy() && !practice && !mentoring && !duelCredit && !warCredit &&
+      lastResult == CombatResult::None;
+  }
   bool busy() const { return activity != Activity::Idle; }
   bool mentoringBusy() const { return activity == Activity::Mentoring; }
+  bool battling() const { return activity == Activity::Duel || activity == Activity::Warleading; }
+  bool recovering() const { return activity == Activity::DuelRecovery || activity == Activity::WarRecovery; }
+  bool groupBusy() const {
+    return mentoringBusy() || activity == Activity::Warleading || activity == Activity::WarRecovery;
+  }
+  bool combatBusy() const { return battling() || recovering(); }
   uint64_t anchor = 0;   // Trusted UTC seconds at the last durable checkpoint, or 0.
   uint32_t duration = 0, remaining = 0;
   Activity activity = Activity::Idle;
@@ -38,25 +54,45 @@ inline void put64(uint8_t *p, uint64_t v) {
 }
 inline void encode(const State &s, uint8_t seat, uint32_t origin, uint8_t *p) {
   using namespace save_migration;
-  memcpy(p, "GVC2", 4); put16(p + 4, version); p[6] = seat; p[7] = uint8_t(s.activity);
+  memcpy(p, "GVC3", 4); put16(p + 4, version); p[6] = seat; p[7] = uint8_t(s.activity);
   put32(p + 8, origin); put64(p + 12, s.practice);
   put32(p + 20, s.duration); put32(p + 24, s.remaining); put64(p + 28, s.anchor);
   put64(p + 36, s.mentoring);
+  put64(p + 44, s.duelCredit); put64(p + 52, s.warCredit);
+  put16(p + 60, s.combat.player); put16(p + 62, s.combat.enemy);
+  p[64] = s.combat.skulls; p[65] = s.combat.die; p[66] = uint8_t(s.lastResult); p[67] = 0;
   seal(p, recordSize);
 }
 inline bool decode(const uint8_t *p, size_t n, uint8_t seat, uint32_t origin, State &s) {
   using namespace save_migration;
   const bool old = n == legacyRecordSize && !memcmp(p, "GVC1", 4) && get16(p + 4) == 1;
-  const bool current = n == recordSize && !memcmp(p, "GVC2", 4) && get16(p + 4) == version;
-  if ((!old && !current) || p[6] != seat ||
-      p[7] > uint8_t(old ? Activity::Training : Activity::Mentoring) ||
+  const bool v2 = n == mentoringRecordSize && !memcmp(p, "GVC2", 4) && get16(p + 4) == 2;
+  const bool current = n == recordSize && !memcmp(p, "GVC3", 4) && get16(p + 4) == version;
+  if ((!old && !v2 && !current) || p[6] != seat ||
+      p[7] > uint8_t(old ? Activity::Training : v2 ? Activity::Mentoring : Activity::WarRecovery) ||
       get32(p + 8) != origin || !sealed(p, n)) return false;
   State next;
   next.activity = Activity(p[7]); next.practice = get64(p + 12);
-  if (current) next.mentoring = get64(p + 36);
+  if (v2 || current) next.mentoring = get64(p + 36);
+  if (current) {
+    next.duelCredit = get64(p + 44); next.warCredit = get64(p + 52);
+    next.combat = {get16(p + 60), get16(p + 62), p[64], p[65]};
+    if (p[66] > uint8_t(CombatResult::WarLost) || p[67]) return false;
+    next.lastResult = CombatResult(p[66]);
+  }
   next.duration = get32(p + 20); next.remaining = get32(p + 24); next.anchor = get64(p + 28);
   if (next.activity == Activity::Idle ? (next.duration || next.remaining || next.anchor)
       : (!next.duration || !next.remaining || next.remaining > next.duration)) return false;
+  if (next.combatBusy()) {
+    if (!next.combat.valid()) return false;
+    if (next.battling() && next.lastResult != CombatResult::None) return false;
+    if (next.recovering() && (next.combat.won() || next.lastResult !=
+        (next.groupBusy() ? CombatResult::WarLost : CombatResult::DuelLost))) return false;
+  } else if (!next.combat.empty()) return false;
+  if ((next.lastResult == CombatResult::DuelWon || next.lastResult == CombatResult::DuelLost)
+      && !next.duelCredit) return false;
+  if ((next.lastResult == CombatResult::WarWon || next.lastResult == CombatResult::WarLost)
+      && !next.warCredit) return false;
   s = next;
   return true;
 }
@@ -64,6 +100,7 @@ inline void idle(State &s) {
   s.activity = Activity::Idle;
   s.duration = s.remaining = 0;
   s.anchor = 0;
+  s.combat = Combat{};
 }
 inline bool advance(State &s, uint64_t elapsed) {
   if (!s.busy()) return false;
@@ -71,9 +108,27 @@ inline bool advance(State &s, uint64_t elapsed) {
     s.remaining -= uint32_t(elapsed);
     return false;
   }
-  // Saturate rather than wrap even after an impractically large lifetime.
-  uint64_t &earned = s.mentoringBusy() ? s.mentoring : s.practice;
-  if (earned != UINT64_MAX) ++earned;
+  elapsed -= s.remaining;
+  if (s.battling()) {
+    const bool group = s.groupBusy(), won = s.combat.won();
+    uint64_t &credit = group ? s.warCredit : s.duelCredit;
+    credit = sumPractice(credit, combatReward(s.combat));
+    s.lastResult = group ? (won ? CombatResult::WarWon : CombatResult::WarLost)
+                         : (won ? CombatResult::DuelWon : CombatResult::DuelLost);
+    if (!won) {
+      s.activity = group ? Activity::WarRecovery : Activity::DuelRecovery;
+      s.duration = s.remaining = recoverySeconds(group);
+      // The same elapsed interval may cover both fight and recovery. No
+      // further reward after this phase; no additional fight can auto-start.
+      if (elapsed < s.remaining) {
+        s.remaining -= uint32_t(elapsed);
+        return true;
+      }
+    }
+  } else if (!s.recovering()) {
+    uint64_t &earned = s.mentoringBusy() ? s.mentoring : s.practice;
+    if (earned != UINT64_MAX) ++earned;
+  }
   idle(s);
   return true;
 }
@@ -135,12 +190,12 @@ public:
     return ready_ && slot >= 0 && slot < tribe::slots && followers[slot];
   }
   uint64_t followerPractice(int slot) const {
-    return presentFollower(slot) ? state.mentoring : 0;
+    return presentFollower(slot) ? state.cohortPractice() : 0;
   }
   // Slot zero is the chief; follower slots are one-based (same as camp care).
   bool occupied(int slot) const {
     return ready_ && (slot == 0 ? state.busy() :
-      state.mentoringBusy() && slot > 0 && presentFollower(slot - 1));
+      state.groupBusy() && slot > 0 && presentFollower(slot - 1));
   }
 
   // The activation caller must
@@ -176,8 +231,8 @@ public:
       if (!verifiedWrite(storage, key, data, sizeof data)) return false;
     } else {
       if (!decode(data, n, seat, origin, state) ||
-          (!followerCount_ && (state.mentoring || state.mentoringBusy()))) return false;
-      if (n == legacyRecordSize) {
+          (!followerCount_ && (state.mentoring || state.warCredit || state.groupBusy()))) return false;
+      if (n != recordSize) {
         // Replace the old record atomically, retaining an in-flight timer and
         // its earned count. Interrupted upgrades reopen either valid version.
         encode(state, seat, origin, data);
@@ -207,7 +262,23 @@ public:
     State next = state;
     pendingAnchor = 0;
     next.activity = activity;
+    next.lastResult = CombatResult::None;
     next.duration = next.remaining = duration;
+    next.anchor = utc;
+    return persist(next, mono);
+  }
+  Outcome startCombat(bool group, unsigned skulls, uint8_t die, bool available,
+                      uint64_t mono, uint64_t utc = 0) {
+    if (!ready_ || !available || state.busy() || mono < observed ||
+        !skullChoice(skulls) || die < 1 || die > 6 || (group && !followerCount_))
+      return Outcome::Rejected;
+    State next = state;
+    pendingAnchor = 0;
+    next.activity = group ? Activity::Warleading : Activity::Duel;
+    next.combat = rollCombat(group, skulls, die, state.leaderPractice(),
+                            state.cohortPractice(), followerCount_);
+    next.lastResult = CombatResult::None;
+    next.duration = next.remaining = fightSeconds(group, skulls);
     next.anchor = utc;
     return persist(next, mono);
   }
@@ -216,7 +287,7 @@ public:
     State next = state;
     next.anchor = anchorFor(next.anchor, utc);
     bool completed = advance(next, mono - observed);
-    if (completed) pendingAnchor = 0;
+    if (!next.busy()) pendingAnchor = 0;
     return persist(next, mono, completed);
   }
   // A trusted clock may arrive after boot. Credit the interval before this
@@ -229,13 +300,12 @@ public:
     uint64_t offline = utc >= pendingAnchor && utc - pendingAnchor >= bootElapsed
       ? utc - pendingAnchor - bootElapsed : 0;
     next.anchor = utc >= pendingAnchor ? utc : 0;
-    bool completed = advance(next, mono - observed);
-    if (!completed) completed = advance(next, offline);
+    bool completed = advance(next, sumPractice(mono - observed, offline));
     pendingAnchor = 0;
     return persist(next, mono, completed);
   }
   Outcome cancel(uint64_t mono) {
-    if (!ready_ || !state.busy() || mono < observed) return Outcome::Rejected;
+    if (!ready_ || !state.busy() || state.combatBusy() || mono < observed) return Outcome::Rejected;
     State next = state;
     // Completion wins at or after the deadline; incomplete cancellation is unrewarded.
     bool completed = advance(next, mono - observed);

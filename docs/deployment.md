@@ -95,7 +95,7 @@ Installing the firmware alone does not activate a save. Chief > Begin is
 offered only after legacy Home/danger/nearby handoff. Once activated do not
 deploy earlier mutable legacy gameplay or restore older banks; the legacy
 firmware cannot interpret the activation marker. A migration-aware recovery
-must be reviewed separately. Signed phase 4 means training (personal or mentoring), pending activation recovery or nearby
+must be reviewed separately. Signed phase 4 means activated activity (training, mentoring, duel, warleading or recovery), pending activation recovery or nearby
 occupancy. It is telemetry, not an activity exclusion. The revised preflight
 permits all known gameplay phases and valid captive counts; incomplete save
 activation reports OTA unavailable until recovery finishes. Before any authorized
@@ -107,7 +107,7 @@ establish these. See [save migration](save-migration.md).
 ### OTA during gameplay (owner requirement)
 
 Deploy during healthy journeys, battles, returns, warnings, attacks,
-missing-scout and rescue events, personal training and mentoring. Do not require
+missing-scout and rescue events, personal training, mentoring, duels, warleading and recovery. Do not require
 children to finish or cancel activities before an approved release. Keep
 the single release approval, exact current-main bundle/freshness check,
 authenticated device seat/MAC, healthy save, signed OTA readiness, known
@@ -116,9 +116,10 @@ telemetry, artwork activation and minimum uptime checks unchanged in purpose.
 The LCD-2's synchronous authenticated application OTA start callback now
 checkpoints the game before accepting image data. It refuses non-app updates,
 pending/conflicting artwork maintenance, unhealthy storage or incomplete save
-activation. A failed checkpoint aborts the Update operation. Both training
-types use the verified GVC2 `chief1` checkpoint; do not downgrade to firmware
-that cannot read it. Legacy timed phases use a separate 40-byte version 2
+activation. A failed checkpoint aborts the Update operation. All activated
+activities use the verified GVC3 `chief1` checkpoint; do not downgrade to firmware
+that cannot read it. Completion at a real deadline can atomically award credit
+and enter recovery or idle; OTA itself never rolls or creates a reward. Legacy timed phases use a separate 40-byte version 2
 GVO1 `ota-time1` record (reads the prior 32-byte version 1), bound to seat,
 legacy revision, legacy digest, danger CRC and phases, with a UTC anchor. Elapsed travel/battle/return and attack/rescue are bounded to their
 phase durations. No gameplay phase or reward is advanced for OTA. Boot restores
@@ -128,7 +129,7 @@ on the first upgrade from it, a legacy phase lacking persisted elapsed time
 may restart. A rescue with a saved UTC deadline resumes against that deadline
 when the clock is available. The record is optional and never alters the
 migration archive; unknown/corrupt checkpoint data for a timed legacy save
-fails closed. Training uses existing conservative UTC trust/monotonic rules.
+fails closed. Activated activities use existing conservative UTC trust/monotonic rules.
 Care and friendship writes pending at OTA are flushed when writable. Nearby
 sessions are transient peer connections and must be reopened after a reboot;
 already durable badges are retained. Reboot verification still checks signed
