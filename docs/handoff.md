@@ -1,5 +1,51 @@
 # Session handoff
 
+## 2026-12-29 · Epic 1 milestone 3 — mentoring and permanent growth
+
+Verified main `40de02fcd7ec7ef40907f6d1952ca24868db5bb6` after
+[PR #24](https://github.com/sphillips-1/GoblinPet/pull/24); no open pull requests
+at startup. The [build-only run 52557343166](https://github.com/sphillips-1/GoblinPet/actions/runs/52557343166)
+passed private Ant/Cat builds, skipping approval and OTA. The preceding
+[approved release 52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955)
+for [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23) main `392c953`
+passed both device jobs, with authenticated upload and signed reboot in
+both logs. Not evidence of physically tested activity continuity or actual
+running image SHA.
+
+Implemented one-tap personal Train or group Mentor. Mentoring occupies the
+chief and every present archived follower; group members disappear from
+idle camp during practice, with no reward to missing/unrescued slots.
+GVC2 atomically upgrades GVC1 retaining existing personal practice/timer.
+The separate compact cohort count represents per-slot progression exactly
+while membership is immutable. Future roster changes must expand the
+cohort count to existing slot-bound individual progression first. Award
+and idle transition are atomic. Cancel before expiry earns nothing, Back
+continues, sleep/reboot/OTA use the existing checkpoints and time trust.
+No gameplay-phase OTA restriction. No changes to archive, legacy danger,
+identity, provisioning, networking, duels, warleading, equipment or
+multiplayer. Initial 5/10 minute durations, provisional asymptotic leader
+and follower training speed bonuses, and square-number colored star tiers
+are implementation balance choices; see [Epic 1](epic-1-chieftain.md).
+
+Local checks: 52 Python (38 deployment/release, 9 console, 5 gate policy),
+16 C++ host executables, Node console simulation, two renderer regressions
+and compile-time idle clock passed. Coverage gate unchanged: C++ 96.54%
+(1088/1127), training 148/148, growth 21/21, activation 101/102;
+deployment 91.33% / 70.59%, console 85.07% / 84.78%.
+PlatformIO 6.1.19 public synthetic builds passed: Ant 127,620 RAM /
+1,240,237 flash; Cat 127,620 RAM / 1,243,733 flash (bytes). No private art
+or binaries committed, no device contact. Synthetic fixtures do not prove
+actual NVS identity/clock/touch/art behavior.
+
+Branch `epic1/mentoring-permanent-growth`. Review hosted checks before any
+authorized merge; private build-only run and release approval remain
+separate. Physical acceptance: migration GVC1 to GVC2 under power loss,
+cancel/finish exactly once, visual stars and progress readability, all
+three buttons and away occupancy, healthy signed OTA mid-mentoring on both
+devices. No downgrade to earlier gameplay after migration. Next milestone
+after review is Epic 1.4, solo duel and warleading. No merge/release authorized.
+
+
 ## 2026-12-29 · Durable activity recovery
 
 Based on main `392c953` after [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23).

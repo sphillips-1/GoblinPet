@@ -79,6 +79,28 @@ int main() {
     Activation missing(m);
     assert(!missing.open(seat,false,0) && missing.mode() == Mode::Blocked);
   }
+  // Upgrade an already-Active v1 save through the actual activation gate.
+  for (uint8_t seat : {1,2}) {
+    auto m=fixture(seat); auto before=m.data;
+    Activation activated(m); assert(activated.open(seat,true,0));
+    auto &v1=m.data[chieftain::key]; v1.resize(chieftain::legacyRecordSize);
+    memcpy(v1.data(),"GVC1",4); put16(v1.data()+4,1);
+    v1[7]=uint8_t(chieftain::Activity::Training);
+    chieftain::put64(v1.data()+12,9);
+    put32(v1.data()+20,60); put32(v1.data()+24,30);
+    chieftain::put64(v1.data()+28,5000); seal(v1.data(),v1.size());
+    Activation reboot(m); assert(reboot.open(seat,false,0,5010));
+    assert(reboot.training.current().practice==9 && reboot.training.current().remaining==20);
+    assert(reboot.training.checkpoint(20,5030)==chieftain::Outcome::Completed);
+    assert(reboot.training.start(60,true,20,5030,chieftain::Activity::Mentoring)==chieftain::Outcome::Saved);
+    assert(reboot.training.occupied(1) && reboot.training.occupied(2));
+    assert(!reboot.training.occupied(3) && !reboot.training.occupied(4));
+    assert(reboot.training.checkpoint(80,5090)==chieftain::Outcome::Completed);
+    assert(reboot.training.followerPractice(0)==1 && reboot.training.followerPractice(1)==1);
+    assert(!reboot.training.followerPractice(2) && !reboot.training.followerPractice(3));
+    assert(reboot.training.current().leaderPractice()==11);
+    unchanged(m,before);
+  }
   // Fresh installs use the existing seat and pristine roster; an orphaned
   // record or nonempty gameplay namespace may never be mistaken for fresh.
   for (uint8_t seat : {1,2}) {
@@ -140,6 +162,12 @@ int main() {
   m.data[activationKey][5]=1; seal(m.data[activationKey].data(),activationSize);
   assert(!a.open(1,false,0));
 
+  m.data=active;
+  m.data[activationKey][5]=1; seal(m.data[activationKey].data(),activationSize);
+  auto &record=m.data[chieftain::key];
+  chieftain::put64(record.data()+36,1); seal(record.data(),record.size());
+  assert(!a.open(1,false,0)); // progressed mentoring cannot be a prepared record
+
   // Public gameplay-only danger test (the original renderer test requires art).
   tribe::Save roster; roster.leader=1;
   danger::Event event;
@@ -183,4 +211,7 @@ int main() {
   assert(progress(s,270)==10 && progress(s,301)==0);
   assert(!checkpointDue(280,14,false) && checkpointDue(280,15,false));
   assert(checkpointDue(0,1,false) && checkpointDue(280,1,true));
+  assert(duration(s,false)==trainingSeconds && duration(s,true)==mentoringSeconds);
+  s.practice=10; s.mentoring=5;
+  assert(duration(s,false)<trainingSeconds && duration(s,true)<mentoringSeconds);
 }

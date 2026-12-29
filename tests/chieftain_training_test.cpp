@@ -55,7 +55,143 @@ uint32_t origin(const Memory &m) {
   const auto &archive = m.data.at(save_migration::destinationKey);
   return save_migration::get32(archive.data() + archive.size() - 4);
 }
+// Actual v1 bytes, not a v2 record relabeled after encoding.
+Bytes v1(const Memory &m, uint8_t seat, const State &s) {
+  Bytes bytes(legacyRecordSize);
+  memcpy(bytes.data(), "GVC1", 4);
+  save_migration::put16(bytes.data()+4, 1);
+  bytes[6]=seat; bytes[7]=uint8_t(s.activity);
+  save_migration::put32(bytes.data()+8, origin(m));
+  put64(bytes.data()+12,s.practice);
+  save_migration::put32(bytes.data()+20,s.duration);
+  save_migration::put32(bytes.data()+24,s.remaining);
+  put64(bytes.data()+28,s.anchor);
+  save_migration::seal(bytes.data(),bytes.size());
+  return bytes;
+}
+Memory emptyFixture(uint8_t seat) {
+  Memory m;
+  tribe::Save s; s.leader=seat; s.checksum=s.digest();
+  auto p=reinterpret_cast<const uint8_t *>(&s);
+  m.data["a"]=Bytes(p,p+sizeof s);
+  assert(save_migration::run(m,seat)==save_migration::Result::Migrated);
+  m.trainingOnly=true;
+  return m;
+}
+void mentoringTests() {
+  for (uint8_t seat : {1,2}) {
+    Memory m=fixture(seat); auto before=m.data;
+    // Existing in-flight v1 personal session is upgraded without resetting
+    // either prior earned practice or the activity timer.
+    State old; old.practice=12; old.activity=Activity::Training;
+    old.duration=100; old.remaining=80; old.anchor=2000;
+    m.data[key]=v1(m,seat,old);
+    Session s(m);
+    assert(s.open(seat,true,0,2020));
+    assert(m.data[key].size()==recordSize && s.current().practice==12);
+    assert(s.current().remaining==60 && s.current().mentoring==0);
+    assert(s.followerCount()==43 && s.occupied(0) && !s.occupied(2));
+    assert(!s.presentFollower(-1) && !s.presentFollower(tribe::slots));
+    assert(!s.occupied(-1) && !s.occupied(tribe::slots+1));
+    assert(s.start(60,true,0,2020,Activity::Mentoring)==Outcome::Rejected);
+    assert(s.checkpoint(60,2080)==Outcome::Completed);
+    assert(s.current().practice==13 && s.current().leaderPractice()==13);
+    assert(!s.occupied(0) && s.followerPractice(1)==0);
+    assert(s.start(60,true,60,2080,Activity::Idle)==Outcome::Rejected);
+    assert(s.start(60,false,60,2080,Activity::Mentoring)==Outcome::Rejected);
+    assert(s.start(60,true,60,2080,Activity::Mentoring)==Outcome::Saved);
+    assert(s.current().mentoringBusy() && s.occupied(0));
+    for (int i=0; i<tribe::slots; ++i) {
+      assert(s.presentFollower(i)==(i%3!=0));
+      assert(s.occupied(i+1)==(i%3!=0));
+    }
+    assert(s.start(60,true,61,2081)==Outcome::Rejected);
+    assert(s.start(60,true,61,2081,Activity::Mentoring)==Outcome::Rejected);
+    assert(s.checkpoint(80,2100)==Outcome::Saved && s.current().progress()==33);
+    Session reboot(m);
+    assert(reboot.open(seat,true,10,2110) && reboot.current().remaining==30);
+    assert(reboot.cancel(20)==Outcome::Saved && reboot.current().mentoring==0);
+    assert(reboot.start(60,true,20,2120,Activity::Mentoring)==Outcome::Saved);
+    assert(reboot.cancel(80)==Outcome::Completed);
+    assert(reboot.current().practice==13 && reboot.current().mentoring==1);
+    assert(reboot.current().leaderPractice()==14 && !reboot.occupied(0));
+    for (int i=0;i<tribe::slots;++i) {
+      assert(reboot.followerPractice(i)==uint64_t(i%3!=0));
+      assert(!reboot.occupied(i+1));
+    }
+    Session again(m);
+    assert(again.open(seat,true,1,9999) && again.current().mentoring==1);
+    assert(again.start(60,true,1,9999,Activity::Mentoring)==Outcome::Saved);
+    // After the award write but before the read-back, recover once.
+    m.writeHappened=false; m.failVerify=true;
+    assert(again.checkpoint(61,10059)==Outcome::StorageError && !again.ready());
+    m.failVerify=false;
+    assert(again.open(seat,true,0,11000) && again.current().mentoring==2);
+    assert(again.followerPractice(1)==2 && again.followerPractice(0)==0);
+    assert(!again.occupied(0));
+    untouched(m,before);
+  }
+  // Empty cohort cannot start or recover a fabricated mentoring session.
+  Memory empty=emptyFixture(1); Session noFollowers(empty);
+  assert(noFollowers.open(1,true,0,0,true) && !noFollowers.followerCount());
+  assert(noFollowers.start(60,true,0,0,Activity::Mentoring)==Outcome::Rejected);
+  State impossible; impossible.mentoring=1;
+  encode(impossible,1,origin(empty),empty.data[key].data());
+  assert(!noFollowers.open(1,true,0));
+  impossible.mentoring=0; impossible.activity=Activity::Mentoring;
+  impossible.duration=impossible.remaining=60;
+  encode(impossible,1,origin(empty),empty.data[key].data());
+  assert(!noFollowers.open(1,true,0));
+
+  // Power loss during in-place upgrade, before/after durable replacement.
+  for (bool cut : {false,true}) {
+    Memory m=fixture(2);
+    State old; old.practice=7; old.activity=Activity::Training;
+    old.duration=old.remaining=60; old.anchor=1000;
+    m.data[key]=v1(m,2,old); m.cut=cut; m.failWrite=!cut;
+    Session s(m);
+    try { assert(!s.open(2,true,0,1010) && !s.ready()); assert(!cut); }
+    catch (const PowerLoss &) { assert(cut); }
+    m.cut=m.failWrite=false;
+    Session reboot(m);
+    assert(reboot.open(2,true,0,1020) && reboot.current().practice==7);
+    assert(reboot.current().remaining==40 && reboot.current().mentoring==0);
+    assert(reboot.checkpoint(40,1060)==Outcome::Completed);
+    assert(reboot.current().practice==8);
+  }
+  // Mentoring timer with delayed UTC, checkpoint, interrupted completion,
+  // and long powered-off intervals must not award repeatedly.
+  Memory m=fixture(1); Session first(m);
+  assert(first.open(1,true,0,0,true));
+  assert(first.start(120,true,0,5000,Activity::Mentoring)==Outcome::Saved);
+  Session late(m);
+  assert(late.open(1,true,100) && late.current().remaining==120);
+  assert(late.checkpoint(110)==Outcome::Saved);
+  assert(late.synchronize(120,5040)==Outcome::Saved && late.current().remaining==80);
+  assert(late.synchronize(121,5041)==Outcome::Rejected);
+  m.cut=true;
+  try { late.checkpoint(200,5120); assert(false); } catch (const PowerLoss &) {}
+  m.cut=false;
+  Session recovered(m);
+  assert(recovered.open(1,true,0,9999));
+  assert(recovered.current().mentoring==1 && recovered.followerPractice(1)==1);
+  assert(!recovered.current().busy());
+  assert(recovered.start(60,true,0,9999,Activity::Mentoring)==Outcome::Saved);
+  Session elapsed(m);
+  assert(elapsed.open(1,true,0,20000) && elapsed.current().mentoring==2);
+
+  // Corrupt/unknown old-version activity must never upgrade.
+  State old; old.activity=Activity::Mentoring; old.duration=old.remaining=60;
+  m.data[key]=v1(m,1,old);
+  auto bad=m.data[key]; int writes=m.writes;
+  assert(!elapsed.open(1,true,0) && m.data[key]==bad && m.writes==writes);
+  // Separate counters saturate safely; leader total cannot wrap.
+  State high; high.practice=UINT64_MAX; high.mentoring=UINT64_MAX-1;
+  high.activity=Activity::Mentoring; high.duration=high.remaining=1;
+  assert(advance(high,1) && high.mentoring==UINT64_MAX && high.leaderPractice()==UINT64_MAX);
+}
 int main() {
+  mentoringTests();
   for (uint8_t seat : {1, 2}) {
     Memory m = fixture(seat); auto before = m.data;
     Session s(m);

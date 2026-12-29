@@ -34,9 +34,10 @@
 - [ ] Epic 0 — [foundation](docs/epic-0-foundation.md): cloud build/test, artwork inventory, migration contract and independent release jobs.
 - [ ] Epic 1 — [Rise of a Chieftain](docs/epic-1-chieftain.md):
   - [x] Milestone 1: inactive personal-training persistence core, exclusive occupancy, cancel, timer/reward and host fixtures ([PR #20](https://github.com/sphillips-1/GoblinPet/pull/20) merged; not deployed).
-  - [x] Milestone 2 source: explicit activation/handoff, NVS/clock adapter and personal training UI ([PR #22](https://github.com/sphillips-1/GoblinPet/pull/22) merged; not verified deployed).
+  - [x] Milestone 2 source: explicit activation/handoff, NVS/clock adapter and personal training UI ([PR #22](https://github.com/sphillips-1/GoblinPet/pull/22) merged; subsequent [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23) release verified signed reboot of both).
   - [ ] Milestone 2 acceptance: authorized physical NVS/power-loss, clock, touch, save/roster, migration and OTA during activity checks on both devices before release.
-  - [ ] Milestone 3: mentoring, automatic passive growth, progress bars/stars.
+  - [x] Milestone 3 source: mentoring, automatic passive growth, progress bars/stars.
+  - [ ] Milestone 3 acceptance: authorized physical UI/touch, occupancy, v1-to-v2 NVS recovery, exact-once rewards, power loss and OTA mid-mentoring on both Ant and Cat.
   - [ ] Milestone 4: solo duels and group warleading with chaotic combat and recovery.
   - [ ] Milestone 5: visual equipment/headgear milestones and single-player device acceptance.
 - [ ] Epic 2 — Inner Circle: four permanent martial archetypes and elite specialists; verify legacy eligibility.

@@ -48,4 +48,12 @@ int main(){
   cx=42;cy=120;
   walk(cx,cy,0,false);
   assert(cx==42 && cy==120);
+  // Solo training leaves followers in camp; mentoring reserves the whole
+  // available cohort, then they reappear on completion/cancel.
+  prepare(200100,false,true,false);
+  assert(count==capacity && source==-1);
+  prepare(200200,false,true,true);
+  assert(!live && !count && source==-1 && !pal && !partner);
+  prepare(200300);
+  assert(live && count==capacity);
 }

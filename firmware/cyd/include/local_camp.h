@@ -23,7 +23,10 @@ uint64_t monoSeconds() { return uint64_t(esp_timer_get_time()) / 1000000; }
 bool legacy() { return saveMode == chief_activation::Mode::Legacy; }
 bool trainingBusy() {
   return saveMode == chief_activation::Mode::Active &&
-    activation.training.current().activity == chieftain::Activity::Training;
+    activation.training.current().busy();
+}
+bool mentoringBusy() {
+  return trainingBusy() && activation.training.current().mentoringBusy();
 }
 uint32_t trainingLeft() {
   return chief_activation::remaining(activation.training.current(), monoSeconds() - checkpointAt);
@@ -127,12 +130,13 @@ void handleOutcome(chieftain::Outcome outcome, uint64_t mono) {
 }
 void checkpointTraining(bool force = false) {
   if (blocked || !trainingBusy()) return;
-  auto synced = activation.training.synchronize(monoSeconds(), trustedUtc);
+  uint64_t mono = monoSeconds();
+  auto synced = activation.training.synchronize(mono, trustedUtc);
   if (synced != chieftain::Outcome::Rejected) {
-    handleOutcome(synced, monoSeconds());
+    handleOutcome(synced, mono);
     if (blocked || !trainingBusy()) return;
   }
-  uint64_t mono = monoSeconds(), elapsed = mono - checkpointAt;
+  uint64_t elapsed = mono - checkpointAt;
   if (force || chief_activation::checkpointDue(trainingLeft(), elapsed,
            bool(trustedUtc) != bool(activation.training.current().anchor)))
     handleOutcome(activation.training.checkpoint(mono, trustedUtc), mono);
@@ -239,13 +243,17 @@ void describe(Player &p, unsigned seconds) {
   if (chiefScreen) {
     if (legacy()) p.options[p.count++] = Option{"activate", "Begin"};
     else if (trainingBusy()) p.options[p.count++] = Option{"stoptrain", "Cancel"};
-    else p.options[p.count++] = Option{"train", "Train"};
+    else {
+      p.options[p.count++] = Option{"train", "Train"};
+      if (activation.training.followerCount()) p.options[p.count++] = Option{"mentor", "Mentor"};
+    }
     p.options[p.count++] = Option{"chiefback", "Back"};
     snprintf(p.lines, sizeof p.lines, "%u\n", seconds); // refresh progress while selected
     return;
   }
   if (!legacy() && !roster) {
-    p.options[p.count++] = trainingBusy() ? Option{"chief", "Training..."} : Option{"chief", "Chief"};
+    p.options[p.count++] = mentoringBusy() ? Option{"chief", "Mentoring..."} :
+      trainingBusy() ? Option{"chief", "Training..."} : Option{"chief", "Chief"};
     p.options[p.count++] = Option{"tribe", "Tribe"};
     snprintf(p.lines, sizeof p.lines, "%u\n", seconds);
     return;
@@ -352,14 +360,19 @@ void tick() {
     chiefScreen = false; lastSecond = UINT32_MAX;
   }
   checkpointTraining();
+  mono = monoSeconds();
   if (!blocked && !openingChief && validCommand) {
     if (!strcmp(cmd.action, "chief") && (!legacy() || canActivate()) && !nearby::visible) {
       chiefScreen = true; roster = false;
     } else if (chiefScreen && !strcmp(cmd.action, "chiefback")) chiefScreen = false;
     else if (chiefScreen && !strcmp(cmd.action, "activate") && canActivate()) openChief(true, mono, trustedUtc);
-    else if (chiefScreen && !legacy() && !trainingBusy() && !strcmp(cmd.action, "train")) {
+    else if (chiefScreen && !legacy() && !trainingBusy() &&
+             (!strcmp(cmd.action, "train") || !strcmp(cmd.action, "mentor"))) {
+      const bool mentoring = !strcmp(cmd.action, "mentor");
       trainingMessage = "Ready to train";
-      handleOutcome(activation.training.start(chief_activation::trainingSeconds, !trainingBusy(), mono, trustedUtc), mono);
+      handleOutcome(activation.training.start(
+        chief_activation::duration(activation.training.current(), mentoring), true, mono, trustedUtc,
+        mentoring ? chieftain::Activity::Mentoring : chieftain::Activity::Training), mono);
     } else if (chiefScreen && !legacy() && trainingBusy() && !strcmp(cmd.action, "stoptrain")) {
       trainingMessage = "Ready to train";
       handleOutcome(activation.training.cancel(mono), mono);

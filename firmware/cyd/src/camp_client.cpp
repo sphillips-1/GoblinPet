@@ -851,7 +851,8 @@ constexpr ButtonPosition infoButton{centeredButtonLeft, infoTop};
 int actionsOnPage(const Player &player) {
 #ifdef LOCAL_CAMP
   if (player.count==3 && (!strcmp(player.options[1].action,"shop") ||
-                          !strcmp(player.options[2].action,"chief"))) return 3;
+                          !strcmp(player.options[2].action,"chief") ||
+                          !strcmp(player.options[2].action,"chiefback"))) return 3;
 #endif
   return min(visibleOptions, static_cast<int>(player.count) - page * visibleOptions);
 }
@@ -927,6 +928,27 @@ int statusTextPage(const char *lines, int top, int page, int bottom = statusBott
   return max(1, (row + rows - 1) / rows);
 }
 
+#ifdef LOCAL_CAMP
+// Five large stars and a next-milestone bar. The tier is communicated by
+// color, never by numerical experience or a stat allocation screen.
+void drawGrowth(int center, int y, uint64_t practice) {
+  const auto g = chieftain::growth(practice);
+  constexpr uint16_t colors[] = {0xcc66, 0xce79, 0xff40, 0x9eff, 0xf9df};
+  constexpr int dx[] = {0, 3, 9, 5, 6, 0, -6, -5, -9, -3};
+  constexpr int dy[] = {-9, -3, -3, 2, 8, 5, 8, 2, -3, -3};
+  for (int i=0; i<5; ++i) {
+    const int x = center + (i-2)*22;
+    for (int k=0; k<10; ++k) {
+      const int j=(k+1)%10;
+      if (i<g.stars) screen.fillTriangle(x,y,x+dx[k],y+dy[k],x+dx[j],y+dy[j],colors[g.tier]);
+      else screen.drawLine(x+dx[k],y+dy[k],x+dx[j],y+dy[j],0x8c51);
+    }
+  }
+  screen.drawRoundRect(center-55,y+15,110,9,3,0x8c51);
+  if (g.progress) screen.fillRect(center-53,y+17,106*g.progress/100,5,colors[g.tier]);
+}
+#endif
+
 void drawScene(int availableHeight, bool fullScene) {
   // Use the resting silhouette as the scale reference. Weapon swings can have much wider bounds.
   // Use Cat's original sword clearance to set the reference size for both portraits.
@@ -946,7 +968,7 @@ void drawScene(int availableHeight, bool fullScene) {
   bool attack=localCamp::fighting() && !localCamp::blocked;
   int elapsed=attack?int(millis()-localCamp::phaseAt):0;
   const bool chiefAway = localCamp::trainingBusy();
-  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway);
+  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway,localCamp::mentoringBusy());
   clearing::live = clearing::live && !localCamp::roster && !localCamp::trainingBusy() &&
     !localCamp::chiefScreen && !localCamp::openingChief && snapshot.status == Status::Online;
   if (attack) clearing::live=false;
@@ -1275,7 +1297,7 @@ void render() {
     screen.drawCentreString(player.name, 160, 9, 2);
     screen.setTextColor(TFT_WHITE, panel);
     // Draw the existing selected Chieftain's resting artwork, not a new identity.
-    constexpr int h = 90, w = petArtWidth * h / petArtHeight;
+    constexpr int h = 78, w = petArtWidth * h / petArtHeight;
     uint16_t row[w];
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
@@ -1283,7 +1305,7 @@ void render() {
                                       x * petArtWidth / w);
         row[x] = pixel == petTransparent ? panel : pixel;
       }
-      screen.pushImage(74-w/2, 48+y, w, 1, row);
+      screen.pushImage(70-w/2, 35+y, w, 1, row);
     }
     const bool active = localCamp::trainingBusy();
     if (localCamp::legacy()) {
@@ -1293,21 +1315,32 @@ void render() {
       screen.drawCentreString("will pause", 224, 119, 1);
       screen.drawCentreString("No return to old saves", 224, 137, 1);
     } else {
-      screen.drawCentreString(active ? "Training!" : localCamp::trainingMessage, 226, 57, 2);
-      if (active) {
-        uint32_t left = localCamp::trainingLeft();
-        screen.drawCentreString(String(left/60) + ":" + (left%60<10?"0":"") + String(left%60), 226, 86, 2);
-        screen.drawRoundRect(146, 114, 160, 18, 5, TFT_WHITE);
-        unsigned pct = localCamp::trainingProgress(left);
-        if (pct) screen.fillRect(149, 117, 154*pct/100, 12, 0x6e67);
+      const auto &session = localCamp::activation.training;
+      const auto &state = session.current();
+      screen.drawCentreString("Chief",70,119,2);
+      drawGrowth(70,145,state.leaderPractice());
+      if (session.followerCount()) {
+        screen.drawCentreString(String("Followers (") + session.followerCount() + ")",226,34,2);
+        drawGrowth(226,64,state.mentoring);
       } else {
-        screen.drawCentreString("Personal practice", 226, 89, 2);
-        screen.drawCentreString(String(chief_activation::trainingSeconds/60) + " minutes", 226, 113, 2);
+        screen.drawCentreString("No followers yet",226,49,2);
+      }
+      if (active) {
+        screen.drawCentreString(localCamp::mentoringBusy() ? "Mentoring!" : "Training!",226,99,2);
+        uint32_t left = localCamp::trainingLeft();
+        screen.drawCentreString(String(left/60) + ":" + (left%60<10?"0":"") + String(left%60),226,123,2);
+        screen.drawRoundRect(146,147,160,15,5,TFT_WHITE);
+        unsigned pct = localCamp::trainingProgress(left);
+        if (pct) screen.fillRect(149,150,154*pct/100,9,0x6e67);
+      } else {
+        screen.drawCentreString(localCamp::trainingMessage,226,105,2);
+        screen.drawCentreString("Train on your own",226,128,2);
+        if (session.followerCount()) screen.drawCentreString("or grow together",226,145,2);
       }
     }
-    screen.setTextColor(TFT_WHITE, panel);
+    screen.setTextColor(TFT_WHITE,panel);
     screen.drawCentreString(localCamp::legacy() ? "Choose when you are ready" :
-                           active ? "Back keeps training going" : "Finish practice to earn progress", 160, 161, 2);
+      active ? "Back keeps practice going" : "Practice makes you faster!",160,177,2);
     for (unsigned i = 0; i < player.count; ++i) button(actionPosition(i, player.count), player.options[i].label);
     return;
   }

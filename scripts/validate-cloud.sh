@@ -37,7 +37,7 @@ if grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lc
 fi
 # Explicit public test list; the animation tests needing private assets remain
 # in the private build audit rather than silently passing against missing art.
-for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_training combat_foreground encounter_packs lift local_tribe nearby save_migration wilderness; do
+for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_growth chieftain_training combat_foreground encounter_packs lift local_tribe nearby save_migration wilderness; do
   g++ -std=c++17 "${cpp_flags[@]}" -I firmware/cyd/include "tests/${name}_test.cpp" -o "$tmp/$name"
   "$tmp/$name"
   echo "PASS: $name"

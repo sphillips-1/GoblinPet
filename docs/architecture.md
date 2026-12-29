@@ -36,3 +36,13 @@ checkpoint is bound to the current save and danger state. Trusted UTC can
 recover elapsed time across a restart without counting this boot twice.
 Personal training likewise retains its anchor until delayed clock trust can
 be evaluated. See [save migration](save-migration.md) for recovery limits.
+
+Epic 1.3 extends the same single-writer training record to GVC2. Mentoring
+occupies the chief and all present stable follower slots from the verified
+archive, earning a single durable cohort credit that represents each of
+those followers. Personal practice and mentoring share a timer, so no
+overlap or separate reward transaction is possible. Independent groups are
+future milestones; no roster mutation or new activity-specific OTA gate is
+introduced. Future mutable rosters must first expand the cohort count to
+slot-bound individual progress. Automatic decreasing training durations
+and non-numeric star/progress displays are derived, not separate save keys.

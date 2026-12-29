@@ -2,23 +2,30 @@
 // Host-testable training/persistence core. The live activation controller
 // gates access on a committed archive and safe legacy handoff.
 #include "save_migration.h"
+#include "chieftain_growth.h"
 
 namespace chieftain {
 using save_migration::Store;
 using save_migration::Read;
 constexpr const char *key = "chief1";
-constexpr size_t recordSize = 40;
-constexpr uint16_t version = 1;
+constexpr size_t legacyRecordSize = 40, recordSize = 48;
+constexpr uint16_t version = 2;
 
-enum class Activity : uint8_t { Idle, Training };
+enum class Activity : uint8_t { Idle, Training, Mentoring };
 enum class Outcome { Rejected, Unchanged, Saved, Completed, StorageError };
 struct State {
   uint64_t practice = 0; // Earned since migration, not inferred legacy levels.
+  // The immutable archive is the cohort: every present follower participates.
+  // Each earns this same count; absent/missing slots never receive credit.
+  uint64_t mentoring = 0;
+  uint64_t leaderPractice() const { return sumPractice(practice, mentoring); }
+  bool busy() const { return activity != Activity::Idle; }
+  bool mentoringBusy() const { return activity == Activity::Mentoring; }
   uint64_t anchor = 0;   // Trusted UTC seconds at the last durable checkpoint, or 0.
   uint32_t duration = 0, remaining = 0;
   Activity activity = Activity::Idle;
   unsigned progress() const {
-    return activity == Activity::Training && duration
+    return busy() && duration
       ? unsigned(uint64_t(duration - remaining) * 100 / duration) : 0;
   }
 };
@@ -31,18 +38,22 @@ inline void put64(uint8_t *p, uint64_t v) {
 }
 inline void encode(const State &s, uint8_t seat, uint32_t origin, uint8_t *p) {
   using namespace save_migration;
-  memcpy(p, "GVC1", 4); put16(p + 4, version); p[6] = seat; p[7] = uint8_t(s.activity);
+  memcpy(p, "GVC2", 4); put16(p + 4, version); p[6] = seat; p[7] = uint8_t(s.activity);
   put32(p + 8, origin); put64(p + 12, s.practice);
   put32(p + 20, s.duration); put32(p + 24, s.remaining); put64(p + 28, s.anchor);
+  put64(p + 36, s.mentoring);
   seal(p, recordSize);
 }
 inline bool decode(const uint8_t *p, size_t n, uint8_t seat, uint32_t origin, State &s) {
   using namespace save_migration;
-  if (n != recordSize || memcmp(p, "GVC1", 4) || get16(p + 4) != version ||
-      p[6] != seat || p[7] > uint8_t(Activity::Training) ||
+  const bool old = n == legacyRecordSize && !memcmp(p, "GVC1", 4) && get16(p + 4) == 1;
+  const bool current = n == recordSize && !memcmp(p, "GVC2", 4) && get16(p + 4) == version;
+  if ((!old && !current) || p[6] != seat ||
+      p[7] > uint8_t(old ? Activity::Training : Activity::Mentoring) ||
       get32(p + 8) != origin || !sealed(p, n)) return false;
   State next;
   next.activity = Activity(p[7]); next.practice = get64(p + 12);
+  if (current) next.mentoring = get64(p + 36);
   next.duration = get32(p + 20); next.remaining = get32(p + 24); next.anchor = get64(p + 28);
   if (next.activity == Activity::Idle ? (next.duration || next.remaining || next.anchor)
       : (!next.duration || !next.remaining || next.remaining > next.duration)) return false;
@@ -55,13 +66,14 @@ inline void idle(State &s) {
   s.anchor = 0;
 }
 inline bool advance(State &s, uint64_t elapsed) {
-  if (s.activity != Activity::Training) return false;
+  if (!s.busy()) return false;
   if (elapsed < s.remaining) {
     s.remaining -= uint32_t(elapsed);
     return false;
   }
   // Saturate rather than wrap even after an impractically large lifetime.
-  if (s.practice != UINT64_MAX) ++s.practice;
+  uint64_t &earned = s.mentoringBusy() ? s.mentoring : s.practice;
+  if (earned != UINT64_MAX) ++earned;
   idle(s);
   return true;
 }
@@ -90,6 +102,8 @@ class Session {
   uint8_t seat = 0;
   uint32_t origin = 0;
   bool ready_ = false;
+  bool followers[tribe::slots] = {};
+  unsigned followerCount_ = 0;
   uint64_t pendingAnchor = 0, bootMono = 0;
 
   Outcome persist(const State &next, uint64_t mono, bool completed = false) {
@@ -116,6 +130,18 @@ public:
   Session &operator=(const Session &) = delete;
   bool ready() const { return ready_; }
   const State &current() const { return state; }
+  unsigned followerCount() const { return ready_ ? followerCount_ : 0; }
+  bool presentFollower(int slot) const {
+    return ready_ && slot >= 0 && slot < tribe::slots && followers[slot];
+  }
+  uint64_t followerPractice(int slot) const {
+    return presentFollower(slot) ? state.mentoring : 0;
+  }
+  // Slot zero is the chief; follower slots are one-based (same as camp care).
+  bool occupied(int slot) const {
+    return ready_ && (slot == 0 ? state.busy() :
+      state.mentoringBusy() && slot > 0 && presentFollower(slot - 1));
+  }
 
   // The activation caller must
   // establish that legacy danger/other activity handoff is safe. Non-home
@@ -134,6 +160,12 @@ public:
     if (storage.read(destinationKey, archive, sizeof archive, n) != Read::Found ||
         !validEnvelope(archive, n, deviceSeat) || archive[17] != tribe::Home) return false;
     seat = deviceSeat; origin = get32(archive + envelopeSize - 4);
+    followerCount_ = 0;
+    for (int i = 0; i < tribe::slots; ++i) {
+      const uint8_t id = archive[16 + 6 + i];
+      followers[i] = id && !(id & tribe::lost);
+      followerCount_ += followers[i];
+    }
     uint8_t data[recordSize];
     Read r = storage.read(key, data, sizeof data, n);
     if (r == Read::Error) return false;
@@ -142,7 +174,16 @@ public:
       state = State{};
       encode(state, seat, origin, data);
       if (!verifiedWrite(storage, key, data, sizeof data)) return false;
-    } else if (!decode(data, n, seat, origin, state)) return false;
+    } else {
+      if (!decode(data, n, seat, origin, state) ||
+          (!followerCount_ && (state.mentoring || state.mentoringBusy()))) return false;
+      if (n == legacyRecordSize) {
+        // Replace the old record atomically, retaining an in-flight timer and
+        // its earned count. Interrupted upgrades reopen either valid version.
+        encode(state, seat, origin, data);
+        if (!verifiedWrite(storage, key, data, sizeof data)) return false;
+      }
+    }
     observed = mono;
     ready_ = true;
     if (state.activity == Activity::Idle) return true;
@@ -157,18 +198,21 @@ public:
     return persist(next, mono, completed) != Outcome::StorageError;
   }
 
-  Outcome start(uint32_t duration, bool available, uint64_t mono, uint64_t utc = 0) {
-    if (!ready_ || !available || state.activity != Activity::Idle || !duration || mono < observed)
+  Outcome start(uint32_t duration, bool available, uint64_t mono, uint64_t utc = 0,
+                Activity activity = Activity::Training) {
+    if (!ready_ || !available || state.busy() || !duration || mono < observed ||
+        (activity != Activity::Training && activity != Activity::Mentoring) ||
+        (activity == Activity::Mentoring && !followerCount_))
       return Outcome::Rejected;
     State next = state;
     pendingAnchor = 0;
-    next.activity = Activity::Training;
+    next.activity = activity;
     next.duration = next.remaining = duration;
     next.anchor = utc;
     return persist(next, mono);
   }
   Outcome checkpoint(uint64_t mono, uint64_t utc = 0) {
-    if (!ready_ || state.activity != Activity::Training || mono < observed) return Outcome::Rejected;
+    if (!ready_ || !state.busy() || mono < observed) return Outcome::Rejected;
     State next = state;
     next.anchor = anchorFor(next.anchor, utc);
     bool completed = advance(next, mono - observed);
@@ -178,7 +222,7 @@ public:
   // A trusted clock may arrive after boot. Credit the interval before this
   // boot once, excluding runtime already measured by the monotonic clock.
   Outcome synchronize(uint64_t mono, uint64_t utc) {
-    if (!ready_ || state.activity != Activity::Training || !pendingAnchor || !utc ||
+    if (!ready_ || !state.busy() || !pendingAnchor || !utc ||
         mono < observed || mono < bootMono) return Outcome::Rejected;
     State next = state;
     uint64_t bootElapsed = mono - bootMono;
@@ -191,7 +235,7 @@ public:
     return persist(next, mono, completed);
   }
   Outcome cancel(uint64_t mono) {
-    if (!ready_ || state.activity != Activity::Training || mono < observed) return Outcome::Rejected;
+    if (!ready_ || !state.busy() || mono < observed) return Outcome::Rejected;
     State next = state;
     // Completion wins at or after the deadline; incomplete cancellation is unrewarded.
     bool completed = advance(next, mono - observed);

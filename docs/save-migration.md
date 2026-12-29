@@ -2,7 +2,7 @@
 
 ## Durable activity recovery
 
-The activation journal, GVS3 archive and `chief1` remain unchanged on disk.
+The durable activity recovery milestone left the activation journal, GVS3 archive and original `chief1` unchanged on disk. Epic 1.3 upgrades only `chief1` as described below.
 `ota-time1` now also checkpoints legacy timed phases every 30 seconds and on
 binding changes. Its version 2 record binds the seat, save revision and digest,
 game and danger phases and danger digest. Version 1 checkpoints remain readable
@@ -98,3 +98,35 @@ both seats/fresh installs, legacy events, lost slots, corruption and
 wrong-seat/missing-progress refusal, timer discontinuity and occupancy.
 They do not simulate actual ESP32 NVS power loss, clock hardware or touch.
 Require physical, authorized verification before activating children's saves.
+
+## Epic 1.3: GVC2 mentoring record
+
+The same `chief1` key grows from 40 to 48 bytes. The v2 little-endian
+record (magic GVC2, version 2) keeps seat at byte 6, activity at 7
+(0 idle, 1 personal training, 2 mentoring), archive CRC at 8, lifetime
+personal count at 12 (u64), duration at 20 and remainder at 24 (u32 each),
+UTC anchor at 28 (u64), and adds completed mentoring count at 36 (u64).
+CRC-32 moves to byte 44. No changes to legacy keys, GVS3, `chief-act1`, or
+`ota-time1`. Prepared activation still requires an absent or pristine idle
+record, including zero mentoring credit.
+
+Read and validate both versions, reject unknown version/length/CRC/seat/origin
+and invalid timer shapes. A valid GVC1 is atomically replaced and read back
+as GVC2 on open, preserving in-flight personal duration, remaining, UTC
+anchor and accumulated practice verbatim; mentoring begins at zero. On
+interruption before/after the replacement, reopen either valid version.
+Already-Active missing records still fail closed. Old firmware cannot read
+GVC2; do not downgrade after the new record is written.
+
+Every present stable follower slot in the exact immutable archive earns
+the shared mentoring count; absent, missing and out-of-range slots earn
+zero. One cohort count is deliberately sufficient because membership cannot
+change after activation in this milestone. A mentoring activity or nonzero
+mentoring count with no present follower is rejected. Future recruitment,
+individual specialization, or splitting cohorts **must first migrate this
+count into each eligible existing follower's durable progression** before
+changing roster membership. Do not grant historic mentoring awards to new
+recruits. Chief lifetime growth is the saturating sum of the two counters.
+One verified atomic record awards the chief and all participants and changes
+activity to idle; no partial group claims or replay. A cancel before expiry
+awards nothing and releases all occupancy. No catch-up sessions.

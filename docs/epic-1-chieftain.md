@@ -45,9 +45,10 @@ character progression. Each device retains its already-selected chief.
 | 4. Duel and warleading | Solo and group combat with fixed enemy power, player-side stats/dice, passives, recovery without permanent losses, skull choice and aggregate health bars. | Deterministic host outcomes and restart/reward tests, existing leader/boss foreground regressions, chaotic native-screen previews. |
 | 5. Visual milestones and acceptance | Finite equipment/headgear visuals, permanent automatic growth beyond final visual tier, child-friendly touch and idle behavior. | Preserve recognized chief appearance and stable catalog IDs; owner-approved previews and authorized physical acceptance for both. |
 
-Milestones 1 and 2 are implemented in source; milestones 3–5 remain planned.
-Milestone 2 introduces an explicit, one-way activation and training screen on
-Ant and Cat only. It has not been released.
+Milestones 1–3 are implemented in source; milestones 4–5 remain planned.
+Milestone 2 introduced the explicit, one-way activation and training screen
+on Ant and Cat only. See the milestone 3 baseline below for verified release
+evidence; physical migration and UI acceptance remain separate.
 
 ## Milestone 1 persistence contract
 
@@ -58,8 +59,8 @@ to the destination checksum and device seat. It refuses non-home archived
 phases and requires the caller to establish that danger and other legacy
 activities have safely handed off. It never starts or auto-resolves migration.
 
-The separately versioned, 40-byte little-endian `chief1` record is the only
-key this engine may write. GVS3 and its journal remain immutable. Fields:
+The original version 1, 40-byte little-endian `chief1` record was the only
+key this engine wrote. Milestone 3 upgrades this same key; see below. GVS3 and its journal remain immutable. Fields:
 magic GVC1 (4 bytes), version (2), seat (1), activity (1), archive CRC (4),
 lifetime personal-practice count (8), duration and remaining seconds (4 each),
 trusted UTC anchor (8), CRC-32 (4). Idle has zero duration, remaining and
@@ -115,7 +116,7 @@ the audit and remaining checks.
 
 Use separate sequential chats/PRs for milestones 2–5, starting each by
 verifying GitHub main and the previous milestone PR. The next chat should
-implement only milestone 3 after confirming the preceding PR's status;
+implement only milestone 4 after confirming the preceding PR's status;
 carry this document and the handoff forward rather than replaying the chat.
 Merging and release still require separate explicit authorization.
 
@@ -169,3 +170,61 @@ Pre-release acceptance remains mandatory: physical touch/progress and existing
 art for both devices, backup review, NVS storage capacity and actual power
 loss at each journal step, offline/SNTP continuity and reboot, signed active-gameplay
 preflight, and no downgrade. This PR is not deployment authorization.
+
+## Milestone 3 — mentoring and permanent growth
+
+Baseline: verified main `40de02fcd7ec7ef40907f6d1952ca24868db5bb6`
+([PR #24](https://github.com/sphillips-1/GoblinPet/pull/24), merged).
+[Main build 52557343166](https://github.com/sphillips-1/GoblinPet/actions/runs/52557343166)
+built both private images, skipping approval/OTA. The preceding approved
+[release 52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955)
+for `392c953` ([PR #23](https://github.com/sphillips-1/GoblinPet/pull/23))
+passed both authenticated uploads and signed post-reboot checks. The newer
+durable recovery code is in main, not verified installed by this evidence.
+
+* **Train** remains personal practice (initial five minutes); **Mentor**
+  trains with every currently present follower (initial ten minutes).
+  The choice is one tap and only available for an activated tribe with
+  at least one present follower. No follower selection, invented recruits,
+  archetype assignment, permanent equipment, duels or warleading.
+* The chief can occupy only one activity. Solo practice occupies the chief;
+  mentoring also occupies the present cohort, which is absent from the
+  idle camp while training. Missing and unrescued slots never participate.
+  Other independent leader/warband activities are not introduced yet.
+  Back keeps training; Cancel forfeits an incomplete session. Completion
+  wins at the deadline and never requires a separate claim.
+* The GVC2 record retains the original personal-practice count and adds a
+  separate completed-mentoring count. Either kind advances the chief; each
+  present follower earns one permanent mentoring credit per completed group
+  session. Since the verified archive is immutable and membership identical
+  throughout this milestone, the cohort counter represents each eligible
+  stable slot exactly, with no extra roster writes. See [save migration](save-migration.md)
+  for the version upgrade and future expansion requirement.
+* Provisional automatic passive: chief lifetime practice shortens future
+  personal and group training, approaching a 20% discount; follower practice
+  additionally shortens group training, approaching 15%. Diminishing marginal
+  benefit follows `count/(count+10)`, separate for chief and cohort, combined
+  on the base duration and rounded to whole seconds. No points, toggles or new
+  combat stats. Duration is fixed when a session starts and never changes
+  mid-session, including upgrades/reboots. Both counters saturate only at
+  uint64 representation limits; no gameplay level cap. Timer granularity
+  eventually limits additional speed gains, not earned practice.
+* The chief and follower cohort have separate five-star displays in
+  bronze/silver/gold/platinum/legendary colors, balanced by square-number
+  milestones (1, 4, 9, 16...). A bar tracks progress to the next milestone.
+  Beyond the final visual tier (25 milestones), stars stay legendary and
+  the bar continues to the next hidden milestone. No raw practice values
+  or stat numbers are exposed. Population and remaining time are allowed.
+* The two activity types use the same established monotonic/UTC timer,
+  checkpoint interval, delayed-time reconciliation and atomic reward+idle
+  transaction. Both report phase 4 while busy; healthy authenticated OTA
+  checkpoints either activity without requiring it to finish. Failed writes
+  or unreadable progress block instead of resetting. Existing legacy
+  rescue/dungeon and save activity recovery remain unchanged.
+
+Acceptance: verify the next hosted checks and private build independently.
+After separately authorized release, test the three-button touch layout
+(Train/Mentor/Back), star visibility/color order on both panels, missing
+followers, placement of the away camp portrait/roster, completion/cancel and
+power-loss/OTA mid-mentoring. Actual NVS, timing and artwork are not covered
+by synthetic compilation. Preserve the activation and downgrade boundary.
