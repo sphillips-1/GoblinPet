@@ -57,9 +57,13 @@ independent save slots or combat rolls.
   built both images with approval and deployment jobs skipped.
 - [x] Source review and host regressions covered migration, save replay,
   timer continuity, recovery and existing active-activity cases.
+- [x] [Signed OTA release](https://github.com/sphillips-1/GoblinPet/actions/runs/52625409848)
+  for main `48930b1765001888d8f59dde2164a0e20e37799b` passed authenticated
+  uploads and signed post-reboot device-seat checks on Ant and Cat.
 - [ ] Inspect private-art previews and validate physical display, touch,
-  storage capacity/wear, clock recovery and OTA continuity on both devices.
-- [ ] Obtain separate deployment authorization before any signed release.
+  save/power-loss recovery, storage capacity/wear and clock recovery on both
+  devices. Running-image SHA attestation remains unverified.
 
 Source integration and host fixtures alone do not establish physical
-acceptance. No deployment is part of this milestone's source work.
+acceptance. Signed post-reboot checks verify device identity and status, not the
+running image's SHA or hands-on gameplay behavior.
