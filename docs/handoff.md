@@ -1,5 +1,14 @@
 # Session handoff
 
+## 2026-12-29 · Epic 3 signed OTA
+
+[Release run 52625409848](https://github.com/sphillips-1/GoblinPet/actions/runs/52625409848)
+for main `48930b1765001888d8f59dde2164a0e20e37799b` succeeded on both Ant
+and Cat. Each job reported authenticated upload and signed post-reboot checks,
+including the device seat. The workflow did not independently attest the
+running image's SHA. Physical display, touch, save/power-loss and clock
+recovery acceptance remain open on both devices.
+
 ## 2026-12-29 · Epic 3 merged
 
 [PR #33](https://github.com/sphillips-1/GoblinPet/pull/33) merged at
