@@ -57,3 +57,16 @@ competing live-save banks for legacy gameplay. Periodic checkpoints bound
 restart loss when UTC is unavailable. Trusted UTC is reconciled with monotonic
 boot time once, and stale bindings never award progress. New activities should
 receive stable IDs and atomic phase/reward records when implemented.
+
+## 2026-12-29 — Mentoring and permanent growth
+
+For Epic 1.3, mentor the whole present immutable roster with the existing
+chief, not individually selected scouts. GVC2 stores a compact durable
+cohort count, exactly equivalent to a separate count for every participating
+stable slot while membership is immutable; expansion to individual storage
+is required before recruitment or group splitting. Personal and group
+activities are mutually exclusive; both use the existing timer and
+one-write completion. Initial durations (5/10 minutes), asymptotic training
+speed benefits (20% chief, 15% cohort) and square-number star milestones are
+provisional implementation balance, not new owner preferences. No
+archetype, equipment, combat, multiplayer, or deployment behavior added.

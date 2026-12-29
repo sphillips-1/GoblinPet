@@ -27,11 +27,11 @@ campMotion::Position positions[66];
 campMotion::Clock clock;
 int stride,rotation,departing,exitX,lastTotal;
 bool moving[capacity];
-void prepare(uint32_t now,bool hold=false,bool chiefAway=false){
+void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAway=false){
   using namespace life;
   lastFrame=now; count=0;
   live=!localCamp::blocked && localCamp::game.phase==tribe::Home;
-  if(!live)return;
+  if(!live || followersAway){live=false;source=-1;pal=partner=0;return;}
   int total=localCamp::game.party()-1;
   update(now,total+1);
   stride=clock.advance(now,hold);

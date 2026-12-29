@@ -1,6 +1,6 @@
 # Host-code coverage and PR quality gate
 
-The host-only [save migration](save-migration.md) contract, [Chieftain training engine and activation gate](epic-1-chieftain.md), danger handoff logic, and [OTA elapsed checkpoint](deployment.md) are included in the required C++ scope.
+The host-only [save migration](save-migration.md) contract, [Chieftain training/mentoring engine, activation gate and growth curve](epic-1-chieftain.md), danger handoff logic, and [OTA elapsed checkpoint](deployment.md) are included in the required C++ scope.
 
 Every PR to `main` runs `scripts/validate-cloud.sh --coverage "$RUNNER_TEMP/goblin-coverage"` in the existing **GoblinPet PR checks / checks** job. It uses pinned coverage.py for Python and the same GCC/gcov toolchain for public C++ host tests. A failed test, failed collection, missing expected source coverage, or below-threshold coverage fails the check. Reports appear in the Actions job summary and the `goblinpet-host-coverage` artifact (14 days): `summary.md` and machine-readable `coverage.json`, including per-file uncovered lines and Python branches. Only source metrics are uploaded, not raw coverage databases, binaries, private artwork, secrets, or device data. No M920 runner/device is used.
 
