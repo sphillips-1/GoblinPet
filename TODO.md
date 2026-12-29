@@ -52,8 +52,8 @@
   - [x] [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31) merged. Verify the main private build separately.
 - [ ] Epic 3 — [Rise of the Tribe](docs/epic-3-rise-of-the-tribe.md): four collective warbands, auto recruitment, group/tribal combat, camp evolution.
   - [x] Source for collective recruitment, tribal combat persistence and bounded camp/battle scenes.
-  - [ ] Host checks, coverage and synthetic Ant/Cat builds.
-  - [ ] PR review and main private build after merge.
+  - [x] [Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401111) passed with 96.99% C++ line coverage; [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401130) passed.
+  - [x] [PR #33](https://github.com/sphillips-1/GoblinPet/pull/33) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52623769550) passed both images with approval and deploy jobs skipped.
   - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.

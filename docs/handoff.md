@@ -1,5 +1,21 @@
 # Session handoff
 
+## 2026-12-29 · Epic 3 merged
+
+[PR #33](https://github.com/sphillips-1/GoblinPet/pull/33) merged at
+`e86fe2f4bbe7fea2b7d6f98a1f47688d7f72bd39`. The
+[host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401111)
+passed with 96.99% C++ host logic line coverage. The
+[synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401130)
+and [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52623769550)
+passed for both images. The main build skipped release approval and both
+deployment jobs.
+
+No OTA or physical testing took place. Private-art preview, display, touch,
+NVS capacity and wear, power-loss and clock recovery, and signed OTA continuity
+remain separate acceptance checks on both devices. See the
+[Epic 3 tracker](epic-3-rise-of-the-tribe.md).
+
 ## 2026-12-29 · Epic 3 source integration
 
 [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31) is merged at

@@ -49,12 +49,14 @@ independent save slots or combat rolls.
 
 ## Verification and acceptance
 
-- [ ] Run host tests and enforce coverage for warband projection, tribal
-  combat, session persistence and both scene renderers.
-- [ ] Compile both synthetic Ant/Cat targets and obtain the private-art build
-  on the M920 through the existing GitHub Actions workflow.
-- [ ] Review migration, save replay, timer continuity, recovery and the
-  existing active-activity cases.
+- [x] [Host tests and coverage](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401111)
+  passed with 96.99% C++ host logic line coverage. Native renderer regressions
+  ran separately from the gameplay coverage gate.
+- [x] [Synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401130)
+  passed. The [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52623769550)
+  built both images with approval and deployment jobs skipped.
+- [x] Source review and host regressions covered migration, save replay,
+  timer continuity, recovery and existing active-activity cases.
 - [ ] Inspect private-art previews and validate physical display, touch,
   storage capacity/wear, clock recovery and OTA continuity on both devices.
 - [ ] Obtain separate deployment authorization before any signed release.
