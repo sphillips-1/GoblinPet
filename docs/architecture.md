@@ -46,3 +46,15 @@ future milestones; no roster mutation or new activity-specific OTA gate is
 introduced. Future mutable rosters must first expand the cohort count to
 slot-bound individual progress. Automatic decreasing training durations
 and non-numeric star/progress displays are derived, not separate save keys.
+
+Epic 1.4 extends the same activated single-writer record to GVC3 for solo
+duels, group warleading and recovery. Both old training formats remain
+readable. The combat snapshot freezes the chosen fixed enemy power, player
+power and die at start. The checkpoint transition atomically awards durable
+combat credit and switches to recovery or idle. Recovery uses the same timer
+and occupies the same participants; it does not award again. The original
+migration archive, legacy danger and roster remain immutable. The new
+combat UI's shared scanline compositor uses the existing free-moving scout
+animation/role selection and renders the chief foreground. Original enemy
+sprites, health bar trajectories and dice display are visual only, without
+separate combat state. See [Epic 1](epic-1-chieftain.md).

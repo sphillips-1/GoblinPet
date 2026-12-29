@@ -7,3 +7,5 @@ When planning work, record acceptance checks, affected devices, relevant prerequ
 A roadmap entry does not authorize a production release, a browser update, or a King change.
 
 The current feature initiative is [Epic 1 — Rise of a Chieftain](epic-1-chieftain.md), following the [tribal redesign](tribal-redesign.md) and [Epic 0](epic-0-foundation.md) foundation. Asset sourcing starts with the [inventory](art-inventory.md); multiplayer is deferred.
+
+Epic 1.4 source adds combat and recovery; next isolate Epic 1.5 visual milestones and physical acceptance. Review current main and signed deployment evidence before starting.

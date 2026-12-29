@@ -1,5 +1,59 @@
 # Session handoff
 
+## 2026-12-29 · Epic 1 milestone 4 — duel and warleading
+
+Verified main `a7b8b0d00a76059c2351d37dadfe156904b901f3` after
+[PR #25](https://github.com/sphillips-1/GoblinPet/pull/25); no open pull
+requests at startup. Its hosted
+[checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52560837023)
+and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52560836985)
+passed. [Build-only run 52563286909](https://github.com/sphillips-1/GoblinPet/actions/runs/52563286909)
+passed the private Ant/Cat build, skipping approval and both OTA jobs.
+No workflow-dispatch release for that SHA was observed. The last verified
+authorized release [52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955)
+for [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23) passed the
+approval, private build and both signed deployment jobs. This is not actual
+running-image SHA or hands-on activity continuity evidence.
+
+Isolated source branch `epic1/duel-warleading`, [PR #26](https://github.com/sphillips-1/GoblinPet/pull/26): Chief > Duel/Battle >
+Easy/Hard/Deadly skulls. A durable GVC3 snapshot freezes one player d6 and
+power scores versus fixed enemy strength. Old GVC1/GVC2 practice, mentoring
+and in-flight timers survive atomic upgrade. Same exclusive chief/cohort
+occupancy extends through non-cancelable battle and recovery. Victory or
+defeat award and transition happen in one verified write; recovery has
+no further reward and can consume elapsed trusted time across phase
+boundaries. No permanently lost characters/progress, archive mutation,
+equipment milestone, new archetype, network or multiplayer changes.
+All activity types use the existing phase-4 signed checkpoint path; OTA
+has no gameplay-only exclusion. Provisional balance and record layout
+are in [Epic 1](epic-1-chieftain.md) and [save migration](save-migration.md).
+
+Rendered 12 native 320×240 Ant/Cat duel/group frames with actual shared
+rendering logic and **original synthetic fixture sprites**; private
+artwork is not available in this scratch environment. Firmware retains
+the existing cache and uses the free-moving scout compositor plus
+foreground chief/temporary marker, skulls, die, two health bars and
+original foes. No generated artifacts or private data committed. Host
+checks passed: 52 Python tests, 16 C++ host executables, Node console
+simulation, three renderer regressions and compile-time clock. Unchanged
+coverage gate: C++ 96.78% (1173/1212), training 204/204, combat 29/29,
+activation 101/102; deployment 91.33% / 70.59%, console 85.07% / 84.78%.
+Local PlatformIO 6.1.19 synthetic builds passed: Ant 128,740 RAM /
+1,248,513 flash; Cat 128,740 RAM / 1,252,017 flash (bytes). The first
+compile caught nested standard-library includes in the renderer; removed
+those includes and reran both clean targets with the pinned public libs.
+No private images or deployment; hosted checks on the final head are separate.
+
+Physical acceptance remains outstanding for both devices: visual/touch
+including five direct actions and skull cards, original art/foreground,
+healthy NVS capacity and GVC2-to-GVC3 power interruptions, victory/defeat
+and recovery across sleep/reboot/clock changes, signed OTA mid-combat
+and mid-recovery. No downgrade once GVC3 is written. Verify hosted checks
+and private build separately before authorized release. Next milestone
+is Epic 1.5 equipment/headgear visual milestones and single-player
+acceptance. No merge, release or device contact authorized.
+
+
 ## 2026-12-29 · Epic 1 milestone 3 — mentoring and permanent growth
 
 Verified main `40de02fcd7ec7ef40907f6d1952ca24868db5bb6` after

@@ -99,6 +99,17 @@ int main() {
     assert(reboot.training.followerPractice(0)==1 && reboot.training.followerPractice(1)==1);
     assert(!reboot.training.followerPractice(2) && !reboot.training.followerPractice(3));
     assert(reboot.training.current().leaderPractice()==11);
+    // Active GVC3 boot preserves a battle snapshot, participant slots and
+    // exactly-once progression even if trusted time elapsed during reboot.
+    assert(reboot.training.startCombat(true,1,6,true,80,5090)==chieftain::Outcome::Saved);
+    auto combat=reboot.training.current().combat;
+    Activation mid(m); assert(mid.open(seat,false,0,5100));
+    assert(mid.training.current().remaining==80 && mid.training.current().combat.die==combat.die);
+    assert(mid.training.occupied(1) && mid.training.occupied(2) && !mid.training.occupied(3));
+    Activation end(m); assert(end.open(seat,false,0,6000));
+    assert(!end.training.current().busy() && end.training.current().warCredit==4);
+    assert(end.training.current().leaderPractice()==12 && end.training.followerPractice(0)==2);
+    Activation again(m); assert(again.open(seat,false,0,7000) && again.training.current().warCredit==4);
     unchanged(m,before);
   }
   // Fresh installs use the existing seat and pristine roster; an orphaned
@@ -167,6 +178,14 @@ int main() {
   auto &record=m.data[chieftain::key];
   chieftain::put64(record.data()+36,1); seal(record.data(),record.size());
   assert(!a.open(1,false,0)); // progressed mentoring cannot be a prepared record
+
+  for (int offset : {44,52}) {
+    m.data=active;
+    m.data[activationKey][5]=1; seal(m.data[activationKey].data(),activationSize);
+    auto &combatRecord=m.data[chieftain::key];
+    chieftain::put64(combatRecord.data()+offset,1); seal(combatRecord.data(),combatRecord.size());
+    assert(!a.open(1,false,0)); // even a fractional combat credit is progress
+  }
 
   // Public gameplay-only danger test (the original renderer test requires art).
   tribe::Save roster; roster.leader=1;

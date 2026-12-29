@@ -45,7 +45,7 @@ character progression. Each device retains its already-selected chief.
 | 4. Duel and warleading | Solo and group combat with fixed enemy power, player-side stats/dice, passives, recovery without permanent losses, skull choice and aggregate health bars. | Deterministic host outcomes and restart/reward tests, existing leader/boss foreground regressions, chaotic native-screen previews. |
 | 5. Visual milestones and acceptance | Finite equipment/headgear visuals, permanent automatic growth beyond final visual tier, child-friendly touch and idle behavior. | Preserve recognized chief appearance and stable catalog IDs; owner-approved previews and authorized physical acceptance for both. |
 
-Milestones 1–3 are implemented in source; milestones 4–5 remain planned.
+Milestones 1–4 are implemented in source; milestone 5 remains planned.
 Milestone 2 introduced the explicit, one-way activation and training screen
 on Ant and Cat only. See the milestone 3 baseline below for verified release
 evidence; physical migration and UI acceptance remain separate.
@@ -116,7 +116,7 @@ the audit and remaining checks.
 
 Use separate sequential chats/PRs for milestones 2–5, starting each by
 verifying GitHub main and the previous milestone PR. The next chat should
-implement only milestone 4 after confirming the preceding PR's status;
+implement only milestone 5 after confirming the preceding PR's status;
 carry this document and the handoff forward rather than replaying the chat.
 Merging and release still require separate explicit authorization.
 
@@ -228,3 +228,79 @@ After separately authorized release, test the three-button touch layout
 followers, placement of the away camp portrait/roster, completion/cancel and
 power-loss/OTA mid-mentoring. Actual NVS, timing and artwork are not covered
 by synthetic compilation. Preserve the activation and downgrade boundary.
+
+## Milestone 4 — duel and warleading
+
+Baseline: verified main `a7b8b0d00a76059c2351d37dadfe156904b901f3`
+([PR #25](https://github.com/sphillips-1/GoblinPet/pull/25), merged).
+Its [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52560837023)
+and [synthetic firmware compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52560836985)
+passed; [main build-only run 52563286909](https://github.com/sphillips-1/GoblinPet/actions/runs/52563286909)
+built both private images, skipping release approval and OTA. The last
+verified authorized release remains [52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955)
+for [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23), with both
+device jobs successful. No running-image attestation or physical acceptance.
+
+* Activated Chief menu: **Train / Mentor / Duel / Battle / Back** (group
+  choices appear only with a present follower). Duel/Battle opens three
+  large tappable one-, two- and three-skull choices (Easy, Hard, Deadly).
+  Back from that menu does not start an activity. During battle, Back
+  leaves the fight running; no reroll, repeat, battle cancel or recovery
+  skip. Cancel remains available for training only.
+* Solo chief or chief plus every present stable follower occupies the
+  one established activity slot. Missing/unrescued followers never join.
+  Group combat and group recovery reserve that same immutable cohort;
+  other leader groups, patrol, recruiting and multiplayer remain deferred.
+  Camp/bedtime presentation does not show an occupied cohort as idle.
+* Provisional balance: fixed solo enemy power 12/17/23 and group power
+  18/30/42. Chief base power 10 plus an automatic diminishing bonus
+  (approaches 12) from all earned practice-equivalents; for group combat
+  add a diminishing present-cohort size bonus (20n/(n+8)) and a cohort
+  growth bonus (approaches 12). Each fight rolls one player-side d6 once,
+  comparing player power plus die with the fixed enemy score; ties win.
+  No enemy dice, player stat allocation or new archetype assignment.
+  Player and enemy power, skulls and die are frozen before animation.
+  Fight duration 60/90 seconds (solo/group) times skull count. Defeat
+  grants small permanent growth and 120/180 seconds of non-skippable
+  recovery; no changes to identities, roster, earned stars, care or saves
+  outside the existing chief record.
+* Victories earn 4/8/12 quarter-practice credits; defeat earns one.
+  Chief derives progression from personal, mentoring and both combat
+  counters, followers from mentoring and group combat only. Fractional
+  credits accumulate forever; whole practice-equivalents drive existing
+  star milestones and the training-speed passive, plus the new combat
+  power passive. No raw stat/XP numbers in the UI. Balance is provisional,
+  not new owner preferences. Roster mutation must expand both historical
+  cohort counters before altering membership.
+* Same native 320×240 scanline renderer as the host preview. Existing
+  free-moving role-aware scout swarm (up to 24 representative sprites),
+  existing cached chief sprite foreground and seat-specific projectile/
+  swing cues, original compact pixel foes, golden leader marker (not
+  equipment), skulls, one visible die, two aggregate health bars and a
+  timer. Bars visually interpolate toward the durable outcome; animation
+  has no independent damage or gameplay RNG. On defeat the chief view
+  displays retreat/rest countdown; on resolution the persisted result
+  is visible on the Chief screen until the next activity. No numbers
+  floating over sprites, no grid or log.
+* GVC3 atomically upgrades GVC1/GVC2, preserving existing timers and
+  credits. Victory or defeat credit is committed with idle or recovery;
+  recovery expires without another reward, including trusted elapsed time
+  spanning both phases. OTA still reports phase 4 and checkpoints the
+  entire active record without gameplay-only exclusion. See
+  [save migration](save-migration.md) and [deployment](deployment.md).
+
+Public preview regression: run `g++ -std=c++17 -I firmware/cyd/include tests/chieftain_combat_scene_test.cpp -o /tmp/chief-preview`;
+run `mkdir -p /tmp/chief-preview-frames && /tmp/chief-preview /tmp/chief-preview-frames`
+to generate 12 320×240 PPM frames (three moments for both seats and modes).
+Original geometric fixture sprites are **not** the actual licensed character
+art; firmware uses the actual existing cache. Preview images are generated
+outside Git. The host test protects row bounds, chief silhouette, marker,
+two health bars and changing animation frames.
+
+Before an authorized release, review hosted checks and private build
+separately. Physical acceptance on both LCDs still needs five-option
+layout/touch (including skull cards and Back), art, contrast and smoothness,
+victory/defeat and recovery, full/missing/empty cohort occupancy, real
+NVS upgrade and power interruption, delayed clock trust and approved OTA in
+both battle and recovery. No downgrade after GVC3; no merge or release
+authorized by implementation. Next: milestone 5 only.

@@ -11,6 +11,9 @@ chief_activation::Mode saveMode = chief_activation::Mode::Blocked;
 chief_activation::Clock trainingClock;
 std::atomic<bool> syncedTime{false};
 bool chiefScreen = false, openingChief = false;
+// A volatile difficulty menu, never an occupied or partially started activity.
+enum class CombatMenu { None, Duel, War };
+CombatMenu combatMenu = CombatMenu::None;
 uint64_t checkpointAt = 0, trustedUtc = 0;
 activity_ota::Elapsed pendingElapsed;
 activity_ota::Binding pendingBinding, lastActivityBinding;
@@ -25,8 +28,19 @@ bool trainingBusy() {
   return saveMode == chief_activation::Mode::Active &&
     activation.training.current().busy();
 }
-bool mentoringBusy() {
-  return trainingBusy() && activation.training.current().mentoringBusy();
+bool followersBusy() {
+  return trainingBusy() && activation.training.current().groupBusy();
+}
+const char *activityLabel() {
+  switch (activation.training.current().activity) {
+    case chieftain::Activity::Training: return "Training...";
+    case chieftain::Activity::Mentoring: return "Mentoring...";
+    case chieftain::Activity::Duel: return "Dueling...";
+    case chieftain::Activity::Warleading: return "Battle...";
+    case chieftain::Activity::DuelRecovery:
+    case chieftain::Activity::WarRecovery: return "Resting...";
+    default: return "Chief";
+  }
 }
 uint32_t trainingLeft() {
   return chief_activation::remaining(activation.training.current(), monoSeconds() - checkpointAt);
@@ -39,6 +53,9 @@ Merchant merchant;
 unsigned winnings = 0;
 int active = -1;
 bool blocked = false, roster = false;
+bool combatView() {
+  return chiefScreen && !blocked && trainingBusy() && activation.training.current().battling();
+}
 uint32_t started = 0, lastSecond = UINT32_MAX;
 const char *message = "";
 
@@ -125,7 +142,9 @@ void handleOutcome(chieftain::Outcome outcome, uint64_t mono) {
   if (outcome == chieftain::Outcome::StorageError) { blocked = true; lastSecond = UINT32_MAX; return; }
   if (outcome == chieftain::Outcome::Rejected) return;
   checkpointAt = mono;
-  if (outcome == chieftain::Outcome::Completed) trainingMessage = "Great practice!";
+  if (outcome == chieftain::Outcome::Completed &&
+      activation.training.current().lastResult == chieftain::CombatResult::None)
+    trainingMessage = "Great practice!";
   lastSecond = UINT32_MAX;
 }
 void checkpointTraining(bool force = false) {
@@ -242,18 +261,28 @@ void describe(Player &p, unsigned seconds) {
   }
   if (chiefScreen) {
     if (legacy()) p.options[p.count++] = Option{"activate", "Begin"};
-    else if (trainingBusy()) p.options[p.count++] = Option{"stoptrain", "Cancel"};
-    else {
+    else if (trainingBusy()) {
+      if (!activation.training.current().combatBusy())
+        p.options[p.count++] = Option{"stoptrain", "Cancel"};
+    } else if (combatMenu != CombatMenu::None) {
+      p.options[p.count++] = Option{"easy", "Easy"};
+      p.options[p.count++] = Option{"hard", "Hard"};
+      p.options[p.count++] = Option{"deadly", "Deadly"};
+      p.options[p.count++] = Option{"fightback", "Back"};
+    } else {
       p.options[p.count++] = Option{"train", "Train"};
       if (activation.training.followerCount()) p.options[p.count++] = Option{"mentor", "Mentor"};
+      p.options[p.count++] = Option{"duel", "Duel"};
+      if (activation.training.followerCount()) p.options[p.count++] = Option{"war", "Battle"};
     }
-    p.options[p.count++] = Option{"chiefback", "Back"};
+    if (combatMenu == CombatMenu::None) p.options[p.count++] = Option{"chiefback", "Back"};
     snprintf(p.lines, sizeof p.lines, "%u\n", seconds); // refresh progress while selected
     return;
   }
   if (!legacy() && !roster) {
-    p.options[p.count++] = mentoringBusy() ? Option{"chief", "Mentoring..."} :
-      trainingBusy() ? Option{"chief", "Training..."} : Option{"chief", "Chief"};
+    p.options[p.count] = Option{"chief", ""};
+    strlcpy(p.options[p.count].label, activityLabel(), sizeof p.options[p.count].label);
+    ++p.count;
     p.options[p.count++] = Option{"tribe", "Tribe"};
     snprintf(p.lines, sizeof p.lines, "%u\n", seconds);
     return;
@@ -363,17 +392,34 @@ void tick() {
   mono = monoSeconds();
   if (!blocked && !openingChief && validCommand) {
     if (!strcmp(cmd.action, "chief") && (!legacy() || canActivate()) && !nearby::visible) {
-      chiefScreen = true; roster = false;
-    } else if (chiefScreen && !strcmp(cmd.action, "chiefback")) chiefScreen = false;
+      chiefScreen = true; roster = false; combatMenu = CombatMenu::None;
+    } else if (chiefScreen && !strcmp(cmd.action, "chiefback")) {
+      chiefScreen = false; combatMenu = CombatMenu::None;
+    } else if (chiefScreen && !strcmp(cmd.action, "fightback")) combatMenu = CombatMenu::None;
     else if (chiefScreen && !strcmp(cmd.action, "activate") && canActivate()) openChief(true, mono, trustedUtc);
     else if (chiefScreen && !legacy() && !trainingBusy() &&
+             combatMenu == CombatMenu::None &&
+             (!strcmp(cmd.action, "duel") || (!strcmp(cmd.action, "war") && activation.training.followerCount()))) {
+      combatMenu = !strcmp(cmd.action, "duel") ? CombatMenu::Duel : CombatMenu::War;
+    } else if (chiefScreen && !legacy() && !trainingBusy() && combatMenu != CombatMenu::None) {
+      unsigned skulls = !strcmp(cmd.action, "easy") ? 1 : !strcmp(cmd.action, "hard") ? 2 :
+                        !strcmp(cmd.action, "deadly") ? 3 : 0;
+      if (skulls) {
+        // Draw once at start; the snapshot is durable before the first frame.
+        auto outcome = activation.training.startCombat(combatMenu == CombatMenu::War, skulls,
+                            1 + esp_random() % 6, true, mono, trustedUtc);
+        if (outcome != chieftain::Outcome::Rejected) combatMenu = CombatMenu::None;
+        handleOutcome(outcome, mono);
+      }
+    } else if (chiefScreen && !legacy() && !trainingBusy() &&
              (!strcmp(cmd.action, "train") || !strcmp(cmd.action, "mentor"))) {
       const bool mentoring = !strcmp(cmd.action, "mentor");
       trainingMessage = "Ready to train";
       handleOutcome(activation.training.start(
         chief_activation::duration(activation.training.current(), mentoring), true, mono, trustedUtc,
         mentoring ? chieftain::Activity::Mentoring : chieftain::Activity::Training), mono);
-    } else if (chiefScreen && !legacy() && trainingBusy() && !strcmp(cmd.action, "stoptrain")) {
+    } else if (chiefScreen && !legacy() && trainingBusy() && !activation.training.current().combatBusy() &&
+               !strcmp(cmd.action, "stoptrain")) {
       trainingMessage = "Ready to train";
       handleOutcome(activation.training.cancel(mono), mono);
     } else if (!legacy() && !chiefScreen && !strcmp(cmd.action, "tribe")) roster = true;
