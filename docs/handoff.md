@@ -9,10 +9,13 @@ permanent, explicitly confirmed leader roles and three stable-slot
 appointments. The Circle menu provides a guided choice flow. See the
 [Epic 2 tracker](epic-2-inner-circle.md) and [save contract](save-migration.md).
 
-This branch is source work. Private firmware, signed OTA and physical
-acceptance remain separate gates. Do not downgrade after GVC4 is written.
-No deployment was authorized. Check the PR and its hosted validation before
-requesting a merge, then verify the main private build before continuing.
+The [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28) code revision
+`365a07a` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255298)
+with 97.14% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255272).
+Both local synthetic targets also compiled before the shared-pixel refactor.
+Private firmware, signed OTA and physical acceptance remain separate gates.
+Do not downgrade after GVC4 is written. No deployment was authorized.
+After owner merge, verify the main private build before beginning 2.2.
 
 ## 2026-12-29 · Epic 1 milestone 5 — visual milestones and acceptance
 

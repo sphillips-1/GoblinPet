@@ -74,7 +74,12 @@ explicit authorization. Main private builds and signed releases are separate.
 
 - [x] Audit source, design, migration and release evidence; establish baseline.
 - [x] Owner confirms 25 earned whole practice-equivalents, including existing GVC3 cohort credit.
-- [ ] 2.1 implementation, review, checks, PR and verified merge.
+- [x] 2.1 source and independent review, host coverage and synthetic builds.
+  [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28) code revision
+  `365a07a` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255298)
+  with 97.14% C++ line coverage and
+  [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255272).
+  Owner merge and the main private build remain pending. No release was authorized.
 - [ ] 2.2 implementation, review, checks, PR and verified merge.
 - [ ] 2.3 implementation, review, checks, PR and verified merge.
 - [ ] 2.4 implementation, review, checks, PR and verified merge.
