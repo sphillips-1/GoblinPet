@@ -1,5 +1,13 @@
 # Session handoff
 
+## 2026-12-28 · Leader foreground in dungeon travel
+
+The owner reported poor leader visibility during travel. Inspection also found that normal combat could restore protected pixels from a scanline already covered by scouts. The renderer now restores each line before drawing over the other, with the leader protected throughout outbound, return and rescue scenes. Attack effects and captives are composited before restoration. No save or gameplay rules changed.
+
+The updated host regression exercises both overwritten scanlines. Build and physical acceptance are tracked separately. No release has been dispatched for this fix.
+
+Both private Ant and Cat PlatformIO builds passed. An instrumented desktop comparison against an unobscured reference covered 270 combinations of device, travel/combat direction, frame and party size. All 330,420 protected pixels matched. Physical acceptance remains pending.
+
 ## 2026-12-28 · Role-aware dungeon combat
 
 The owner approved the desktop layout direction after the rigid eight-scout layout proved visually unsatisfactory on Cat. Normal combat now uses up to 24 moving scouts, depth sorted and positioned by visual role. Swordsmen flank and face the boss; ranged and casters stay behind melee. Leader and boss pixels are restored after attack effects. Large-party selection preserves representation of present roles where possible. Travel, rescue, save data and outcomes are unchanged.

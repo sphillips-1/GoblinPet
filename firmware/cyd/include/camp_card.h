@@ -271,7 +271,7 @@ class CardRaid {
             auto pixel = line[sx-alt->left];
             if (pixel!=0xf81f && y!=81) {
               row[2*x] = row[2*x+1] = pixel;
-              if (battle) foreground.protect(x);
+              foreground.protect(x);
               continue;
             }
           }
@@ -282,7 +282,7 @@ class CardRaid {
           if (c != 0xe3) {
             p = c;
 #ifdef LOCAL_CAMP
-            if (battle) foreground.protect(x);
+            foreground.protect(x);
 #endif
           }
         }
@@ -292,28 +292,22 @@ class CardRaid {
 #ifdef LOCAL_CAMP
       uint16_t second[320];
       memcpy(second, row, sizeof(row));
-      party.draw(row, y*2, tick, battle, view.returning);
-      if (battle && !party.spacedCombat) foreground.restore(row, second);
-      party.draw(second, y*2+1, tick, battle, view.returning);
-      if (battle && !party.spacedCombat) foreground.restore(second, row);
-      if (battle) {
-        party.strikes(row, y*2, ms, 2*right + foeSize);
-        party.strikes(second, y*2+1, ms, 2*right + foeSize);
-        if (campSeat == 1) {
-          int age = int(ms % 1600) - anim5::release(40, alt != nullptr);
-          for (int line = 0; line < 2; ++line)
-            anim5::draw(line ? second : row, y*2+line, age, anchor*2+34,
+      for (int line=0; line<2; ++line) {
+        uint16_t *dest=line ? second : row;
+        int sy=y*2+line;
+        party.draw(dest, sy, tick, battle, view.returning);
+        if (battle) {
+          party.strikes(dest, sy, ms, 2*right + foeSize);
+          if (campSeat == 1) {
+            int age = int(ms % 1600) - anim5::release(40, alt != nullptr);
+            anim5::draw(dest, sy, age, anchor*2+34,
                         124, 2*right+foeSize, 124, 40, alt != nullptr);
+          }
         }
-      }
-      // Keep the leader and boss visible over both scouts and attack effects.
-      if (party.spacedCombat) {
-        foreground.restore(row, second);
-        foreground.restore(second, row);
-      }
-      if(view.rescue){
-        drawCaptives(row,y*2,tick,view.freeStep);
-        drawCaptives(second,y*2+1,tick,view.freeStep);
+        if (view.rescue) drawCaptives(dest, sy, tick, view.freeStep);
+        // The other scanline still holds the original protected pixels.
+        // Restore the first before drawing the second, then use it as source.
+        foreground.restore(dest, line ? row : second);
       }
       screen.pushImage(0, 28 + y * 2, 320, 1, row);
       screen.pushImage(0, 29 + y * 2, 320, 1, second);
