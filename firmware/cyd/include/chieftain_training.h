@@ -5,6 +5,7 @@
 #include "chieftain_combat.h"
 #include "inner_circle.h"
 #include "tribal_combat.h"
+#include "living_world.h"
 #include "warband_recruitment.h"
 
 namespace chieftain {
@@ -172,7 +173,9 @@ constexpr size_t circleV6RecordSize = circleCombatAt + 3 * circleCombatSize + 4;
 constexpr size_t tribalAt = circleV6RecordSize - 4, tribalBytes = 20;
 constexpr size_t circleV7RecordSize = circleV6RecordSize + tribalBytes;
 constexpr size_t recruitAt = circleV7RecordSize - 4;
-constexpr size_t circleRecordSize = circleV7RecordSize + 3 * circleMemberSize;
+constexpr size_t circleV8RecordSize = circleV7RecordSize + 3 * circleMemberSize;
+constexpr size_t livingWorldAt = circleV8RecordSize - 4, livingWorldBytes = 36;
+constexpr size_t circleRecordSize = circleV8RecordSize + livingWorldBytes;
 constexpr unsigned roleSessions = 5;
 
 struct Member {
@@ -221,6 +224,7 @@ struct CircleState {
   bool legacyGroup = false;
   tribal_combat::State tribal{};
   uint64_t tribalAnchor = 0;
+  living_world::State world{};
   bool tribalBusy() const { return tribal.phase != tribal_combat::Phase::Idle; }
   bool has(unsigned leader, int slot) const {
     return leader < 4 && slot >= 0 && slot < tribe::slots &&
@@ -238,7 +242,8 @@ struct CircleState {
       for (auto n : m.matching) if (n) return false;
     }
     for (auto &w : work) if (w.busy()) return false;
-    return !legacyGroup && tribal.result==tribal_combat::Result::None && !tribalBusy();
+    return !legacyGroup && tribal.result==tribal_combat::Result::None && !tribalBusy() &&
+      living_world::pristine(world);
   }
 };
 
@@ -253,7 +258,7 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   using namespace save_migration;
   uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
   memcpy(out, prefix, circleMembersAt);
-  memcpy(out, "GVC8", 4); put16(out+4, 8);
+  memcpy(out, "GVC9", 4); put16(out+4, 9);
   for (int i=0;i<tribe::slots;++i) {
     uint8_t *p=out+circleMembersAt+i*circleMemberSize;
     const auto &m=s.members[i];
@@ -288,6 +293,9 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
     put64(p,m.whole); p[8]=m.quarter; p[9]=uint8_t(m.role);
     for (unsigned r=0;r<4;++r) p[10+r]=m.matching[r];
   }
+  uint8_t *world=out+livingWorldAt;
+  world[0]=s.world.leader; world[1]=s.world.readiness; world[2]=s.world.remainder; world[3]=0;
+  for (unsigned l=0;l<4;++l) put64(world+4+8*l,s.world.patrolSeconds[l]);
   seal(out,circleRecordSize);
 }
 
@@ -299,8 +307,9 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   const bool v5=n==circleV5RecordSize && !memcmp(p,"GVC5",4) && get16(p+4)==5;
   const bool v6=n==circleV6RecordSize && !memcmp(p,"GVC6",4) && get16(p+4)==6;
   const bool v7=n==circleV7RecordSize && !memcmp(p,"GVC7",4) && get16(p+4)==7;
-  const bool v8=n==circleRecordSize && !memcmp(p,"GVC8",4) && get16(p+4)==8;
-  if ((!v5 && !v6 && !v7 && !v8) ||
+  const bool v8=n==circleV8RecordSize && !memcmp(p,"GVC8",4) && get16(p+4)==8;
+  const bool v9=n==circleRecordSize && !memcmp(p,"GVC9",4) && get16(p+4)==9;
+  if ((!v5 && !v6 && !v7 && !v8 && !v9) ||
       !sealed(p,n) || p[circleFlagsAt]>1) return false;
   uint8_t prefix[recordSize];
   memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
@@ -319,7 +328,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     const uint8_t *q=p+circleWorkAt+i*circleWorkSize; auto &w=s.work[i];
     w.anchor=get64(q); w.duration=get32(q+8); w.remaining=get32(q+12); w.activity=Activity(q[16]);
     w.combat=Combat{}; w.lastResult=CombatResult::None;
-    if (v6 || v7 || v8) {
+    if (v6 || v7 || v8 || v9) {
       const uint8_t *c=p+circleCombatAt+i*circleCombatSize;
       w.combat={get16(c),get16(c+2),c[4],c[5]}; w.lastResult=CombatResult(c[6]);
       if (c[7] || c[8]) return false;
@@ -329,7 +338,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   memcpy(s.masks,p+circleMasksAt,sizeof s.masks); s.legacyGroup=p[circleFlagsAt]!=0;
   s.tribal=tribal_combat::State{}; s.tribalAnchor=0;
-  if (v7 || v8) {
+  if (v7 || v8 || v9) {
     const uint8_t *t=p+tribalAt;
     s.tribal.phase=tribal_combat::Phase(t[0]); s.tribal.result=tribal_combat::Result(t[1]);
     s.tribal.fight={get32(t+2),get16(t+6),t[8],t[9]};
@@ -338,7 +347,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   for (unsigned i=0;i<3;++i) {
     auto &m=s.recruits[i]; m=Member{};
-    if (!v8) continue;
+    if (!v8 && !v9) continue;
     const uint8_t *q=p+recruitAt+i*circleMemberSize;
     m.whole=get64(q); m.quarter=q[8]; m.role=inner_circle::Archetype(q[9]);
     if (m.quarter>3 || (m.whole==UINT64_MAX && m.quarter) ||
@@ -346,6 +355,14 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     for (unsigned r=0;r<4;++r) {
       m.matching[r]=q[10+r]; if (m.matching[r]>roleSessions) return false;
     }
+  }
+  s.world=living_world::State{};
+  if (v9) {
+    const uint8_t *world=p+livingWorldAt;
+    s.world.leader=world[0]; s.world.readiness=world[1]; s.world.remainder=world[2];
+    if (world[3]) return false;
+    for (unsigned l=0;l<4;++l) s.world.patrolSeconds[l]=get64(world+4+8*l);
+    if (!living_world::valid(s.world)) return false;
   }
   return true;
 }
@@ -428,6 +445,12 @@ class Session {
     return completed ? Outcome::Completed : changed ? Outcome::Saved : Outcome::Unchanged;
   }
   bool validateMembers(const CircleState &s) const {
+    if (!living_world::valid(s.world)) return false;
+    if (s.world.leader!=living_world::noPatrol) {
+      unsigned l=s.world.leader;
+      if ((l && s.chief.circle.followers[l-1]==inner_circle::vacant) ||
+          s.chief.circle.roles[l]==inner_circle::Archetype::Unchosen || s.busy(l)) return false;
+    }
     if (!tribal_combat::valid(s.tribal) || (!s.tribalBusy() && s.tribalAnchor)) return false;
     if (s.tribalBusy()) {
       if (s.chief.circle.followers[0]==inner_circle::vacant ||
@@ -580,6 +603,7 @@ class Session {
     memset(state.masks,0,sizeof state.masks);
     state.legacyGroup=false;
     state.tribal=tribal_combat::State{}; state.tribalAnchor=0;
+    state.world=living_world::State{};
   }
   void anchorActive(uint64_t utc,uint64_t mono) {
     for (unsigned l=0;l<4;++l) if (next.busy(l)) {
@@ -637,7 +661,9 @@ public:
   uint64_t groupPractice(unsigned l) const {
     return ready_ && l<4 ? groupPracticeIn(state,l) : 0;
   }
-  bool leaderBusy(unsigned l) const { return ready_ && l<4 && (state.busy(l) || state.tribalBusy()); }
+  bool leaderBusy(unsigned l) const {
+    return ready_ && l<4 && (state.busy(l) || state.tribalBusy() || state.world.leader==l);
+  }
   bool tribalBusy() const { return ready_ && state.tribalBusy(); }
   const tribal_combat::State &tribalState() const { return state.tribal; }
   uint32_t tribalRemainingAt(uint64_t mono) const {
@@ -680,6 +706,8 @@ public:
   bool occupiedSlot(int i) const {
     if (!ready_ || !present(i)) return false;
     if (state.tribalBusy()) return true;
+    if (state.world.leader<4 && (appointed(state,i)==int(state.world.leader) ||
+        ownerIn(state,i)==int(state.world.leader))) return true;
     int l=appointed(state,i);
     if (l>=0 && state.busy(unsigned(l))) return true;
     for (unsigned k=0;k<4;++k) if (state.busy(k) && state.has(k,i)) return true;
@@ -691,7 +719,7 @@ public:
       state.members[i].whole>=inner_circle::appointmentPractice;
   }
   bool canAppointRecruit(unsigned position) const {
-    return ready_ && !anyBusy() && position>=1 && position<4 &&
+    return ready_ && !anyBusy() && state.world.leader==living_world::noPatrol && position>=1 && position<4 &&
       state.chief.circle.roles[0]!=inner_circle::Archetype::Unchosen &&
       state.chief.circle.followers[position-1]==inner_circle::vacant &&
       state.chief.leaderPractice()>=inner_circle::appointmentPractice*position;
@@ -730,7 +758,7 @@ public:
     if (r==Read::Missing) {
       if (!allowInitialize) return false;
       upgrade=true;
-    } else if (n==circleRecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
+    } else if (n==circleRecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
       if (!decodeCircle(encoded,n,seat,origin,state)) return false;
       upgrade=n!=circleRecordSize;
     } else {
@@ -765,14 +793,14 @@ public:
   }
 
   Outcome chooseChief(inner_circle::Archetype role,bool confirmed) {
-    if (!ready_ || !confirmed || anyBusy() ||
+    if (!ready_ || !confirmed || anyBusy() || state.world.leader!=living_world::noPatrol ||
         state.chief.circle.roles[0]!=inner_circle::Archetype::Unchosen ||
         !inner_circle::validArchetype(role)) return Outcome::Rejected;
     next=state; next.chief.circle.roles[0]=role; return persist(observed);
   }
   Outcome appoint(unsigned position,int slot,inner_circle::Archetype role,bool confirmed) {
     using namespace inner_circle;
-    if (!ready_ || !confirmed || anyBusy() || position<1 || position>3 ||
+    if (!ready_ || !confirmed || anyBusy() || state.world.leader!=living_world::noPatrol || position<1 || position>3 ||
         state.chief.circle.followers[position-1]!=vacant || !eligible(slot) ||
         state.chief.circle.roles[0]==Archetype::Unchosen || !validArchetype(role) ||
         (state.members[slot].role!=Archetype::Unchosen && state.members[slot].role!=role))
@@ -795,7 +823,7 @@ public:
     return startWork(l,duration,available,mono,utc,true);
   }
   Outcome startWork(unsigned l,uint32_t duration,bool available,uint64_t mono,uint64_t utc,bool mentoring) {
-    if (!ready_ || state.tribalBusy() || !available || !duration || mono<observed || !leaderExists(l) || state.busy(l) ||
+    if (!ready_ || state.tribalBusy() || state.world.leader==l || !available || !duration || mono<observed || !leaderExists(l) || state.busy(l) ||
         (l && state.chief.circle.roles[l]==inner_circle::Archetype::Unchosen) || !reserve(l))
       return Outcome::Rejected;
     bool hasGroup=mentoring && warband::recruitment(leaderPracticeIn(state,l));
@@ -822,7 +850,7 @@ public:
     return startWork(0,duration,available,mono,utc,a==Activity::Mentoring);
   }
   Outcome startCombat(unsigned l,bool group,unsigned skulls,uint8_t die,bool available,uint64_t mono,uint64_t utc) {
-    if (!ready_ || state.tribalBusy() || !available || !leaderExists(l) || state.busy(l) || !reserve(l) ||
+    if (!ready_ || state.tribalBusy() || state.world.leader==l || !available || !leaderExists(l) || state.busy(l) || !reserve(l) ||
         mono<observed || !skullChoice(skulls) || die<1 || die>6)
       return Outcome::Rejected;
     unsigned count=0;
