@@ -311,3 +311,19 @@ unused archetype. The new leader starts with 25 whole practice-equivalents.
 Existing legacy appointments remain unchanged. Recruited leader credit and
 tribal results share the same verified write. Older firmware cannot read
 GVC8, so preserve the archive and avoid downgrades after migration.
+
+## Epic 4 foundation: GVC9 Living World
+
+GVC9 extends the 1,170-byte GVC8 record by 36 bytes under the same `chief1`
+key. The extension stores a patrol leader position (255 means none), Readiness
+from 0 to 100, a 0–59 second remainder, a zero reserved byte and four unsigned
+64-bit patrol-time counters. The existing checksum covers the full record.
+GVC5–8 and earlier supported records migrate with an empty Living World state.
+Existing leaders, activities, credits and the immutable archive are preserved.
+Invalid values, a missing patrol leader or an overlap with that leader's work
+fail validation before a write. Older firmware cannot read GVC9.
+
+The foundation defines bounded Readiness and patrol-time operations. One point
+per 60 running patrol seconds is an initial tuning value. Runtime patrol
+assignment, clock integration, encounters and trophies remain separate Epic 4
+tasks. No offline patrol credit is implied by this record.

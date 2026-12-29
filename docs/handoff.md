@@ -1,5 +1,18 @@
 # Session handoff
 
+## 2026-12-29 · Epic 4 state foundation
+
+Added the [Living World](epic-4-living-world.md) state contract and GVC9
+extension. GVC8 migration preserves active work and the immutable archive.
+Host fixtures cover invalid extension data, patrol ownership, bounded Readiness
+and migration. All 29 native C++ regressions passed using Zig on Windows.
+Both synthetic PlatformIO targets compiled successfully. The runtime patrol
+controls and encounter scheduler remain open.
+
+The Windows Python deployment suite cannot import Linux's `fcntl`; the
+Linux PR checks remain necessary for that suite and the coverage gate.
+No OTA or physical acceptance was performed.
+
 ## 2026-12-29 · Epic 4 planning and Beads pilot
 
 Initialized Beads 1.4.1 and created epic `gp-ji8` with dependency-linked tasks and acceptance criteria. See [Living World scope](epic-4-living-world.md). Verified a fresh clone from the Dolt Git ref, a full backup restore in a scratch repository, and dependency unblocking. The pilot leaves agent hooks untouched and preserves the existing release gates.

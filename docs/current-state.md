@@ -1,5 +1,9 @@
 # GoblinPet system map
 
+**Epic 4 foundation:** [Living World](epic-4-living-world.md) adds the GVC9
+patrol and Readiness state contract and GVC8 migration. Runtime patrol controls,
+encounters and trophies remain planned. No Epic 4 device release is recorded.
+
 **Latest signed release:** [run 52625409848](https://github.com/sphillips-1/GoblinPet/actions/runs/52625409848)
 for main `48930b1765001888d8f59dde2164a0e20e37799b` passed authenticated
 uploads and signed post-reboot device-seat checks on Ant and Cat. Running-image
