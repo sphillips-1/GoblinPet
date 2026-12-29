@@ -52,6 +52,40 @@ inline void icon(uint16_t *row,int y,Archetype role) {
     if (c!='.') pixelUi::span(row,50+x*4,4,c=='+'?pixelUi::gold:0xded2);
   }
 }
+// Crop the transparent padding in each original walk frame before fitting it
+// into the portrait well. Construct once per frame, then paint scanlines.
+struct Portrait {
+  const uint16_t *sprite;
+  int sx=0,sy=0,sw=0,sh=0,width=0,height=0;
+  explicit Portrait(const uint16_t *pixels) : sprite(pixels) {
+    if (!sprite) return;
+    int right=-1,bottom=-1;
+    sx=36; sy=38;
+    for (int y=0;y<38;++y) for (int x=0;x<36;++x) {
+      if (sprite[y*36+x]==0xf81f) continue;
+      if (x<sx) sx=x;
+      if (y<sy) sy=y;
+      if (x>right) right=x;
+      if (y>bottom) bottom=y;
+    }
+    if (right<sx || bottom<sy) return;
+    sw=right-sx+1; sh=bottom-sy+1;
+    const int extent=sw>sh ? sw : sh;
+    width=(sw*52+extent/2)/extent;
+    height=(sh*52+extent/2)/extent;
+  }
+  void paint(uint16_t *row,int y) const {
+    if (!row || y<60 || y>=122) return;
+    pixelUi::span(row,42,64,pixelUi::background);
+    const int left=74-width/2,top=119-height;
+    if (!width || !height || y<top || y>=119) return;
+    const int sourceY=sy+(y-top)*sh/height;
+    for (int dx=0;dx<width;++dx) {
+      const uint16_t c=sprite[sourceY*36+sx+dx*sw/width];
+      if (c!=0xf81f) pixelUi::span(row,left+dx,1,c);
+    }
+  }
+};
 // Existing pixel lettering has no clip rectangle. Bound labels before drawing
 // so long caller-provided strings cannot overlap adjacent controls.
 inline void fittedText(uint16_t *row,int y,int center,int top,int width,

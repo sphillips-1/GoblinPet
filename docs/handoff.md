@@ -1,5 +1,22 @@
 # Session handoff
 
+## 2026-12-29 · Epic 2.4 camp integration
+
+[PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) merged at
+`baef924`. The [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52610090622)
+passed for both targets with approval and OTA jobs skipped.
+
+The 2.4 source adds four tappable camp positions, role and activity markers,
+animated leader portraits, and a shared activity menu. Appointed leaders use
+stable slots and are excluded from ordinary scout rotation. Existing chief
+care gestures and equipped artwork remain available. No save or protocol
+format changes were needed.
+
+Both local synthetic firmware builds and focused host regressions passed.
+Private native 320x240 previews were inspected outside Git. Physical display,
+touch, save and OTA acceptance remain outstanding. The owner authorized
+merging the next PR after its tests pass. No release was authorized.
+
 ## 2026-12-29 · Epic 2.3 archetype combat
 
 [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) merged at

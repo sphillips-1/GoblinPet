@@ -82,3 +82,16 @@ The chosen role and the distinct roles of actual frozen companions affect
 player power only. Enemy strength and the single player die remain fixed.
 Combat rewards and recovery use the saved outcome across restarts and OTA.
 See [save migration](save-migration.md) for the format boundary.
+
+Epic 2.4 adds a read-only Inner Circle camp compositor over the existing
+clearing. Leader positions use stable appointed slots and share their motion
+anchors with touch hit testing. The chief retains the existing equipped pet
+sprite and care gestures. Lieutenants use existing class frames selected by
+permanent role, with badges for role and activity. Vacant positions open the
+appointment flow. The ordinary scout renderer limits visible actors when
+leaders are present and keeps appointed scouts out of its rotation.
+
+The individual leader panel uses the same role art and activity state, with
+an animated portrait and large touch controls. Training, mentoring, combat,
+recovery and care continue through the existing single-writer game loop.
+The camp adds no persistent fields or protocol changes.

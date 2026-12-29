@@ -17,13 +17,16 @@ CombatMenu combatMenu = CombatMenu::None;
 // Menus are transient. Only a confirmed choice writes the save.
 enum class CircleMenu { None, Root, Pick, Role, Confirm, Detail, Manage,
                         Follower, FollowerRole, FollowerConfirm,
-                        FightMode, FightDifficulty, BattleView };
+                        FightMode, FightDifficulty, BattleView, More, Care };
 CircleMenu circleMenu = CircleMenu::None;
 bool circleWar = false;
 unsigned circlePosition = 0;
 int circleFollower = -1;
 inner_circle::Archetype circleRole = inner_circle::Archetype::Unchosen;
-bool circleFromCamp = false, circleRoleFromManage = false;
+bool circleFromCamp = false, circleRoleFromManage = false, circleDirect = false;
+const char *circleCareMessage = "PET OR OFFER FOOD";
+// Implemented alongside the LCD care state, after its declarations.
+void careLeader(unsigned leader,const char *action);
 uint64_t checkpointAt = 0, trustedUtc = 0;
 bool checkpointTrusted = false;
 activity_ota::Elapsed pendingElapsed;
@@ -43,8 +46,14 @@ bool followersBusy() {
   return false; // Individual slots are filtered by clearing::prepare.
 }
 bool scoutAvailable(int slot) {
-  return slot>=1 && slot<=tribe::slots &&
-    (saveMode!=chief_activation::Mode::Active || !activation.training.occupiedSlot(slot-1));
+  if (slot<1 || slot>tribe::slots) return false;
+  if (saveMode!=chief_activation::Mode::Active) return true;
+  if (activation.training.occupiedSlot(slot-1)) return false;
+  // Appointed leaders have their own camp positions and must not also appear
+  // as ordinary rotating scouts.
+  for (auto assigned : activation.training.current().circle.followers)
+    if (assigned==slot-1) return false;
+  return true;
 }
 bool chiefAvailable() {
   return saveMode!=chief_activation::Mode::Active || !activation.training.leaderBusy(0);
@@ -208,6 +217,12 @@ int nextEntourage(int from, int direction) {
 bool hasEntourage(unsigned leader) {
   return activation.training.groupCount(leader)!=0;
 }
+bool leaderAvailable(unsigned leader) {
+  if (leader>=4 || activation.training.leaderBusy(leader)) return false;
+  if (!leader) return true;
+  const auto slot=activation.training.current().circle.followers[leader-1];
+  return slot!=inner_circle::vacant && !activation.training.occupiedSlot(slot);
+}
 bool followerRoleReady(int slot, inner_circle::Archetype role) {
   return slot>=0 && !activation.training.occupiedSlot(slot) &&
     activation.training.followerRole(slot)==inner_circle::Archetype::Unchosen &&
@@ -231,43 +246,60 @@ int nextCircleFollower(int from, int direction) {
   }
   return -1;
 }
+void selectCirclePosition(unsigned position) {
+  using inner_circle::Archetype;
+  if (position>=4) return;
+  const auto &roster=activation.training.current().circle;
+  circlePosition=position;
+  circleFollower=-1; circleRole=Archetype::Unchosen;
+  circleRoleFromManage=false;
+  if (circlePosition && trainingBusy() &&
+      roster.followers[circlePosition-1]==inner_circle::vacant) {
+    circleMenu=CircleMenu::Detail;
+  } else if (!circlePosition) {
+    circleMenu=CircleMenu::Manage;
+  } else if (roster.followers[circlePosition-1]!=inner_circle::vacant) {
+    circleFollower=roster.followers[circlePosition-1]; circleMenu=CircleMenu::Manage;
+  } else if (roster.roles[0]!=Archetype::Unchosen &&
+             (circleFollower=nextCircleFollower(-1,1))>=0) circleMenu=CircleMenu::Pick;
+  else circleMenu=CircleMenu::Detail;
+}
+void openLeader(unsigned position) {
+  if (position>=4 || legacy() || blocked || roster || nearby::visible) return;
+  chiefScreen=true; circleFromCamp=true; circleDirect=true;
+  combatMenu=CombatMenu::None;
+  selectCirclePosition(position);
+  lastSecond=UINT32_MAX;
+}
 void circleCommand(const char *action, uint64_t mono) {
   using inner_circle::Archetype;
   const auto &roster=activation.training.current().circle;
   if (!strcmp(action,"icback")) {
-    if (circleMenu==CircleMenu::Root) {
+    if (circleDirect && (circleMenu==CircleMenu::Manage || circleMenu==CircleMenu::Pick ||
+                         circleMenu==CircleMenu::Detail)) {
+      circleMenu=CircleMenu::None; chiefScreen=false; circleFromCamp=circleDirect=false;
+    } else if (circleMenu==CircleMenu::Root) {
       circleMenu=CircleMenu::None;
       if (circleFromCamp) { chiefScreen=false; circleFromCamp=false; }
     }
+    else if (circleMenu==CircleMenu::More) circleMenu=CircleMenu::Manage;
+    else if (circleMenu==CircleMenu::Care || circleMenu==CircleMenu::Follower) circleMenu=CircleMenu::More;
     else if (circleMenu==CircleMenu::BattleView || circleMenu==CircleMenu::FightMode)
       circleMenu=CircleMenu::Manage;
     else if (circleMenu==CircleMenu::FightDifficulty) circleMenu=CircleMenu::FightMode;
     else if (circleMenu==CircleMenu::Confirm) circleMenu=CircleMenu::Role;
     else if (circleMenu==CircleMenu::Role && circleRoleFromManage) {
-      circleRoleFromManage=false; circleMenu=CircleMenu::Manage;
+      circleRoleFromManage=false; circleMenu=CircleMenu::More;
     }
     else if (circleMenu==CircleMenu::Role && circlePosition) circleMenu=CircleMenu::Pick;
     else if (circleMenu==CircleMenu::FollowerConfirm) circleMenu=CircleMenu::FollowerRole;
     else if (circleMenu==CircleMenu::FollowerRole) circleMenu=CircleMenu::Follower;
-    else if (circleMenu==CircleMenu::Follower) circleMenu=CircleMenu::Manage;
     else circleMenu=CircleMenu::Root;
     return;
   }
   if (circleMenu==CircleMenu::Root && strlen(action)==3 && !strncmp(action,"ic",2) &&
       action[2]>='0' && action[2]<='3') {
-    circlePosition=unsigned(action[2]-'0');
-    circleFollower=-1; circleRole=Archetype::Unchosen;
-    circleRoleFromManage=false;
-    if (circlePosition && trainingBusy() &&
-        roster.followers[circlePosition-1]==inner_circle::vacant) {
-      circleMenu=CircleMenu::Detail;
-    } else if (!circlePosition) {
-      circleMenu=CircleMenu::Manage;
-    } else if (roster.followers[circlePosition-1]!=inner_circle::vacant) {
-      circleFollower=roster.followers[circlePosition-1]; circleMenu=CircleMenu::Manage;
-    } else if (roster.roles[0]!=Archetype::Unchosen &&
-               (circleFollower=nextCircleFollower(-1,1))>=0) circleMenu=CircleMenu::Pick;
-    else circleMenu=CircleMenu::Detail;
+    selectCirclePosition(unsigned(action[2]-'0'));
     return;
   }
   if (circleMenu==CircleMenu::Pick) {
@@ -291,25 +323,19 @@ void circleCommand(const char *action, uint64_t mono) {
                                : activation.training.chooseChief(circleRole,true);
     handleOutcome(result,mono);
     if (result==chieftain::Outcome::Saved) {
-      circleMenu=circleRoleFromManage ? CircleMenu::Manage : CircleMenu::Root;
+      if (circleDirect && circlePosition) selectCirclePosition(circlePosition);
+      else circleMenu=circleRoleFromManage ? CircleMenu::More : CircleMenu::Root;
       circleRoleFromManage=false;
     }
     return;
   }
   if (circleMenu==CircleMenu::Manage) {
-    if (!strcmp(action,"icrole") && !circlePosition && !trainingBusy() &&
-        roster.roles[0]==Archetype::Unchosen) {
-      circleRoleFromManage=true; circleMenu=CircleMenu::Role;
-    } else if (!strcmp(action,"icpeople")) {
-      circleFollower=nextEntourage(-1,1);
-      if (circleFollower>=0) circleMenu=CircleMenu::Follower;
-    } else if (!strcmp(action,"icchief") && !circlePosition) {
-      circleMenu=CircleMenu::None; circleFromCamp=false;
-    } else if (!strcmp(action,"icfight") && circlePosition &&
-               !activation.training.leaderBusy(circlePosition) &&
-               !activation.training.occupiedSlot(circleFollower)) {
+    if (!strcmp(action,"icmore")) {
+      circleMenu=CircleMenu::More;
+    } else if (!strcmp(action,"icfight") &&
+               leaderAvailable(circlePosition)) {
       circleMenu=CircleMenu::FightMode;
-    } else if (!strcmp(action,"icview") && circlePosition &&
+    } else if (!strcmp(action,"icview") &&
                (activation.training.leaderActivity(circlePosition)==chieftain::Activity::Duel ||
                 activation.training.leaderActivity(circlePosition)==chieftain::Activity::Warleading)) {
       circleMenu=CircleMenu::BattleView;
@@ -324,6 +350,28 @@ void circleCommand(const char *action, uint64_t mono) {
         mentoring ? activation.training.startMentoring(circlePosition,seconds,true,mono,trustedUtc) :
                     activation.training.startSpecialist(circlePosition,seconds,true,mono,trustedUtc);
       handleOutcome(result,mono);
+    }
+    return;
+  }
+  if (circleMenu==CircleMenu::More) {
+    if (!strcmp(action,"icrole") && !circlePosition && !trainingBusy() &&
+        roster.roles[0]==Archetype::Unchosen) {
+      circleRoleFromManage=true; circleMenu=CircleMenu::Role;
+    } else if (!strcmp(action,"icchief") && !circlePosition) {
+      circleMenu=CircleMenu::None; circleFromCamp=circleDirect=false;
+    } else if (!strcmp(action,"icpeople")) {
+      circleFollower=nextEntourage(-1,1);
+      if (circleFollower>=0) circleMenu=CircleMenu::Follower;
+    } else if (!strcmp(action,"iccare")) {
+      circleCareMessage="PET OR OFFER FOOD"; circleMenu=CircleMenu::Care;
+    }
+    return;
+  }
+  if (circleMenu==CircleMenu::Care && (!strcmp(action,"icpet") || !strcmp(action,"icberry") ||
+                                     !strcmp(action,"icsoup"))) {
+    if (leaderAvailable(circlePosition)) {
+      careLeader(circlePosition,action);
+      circleCareMessage="THAT WAS LOVELY!";
     }
     return;
   }
@@ -513,22 +561,29 @@ void describe(Player &p, unsigned seconds) {
       } else if (circleMenu == CircleMenu::Confirm || circleMenu == CircleMenu::FollowerConfirm)
         add("icx", "CONFIRM");
       else if (circleMenu == CircleMenu::Manage) {
-        const bool chiefUnchosen=!circlePosition && roster.roles[0]==inner_circle::Archetype::Unchosen;
-        if (chiefUnchosen && !trainingBusy()) add("icrole","CHOOSE ROLE");
-        const bool reserved=circlePosition && activation.training.occupiedSlot(circleFollower);
-        if (!chiefUnchosen && !activation.training.leaderBusy(circlePosition) && !reserved) {
+        if (leaderAvailable(circlePosition)) {
           add("ictrain", "TRAIN");
           if (hasEntourage(circlePosition)) add("icmentor", "MENTOR");
-          if (circlePosition) add("icfight", "FIGHT");
+          add("icfight", "FIGHT");
         } else {
           auto activity=activation.training.leaderActivity(circlePosition);
           if (activity==chieftain::Activity::Training || activity==chieftain::Activity::Mentoring)
             add("iccancel", "CANCEL");
-          if (circlePosition && (activity==chieftain::Activity::Duel || activity==chieftain::Activity::Warleading))
+          if (activity==chieftain::Activity::Duel || activity==chieftain::Activity::Warleading)
             add("icview", "VIEW FIGHT");
         }
+        add("icmore", "MORE");
+      } else if (circleMenu == CircleMenu::More) {
         if (hasEntourage(circlePosition)) add("icpeople", "ENTOURAGE");
-        if (!circlePosition) add("icchief", "CHIEF ACTIONS");
+        if (leaderAvailable(circlePosition))
+          add("iccare", "CARE");
+        if (!circlePosition) {
+          if (roster.roles[0]==inner_circle::Archetype::Unchosen && !trainingBusy())
+            add("icrole", "CHOOSE ROLE");
+          add("icchief", "CHIEF ACTIONS");
+        }
+      } else if (circleMenu == CircleMenu::Care) {
+        add("icpet","PET"); add("icberry","BERRIES"); add("icsoup","SOUP");
       } else if (circleMenu == CircleMenu::FightMode) {
         add("icduel","DUEL");
         if (hasEntourage(circlePosition)) add("icwar","BATTLE");
@@ -681,8 +736,11 @@ void tick() {
     if (chiefScreen && !legacy() && circleMenu!=CircleMenu::None) {
       circleCommand(cmd.action,mono);
     } else if (!strcmp(cmd.action,"circleopen") && !legacy() && !roster && !nearby::visible) {
-      chiefScreen=true; circleFromCamp=true; circleMenu=CircleMenu::Root;
+      chiefScreen=true; circleFromCamp=true; circleDirect=false; circleMenu=CircleMenu::Root;
       roster=false; combatMenu=CombatMenu::None;
+    } else if (!legacy() && !chiefScreen && strlen(cmd.action)==7 &&
+               !strncmp(cmd.action,"icopen",6) && cmd.action[6]>='0' && cmd.action[6]<='3') {
+      openLeader(unsigned(cmd.action[6]-'0'));
     } else if (!strcmp(cmd.action, "chief") && (!legacy() || canActivate()) && !nearby::visible) {
       chiefScreen = true; roster = false; combatMenu = CombatMenu::None;
     } else if (chiefScreen && !strcmp(cmd.action, "chiefback")) {

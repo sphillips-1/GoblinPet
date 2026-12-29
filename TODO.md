@@ -46,8 +46,9 @@
   - [x] Owner confirmed 25 earned practice-equivalents for present followers, including verified prior cohort credits.
   - [x] 2.1 appointments and archetypes: [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52595259659) passed without OTA.
   - [x] 2.2 specialist training and entourage mentoring: [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52600423426) passed without OTA.
-  - [ ] 2.3 archetype combat and passive abilities: [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) checks passed; awaiting merge and main private build.
-  - [ ] 2.4 Inner Circle camp UI, visuals and integration.
+  - [x] 2.3 archetype combat and passive abilities: [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52610090622) passed without OTA.
+  - [x] 2.4 Inner Circle camp UI, visuals and integration source and native renderer tests.
+  - [ ] Verify 2.4 hosted checks, merge and main private build.
 - [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.
 - [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.

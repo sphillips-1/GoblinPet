@@ -47,7 +47,7 @@ For each milestone, start on verified current main after the preceding PR
 merges. Use a dedicated branch, independent review, affected host tests,
 coverage gates and both Ant/Cat builds. Update this tracker, handoff and TODO.
 Commit and push, open a PR, monitor hosted checks and report the clickable PR
-link, results and risks. Request owner merge and recommend whether to release.
+link, results and risks. Request owner merge unless the owner has already authorized it, and recommend whether to release.
 Verify the merge and main build before advancing. Never merge or deploy without
 explicit authorization. Main private builds and signed releases are separate.
 
@@ -128,6 +128,14 @@ lieutenants' combat snapshots while retaining the same save key.
 - [x] 2.3 implementation, review and checks on [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30).
   Code revision `d89449f` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153162)
   with 96.54% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153285).
-- [ ] 2.3 owner merge and verified main private build.
-- [ ] 2.4 implementation, review, checks, PR and verified merge.
+- [x] 2.3 merge and [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52610090622).
+  Main `baef924` contains [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30).
+  Both images built. Approval and OTA jobs skipped.
+- [x] 2.4 source integration and native renderer fixtures. Four stable positions
+  appear in camp, with tappable leaders and vacancies, role weapons and badges,
+  activity indicators, and animated individual portraits. The chief retains
+  equipped art and care gestures. The camp bounds visible ordinary scouts to
+  keep leaders readable. No save or protocol format changes.
+- [ ] 2.4 hosted checks, merge and main private build. The owner authorized
+  merging the next PR after its tests pass. No deployment was authorized.
 - [ ] Integrated physical acceptance and separately authorized releases.

@@ -513,6 +513,12 @@ void paintRaid() {
 #include "nearby_view.h"
 #include "local_camp.h"
 #include "clearing.h"
+#include "inner_circle_camp.h"
+
+circleCamp::Scene circleScene;
+bool circleSceneReady=false;
+const uint16_t *circleSprites[4]={};
+int careLeaderTouch=-1;
 
 void dungeonParty::prepare(Formation &party) {
   party.prepare(rescue::formation(localCamp::game,localCamp::event,localCamp::remaining));
@@ -528,6 +534,17 @@ void drawCaptives(uint16_t *row,int y,int tick,int step){
 }
 #include "camp_scene.h"
 #include "care_lcd.h"
+namespace localCamp {
+void careLeader(unsigned leader,const char *action) {
+  if (leader>=4 || activation.training.leaderBusy(leader)) return;
+  int slot=leader ? activation.training.current().circle.followers[leader-1]+1 : 0;
+  if (slot<0 || slot>tribe::slots || (leader && activation.training.occupiedSlot(slot-1))) return;
+  const int previous=care::selected;
+  care::selected=slot;
+  care::react(!strcmp(action,"icpet") ? care::Pet : !strcmp(action,"icberry") ? care::Berry : care::Soup,millis());
+  care::selected=previous;
+}
+} // namespace localCamp
 #include "idle_clock.h"
 #include "lcd_maintenance.h"
 #include "camp_interlude.h"
@@ -956,7 +973,13 @@ void drawScene(int availableHeight, bool fullScene) {
   bool attack=localCamp::fighting() && !localCamp::blocked;
   int elapsed=attack?int(millis()-localCamp::phaseAt):0;
   const bool chiefAway = !localCamp::chiefAvailable();
-  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway,false,localCamp::scoutAvailable);
+  const bool circleActive=localCamp::saveMode==chief_activation::Mode::Active;
+  unsigned appointed=0;
+  if (circleActive)
+    for (auto slot : localCamp::activation.training.current().circle.followers)
+      if (slot!=inner_circle::vacant) ++appointed;
+  clearing::prepare(millis(),attack || care::holdScouts(),chiefAway,false,localCamp::scoutAvailable,
+                    circleActive,appointed);
   clearing::live = clearing::live && !localCamp::roster &&
     !localCamp::chiefScreen && !localCamp::openingChief && snapshot.status == Status::Online;
   if (attack) clearing::live=false;
@@ -969,7 +992,31 @@ void drawScene(int availableHeight, bool fullScene) {
     !life::event && life::focus<0 && !wifi.getConfigPortalActive());
   if(clearing::live) clearing::walk(care::cx,care::cy,
     care::dragging?care::selected:-1,care::motion.fall!=0);
-  const int drift = clearing::live ? care::cx-160 : 0;
+  const bool circleVisible=clearing::live && localCamp::saveMode==chief_activation::Mode::Active;
+  if (circleVisible) {
+    const auto &session=localCamp::activation.training;
+    const auto &roster=session.current().circle;
+    circleCamp::Leader leaders[4];
+    const uint32_t now=millis();
+    for (unsigned i=0;i<4;++i) {
+      const int slot=i ? (roster.followers[i-1]==inner_circle::vacant ? -1 : int(roster.followers[i-1])+1) : 0;
+      leaders[i].slot=slot;
+      leaders[i].role=roster.roles[i];
+      leaders[i].activity=session.leaderActivity(i);
+      leaders[i].progress=session.leaderProgressAt(i,localCamp::monoSeconds());
+      circleSprites[i]=nullptr;
+      if (i && slot>0 && slot<=tribe::slots) {
+        const int id=circleCamp::roleScoutId(roster.roles[i],localCamp::game.scouts[slot-1]&~tribe::lost);
+        if (id>=40 && id<58) {
+          const auto &clip=clearing::clips[id-40];
+          if (clip.frames && clip.count>0) circleSprites[i]=clip.frames[(now/100)%clip.count];
+        }
+      }
+    }
+    circleScene.prepare(now,leaders,care::cx,care::cy,clearing::stride,!circleSceneReady);
+  }
+  circleSceneReady=circleVisible;
+  const int drift = circleVisible ? circleScene.position[0].x-160 : clearing::live ? care::cx-160 : 0;
 #else
   const int drift = 0;
 #endif
@@ -987,7 +1034,7 @@ void drawScene(int availableHeight, bool fullScene) {
   const int top = groundLine - petIdleFeet * idleHeight / petIdleHeight;
 #else
 #ifdef LOCAL_CAMP
-  const int feetY = clearing::live ? care::cy : petTop + availableHeight - 9;
+  const int feetY = circleVisible ? circleScene.position[0].y : clearing::live ? care::cy : petTop + availableHeight - 9;
 #else
   constexpr int portraitDrop = 8;
   const int feetY = groundLine + portraitDrop;
@@ -1058,8 +1105,9 @@ void drawScene(int availableHeight, bool fullScene) {
         care::rotate(sx,sy,care::motion.fall);
         sx+=care::cx; sy+=pivot;
       }
-      if (!chiefAway) {
-        const auto c=equipped.pixel(sx,sy);
+      if (!chiefAway || circleVisible) {
+        auto c=equipped.pixel(sx,sy);
+        if (chiefAway && c!=petTransparent) c=uint16_t(((c & 0xf7de)>>1)|0x2104);
         if(c!=petTransparent) pixel=c;
       }
 #else
@@ -1074,6 +1122,7 @@ void drawScene(int availableHeight, bool fullScene) {
     }
 #ifdef LOCAL_CAMP
     clearing::paint(row,y,anim6::scout);
+    if (circleVisible) circleScene.paint(row,y,circleSprites);
     if (!chiefAway) {
       if(interlude::scene==interlude::Quiet) life::effects(row,y);
       else interlude::paint(row,y);
@@ -1152,6 +1201,41 @@ const char *circleRoleName(inner_circle::Archetype role) {
     default: return "UNCHOSEN";
   }
 }
+const uint16_t *circlePortraitScout(unsigned pos) {
+  if (!pos || pos>=4) return nullptr;
+  const auto &roster=localCamp::activation.training.current().circle;
+  const int slot=roster.followers[pos-1];
+  if (slot<0 || slot>=tribe::slots) return nullptr;
+  const int id=circleCamp::roleScoutId(roster.roles[pos],localCamp::game.scouts[slot]&~tribe::lost);
+  if (id<40 || id>=58) return nullptr;
+  const auto &clip=clearing::clips[id-40];
+  return clip.frames && clip.count>0 ? clip.frames[(millis()/100)%clip.count] : nullptr;
+}
+void paintCirclePortrait(uint16_t *row,int y,unsigned pos,const chiefVisual::Sprite &chief,
+                         const inner_circle_panel::Portrait &portrait) {
+  if (pos>=4 || y<60 || y>=122) return;
+  const auto role=localCamp::activation.training.current().circle.roles[pos];
+  portrait.paint(row,y);
+  if (!pos) {
+    chief.paint(row,y,42,106);
+    circleCamp::chiefWeapon(row,y,74,119,role);
+  }
+}
+void drawCirclePortrait(uint32_t now) {
+  const unsigned pos=localCamp::circlePosition;
+  const uint16_t *scout=circlePortraitScout(pos);
+  const inner_circle_panel::Portrait portrait(scout);
+  const chiefVisual::Sprite chief(petArt[idleStep],petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
+    campSeat==2?24:petIdleCenterX,74,119,48,localCamp::chiefEquipment());
+  uint16_t row[320];
+  screen.startWrite();
+  for (int y=60;y<122;++y) {
+    paintCirclePortrait(row,y,pos,chief,portrait);
+    screen.pushImage(42,y,64,1,row+42);
+  }
+  screen.endWrite();
+  chiefPortraitAt=now;
+}
 void drawCirclePanel(const Player &player) {
   chiefFrameAt=0; // A later fight view must rebuild its own frozen formation.
   using localCamp::CircleMenu;
@@ -1206,6 +1290,12 @@ void drawCirclePanel(const Player &player) {
     case CircleMenu::FightDifficulty:
       title="CHOOSE DANGER"; line=position; help="HARDER EARNS MORE";
       role=roster.roles[pos]; break;
+    case CircleMenu::More:
+      title="LEADER OPTIONS"; line=position; help="CHOOSE AN OPTION";
+      role=roster.roles[pos]; break;
+    case CircleMenu::Care:
+      title="CARE FOR LEADER"; line=position; help=localCamp::circleCareMessage;
+      role=roster.roles[pos]; break;
     case CircleMenu::Follower:
     case CircleMenu::FollowerRole: {
       title=localCamp::circleMenu==CircleMenu::Follower ? "ENTOURAGE" : "CHOOSE ROLE";
@@ -1245,10 +1335,15 @@ void drawCirclePanel(const Player &player) {
   frame.title=title; frame.detail=line; frame.hint=help; frame.role=role;
   frame.count=player.count ? player.count-1 : 0;
   for (unsigned i=0;i<frame.count && i<4;++i) frame.labels[i]=player.options[i].label;
+  const uint16_t *scout=circlePortraitScout(pos);
+  const inner_circle_panel::Portrait portrait(scout);
+  const chiefVisual::Sprite chief(petArt[idleStep],petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
+    campSeat==2?24:petIdleCenterX,74,119,48,localCamp::chiefEquipment());
   uint16_t row[320];
   screen.startWrite();
   for (int y=0;y<240;++y) {
     inner_circle_panel::paint(row,y,frame);
+    if (localCamp::circleMenu==CircleMenu::Manage) paintCirclePortrait(row,y,pos,chief,portrait);
     if (localCamp::circleMenu==CircleMenu::Manage &&
         localCamp::activation.training.leaderBusy(pos)) {
       const uint32_t left=localCamp::leaderLeft(pos);
@@ -1261,6 +1356,7 @@ void drawCirclePanel(const Player &player) {
     screen.pushImage(0,y,320,1,row);
   }
   screen.endWrite();
+  chiefPortraitAt=millis();
 }
 void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
   const auto &session=localCamp::activation.training;
@@ -1311,6 +1407,7 @@ void drawChiefCombat(uint32_t now, bool entry) {
     snprintf(leaderName,sizeof leaderName,"LIEUTENANT %u",leader);
     int slot=session.current().circle.followers[leader-1];
     int id=slot>=0 && slot<tribe::slots ? localCamp::game.scouts[slot]&~tribe::lost : 0;
+    id=circleCamp::roleScoutId(role,id);
     if (id>=40 && id<40+18) {
       const auto &clip=clearing::clips[id-40];
       if (clip.frames && clip.count>0) scout=clip.frames[(now/100)%clip.count];
@@ -1684,6 +1781,19 @@ int touchTarget() {
     if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
+    if (circleSceneReady && !care::down && !care::menu && !care::dragging) {
+      const int leader=circleScene.hit(x,y);
+      if (leader>=0) {
+        // Keep the chief's existing pet/lift gestures. A short stationary
+        // release opens the leader screen instead of the care popup.
+        if (!leader && localCamp::chiefAvailable()) {
+          const int hit=care::contact(x,y,millis());
+          if (hit>=0 && !care::selected) { careLeaderTouch=0; return hit; }
+          if (hit>=0) care::down=false;
+        }
+        return 20+leader;
+      }
+    }
     int hit=care::contact(x,y,millis());
     if(hit>=0)return hit;
   }
@@ -1737,6 +1847,16 @@ int touchTarget() {
 void touchAction(int target) {
   if (snapshot.status != Status::Online || pending) return;
   const auto &player = snapshot.player;
+#ifdef LOCAL_CAMP
+  if (target>=20 && target<24) {
+    Command command{};
+    command.seat=campSeat; command.revision=player.revision;
+    snprintf(command.action,sizeof command.action,"icopen%d",target-20);
+    pending=xQueueOverwrite(commands,&command)==pdTRUE;
+    if (pending) actionStartedAt=millis();
+    return;
+  }
+#endif
   bool direct = false;
 #ifdef LOCAL_CAMP
   direct = localCamp::chiefScreen;
@@ -2000,14 +2120,21 @@ void loop() {
   } else if (pressed >= 0 && ++misses >= 2) {
 #ifdef LOCAL_CAMP
     if(care::down) {
-      if(pressed==16 && clearing::live && !wifi.getConfigPortalActive()) care::release(millis());
+      if(pressed==16 && clearing::live && !wifi.getConfigPortalActive() && careLeaderTouch==0 &&
+         !care::dragging && !care::menu && !care::stroke.pet()) {
+        care::down=false;
+        pressed=20;
+      }
+      else if(pressed==16 && clearing::live && !wifi.getConfigPortalActive()) care::release(millis());
       else care::down=care::dragging=false;
     }
+    careLeaderTouch=-1;
     if (pressed>=10 && pressed<15 && touches>=2 && clearing::live && !wifi.getConfigPortalActive())
       life::tap(pressed-10,millis());
 #endif
 #ifndef KING_146
-    if (pressed < noActionTarget && touches >= 2 && !wifi.getConfigPortalActive()) touchAction(pressed);
+    if ((pressed < noActionTarget || (pressed>=20 && pressed<24)) && touches >= 2 &&
+        !wifi.getConfigPortalActive()) touchAction(pressed);
 #endif
     pressed = -1;
     touches = 0;
@@ -2079,6 +2206,12 @@ void loop() {
     else if (localCamp::combatView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
              now-chiefFrameAt>=120) {
       drawChiefCombat(now, !chiefFrameAt || now-chiefFrameAt>500);
+    }
+    else if (localCamp::chiefScreen && !localCamp::legacy() && !localCamp::blocked &&
+             localCamp::circleMenu==localCamp::CircleMenu::Manage && !dimmed.load() &&
+             !wifi.getConfigPortalActive() && now-chiefPortraitAt>=100) {
+      idleStep=(idleStep+1)%(sizeof(petArt)/sizeof(petArt[0]));
+      drawCirclePortrait(now);
     }
     else if (localCamp::chiefScreen && !localCamp::legacy() && !localCamp::blocked &&
              localCamp::circleMenu==localCamp::CircleMenu::None &&
