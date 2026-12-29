@@ -2,12 +2,12 @@
 
 ## 2026-12-29 · Epic 1 milestone 2 — safe activation and personal training UI
 
-Verified main `44069026dfe387ca1be1eacb0889df431e7c707e`, PR #20 merged.
+Verified main `44069026dfe387ca1be1eacb0889df431e7c707e`, [PR #20](https://github.com/sphillips-1/GoblinPet/pull/20) merged.
 Its [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255542)
 and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255583)
 passed; [main build-only run 52440344323](https://github.com/sphillips-1/GoblinPet/actions/runs/52440344323)
 built both private images, approval and OTA skipped. Last signed live
-deployment remains PR #19 [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339).
+deployment remains [PR #19](https://github.com/sphillips-1/GoblinPet/pull/19) [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339).
 
 Milestone 2 integrates raw NVS, the checksummed seat/archive/danger-bound
 Prepared/Active activation marker, strict legacy selection and boot recovery.
@@ -32,7 +32,7 @@ PlatformIO 6.1.19 synthetic fixture builds passed: Ant 127,484 RAM /
 images retained. No actual NVS, physical touch or display, device clock,
 save capacity, power-loss or signed busy preflight tested on hardware.
 
-Branch `epic1/safe-activation-training-ui`. No merge or deployment authorized.
+Branch `epic1/safe-activation-training-ui`, open [PR #22](https://github.com/sphillips-1/GoblinPet/pull/22). No merge or deployment authorized. Sean requires a direct clickable link for every specific PR mentioned in user-facing updates and documentation; this rule is recorded in AGENTS.md and context.md.
 Review the PR and hosted checks; before release require approved physical
 acceptance plan for both independent devices (especially real NVS
 interruption and rollback boundary). Next separate chat: Epic 1.3 mentoring,
@@ -59,7 +59,7 @@ The focused host regression passed. Isolated private PlatformIO builds passed fo
 
 ## 2026-12-28 · Spaced dungeon combat
 
-Cat's physical check found that the leader still looked covered after PR #16. Normal combat now shows up to eight spaced scouts while preserving the full party count and save. Travel and rescue layouts remain unchanged. Synthetic renderer tests and private desktop comparisons cover the revision. Physical acceptance and release remain pending.
+Cat's physical check found that the leader still looked covered after [PR #16](https://github.com/sphillips-1/GoblinPet/pull/16). Normal combat now shows up to eight spaced scouts while preserving the full party count and save. Travel and rescue layouts remain unchanged. Synthetic renderer tests and private desktop comparisons cover the revision. Physical acceptance and release remain pending.
 
 ## 2026-12-28 · Dungeon combat sprite occlusion
 
@@ -71,7 +71,7 @@ Pass the display width to the special-animation renderer to fix clipping beyond 
 
 ## 2026-12-28 · Build-only cutover complete
 
-PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. [Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) compiled and validated both private images and published the verified bundle. Approval, Ant and Cat jobs were skipped. Read-only M920 verification confirmed the SHA identity, all six bundle file hashes and store mode 0700. Both environments restrict deployment to the exact main branch. The release environment has no secrets and repository variable `GOBLIN_LCD2_RELEASE_MODE` is `manual`. Existing device secrets were unchanged.
+[PR #12](https://github.com/sphillips-1/GoblinPet/pull/12) merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. [Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) compiled and validated both private images and published the verified bundle. Approval, Ant and Cat jobs were skipped. Read-only M920 verification confirmed the SHA identity, all six bundle file hashes and store mode 0700. Both environments restrict deployment to the exact main branch. The release environment has no secrets and repository variable `GOBLIN_LCD2_RELEASE_MODE` is `manual`. Existing device secrets were unchanged.
 
 No release was dispatched or device contacted. The next separately authorized release must use the current main SHA and confirm signed reboot, save integrity, and physical display/touch. A later merge changes main and requires a fresh build-only run before an approved dispatch.
 
@@ -99,7 +99,7 @@ merge or deployment was used.
 
 ## 2026-12-28 · Epic 0 read-only deployment verification
 
-For draft PR #12 at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
+For draft [PR #12](https://github.com/sphillips-1/GoblinPet/pull/12) at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
 
 ## 2026-12-28 · Epic 0 artwork audit
 
@@ -111,7 +111,7 @@ Added a host-only versioned envelope, checksummed backups and journal, determini
 
 ## 2026-12-28 · Epic 0 read-only deployment verification
 
-For draft PR #12 at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
+For draft [PR #12](https://github.com/sphillips-1/GoblinPet/pull/12) at `ef93fbd`, verified the successful hosted PR check on the preceding revision, idle labelled M920 runner, private input hashes and available storage. GitHub currently has no release environment or approval-mode variable. The OTA environment permits all branches because no branch protection rules exist. Required PR checks are also unconfigured. No production build, release, merge, settings change or device contact occurred. See [verification and cutover checklist](epic-0-deployment-verification.md). Obtain authorization for configuration and merge, then verify the build-only main run before any separately authorized release.
 
 ## 2026-12-28 · Epic 0 artwork audit
 
@@ -119,7 +119,7 @@ Read-only manifest audit validated nine firmware inputs and 282 card files, all 
 
 
 ## 2026-12-27 · Epic 0 release pipeline implementation
-Draft PR #12 (unmerged), based on the existing main baseline `239bf4440bc4f3dc40060ec58307535bca4d7add`. Implemented independent Cat and Ant jobs with one shared validated build, one explicit approval job, selected-device credentials, private immutable release bundle / manifest fingerprint, per-device locks, bounded retention and stale-main checks before each transfer. Default private-repo mode is push-to-main build then explicit approved manual dispatch; native environment reviewers are opt-in after verifying plan and actual review history. No repository settings, firmware, device saves or provisioning changed; no authorized deployment or merge.
+Draft [PR #12](https://github.com/sphillips-1/GoblinPet/pull/12) (unmerged), based on the existing main baseline `239bf4440bc4f3dc40060ec58307535bca4d7add`. Implemented independent Cat and Ant jobs with one shared validated build, one explicit approval job, selected-device credentials, private immutable release bundle / manifest fingerprint, per-device locks, bounded retention and stale-main checks before each transfer. Default private-repo mode is push-to-main build then explicit approved manual dispatch; native environment reviewers are opt-in after verifying plan and actual review history. No repository settings, firmware, device saves or provisioning changed; no authorized deployment or merge.
 
 Cloud tests: 25 deployment/release tests (including simulated offline peer, missing peer credentials, stale-main rejection, frozen retry, corruption, approval, retention, lock isolation and actual public console imports); six console tests; Node console simulation; nine host C++ tests and compile-time idle clock passed. YAML parsed locally. Full firmware compile, live native approval/dispatch, M920 filesystem and device acceptance remain unverified. See [runbook](deployment.md) for the required owner configuration and first approved release. The old main workflow continues to operate until merge.
 
@@ -128,7 +128,7 @@ PR coverage follow-up: added 11 deployment boundary tests, three console HTTP te
 Other Epic 0 work: owner confirmed both Zerie packs and MutterPixel camp; use Swordsman first-choice Stealth and Skeleton fallback, crossed-daggers icon. License-document and physical readability checks, save migration contract (legacy eligibility/currency decision), synthetic cloud firmware build and performance baseline remain open. See [foundation](epic-0-foundation.md), [target design](tribal-redesign.md), [art inventory](art-inventory.md), and [TODO](../TODO.md). Keep draft until authorized release.
 
 ## Previous baseline
-2026-12-24: `3702be0c1c915893d784b57a654e3238bce6f806` PR #9 continuous dungeon swarm. Main deployment run [51698194158](https://github.com/sphillips-1/GoblinPet/actions/runs/51698194158) reported success; physical acceptance was separate. The imported Homelab development and handoff rules remain in AGENTS.md.
+2026-12-24: `3702be0c1c915893d784b57a654e3238bce6f806` [PR #9](https://github.com/sphillips-1/GoblinPet/pull/9) continuous dungeon swarm. Main deployment run [51698194158](https://github.com/sphillips-1/GoblinPet/actions/runs/51698194158) reported success; physical acceptance was separate. The imported Homelab development and handoff rules remain in AGENTS.md.
 
 ## Updating this file
 Replace current entry when work changes hands. Include date, goal, revision or workflow run, completed checks, uncertainty and next action. Keep longer history in Git; no private logs or credentials.
