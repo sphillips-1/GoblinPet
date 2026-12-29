@@ -75,3 +75,10 @@ Appointments and redistribution wait for all activities to finish.
 The game loop checkpoints all active timers together, including before
 authenticated OTA. See [save migration](save-migration.md) for recovery
 and NVS wear limits.
+
+Epic 2.3 extends `chief1` to GVC6 with a combat snapshot for each
+lieutenant. Every leader can duel or lead their assigned entourage in battle.
+The chosen role and the distinct roles of actual frozen companions affect
+player power only. Enemy strength and the single player die remain fixed.
+Combat rewards and recovery use the saved outcome across restarts and OTA.
+See [save migration](save-migration.md) for the format boundary.

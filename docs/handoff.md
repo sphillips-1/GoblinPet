@@ -1,5 +1,12 @@
 # Session handoff
 
+## 2026-12-29 · Epic 2.3 archetype combat
+
+[PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) merged at
+`4a4a708`. The [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52600423426)
+passed for both targets with approval and OTA jobs skipped. No deployment
+was authorized. Epic 2.3 starts from that source baseline.
+
 ## 2026-12-29 · Epic 2.2 specialist training and mentoring
 
 The verified 2.1 main build passed after [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28).
@@ -13,7 +20,7 @@ Code revision `184979b` passed [host checks](https://github.com/sphillips-1/Gobl
 with 96.79% C++ line coverage and 97.37% training-header coverage.
 [Synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672689)
 and both local synthetic builds passed. Host regression binaries also passed
-locally. [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) awaits owner merge.
+locally. [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) merged.
 Private firmware, signed OTA and physical acceptance remain separate gates.
 The larger GVC5 record needs NVS capacity and wear checks on both devices.
 Do not downgrade after GVC5 is written. No deployment was authorized.

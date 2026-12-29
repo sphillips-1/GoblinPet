@@ -257,3 +257,20 @@ The entire record is verified after each write; failed verification blocks
 further writes until reopening the durable record. The larger NVS writes
 require physical capacity and wear validation. Older firmware cannot read
 GVC5. Do not downgrade after this format is written.
+
+## Epic 2.3: GVC6 leader combat snapshots
+
+GVC6 extends the GVC5 record to 1,108 bytes under the same `chief1` key.
+Three nine-byte snapshots hold each lieutenant's combat power, fixed enemy
+power, skulls, die and last result. The chief retains the existing prefix.
+The checksum covers the entire record. GVC5 records upgrade with empty
+lieutenant combat snapshots while preserving all activities and credit.
+
+Combat resolves the role passives and one player die at start. The resulting
+power and enemy strength are frozen in the saved snapshot. Reloading never
+recalculates or rerolls the fight, including fights started by older versions.
+Each leader's timer and participant mask stay bound through recovery. A fight
+awards credit once when it ends, and recovery awards no additional credit.
+All concurrent changes share the verified record write. Do not downgrade after
+GVC6 is written. Physical NVS capacity, write wear and signed OTA continuity
+still require acceptance on both devices.

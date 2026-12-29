@@ -16,8 +16,10 @@ enum class CombatMenu { None, Duel, War };
 CombatMenu combatMenu = CombatMenu::None;
 // Menus are transient. Only a confirmed choice writes the save.
 enum class CircleMenu { None, Root, Pick, Role, Confirm, Detail, Manage,
-                        Follower, FollowerRole, FollowerConfirm };
+                        Follower, FollowerRole, FollowerConfirm,
+                        FightMode, FightDifficulty, BattleView };
 CircleMenu circleMenu = CircleMenu::None;
+bool circleWar = false;
 unsigned circlePosition = 0;
 int circleFollower = -1;
 inner_circle::Archetype circleRole = inner_circle::Archetype::Unchosen;
@@ -78,9 +80,14 @@ chieftain::Equipment chiefEquipment() {
     : chieftain::Equipment::Original;
 }
 bool combatView() {
-  return chiefScreen && circleMenu==CircleMenu::None && !blocked &&
-    activation.training.current().battling();
+  if (!chiefScreen || blocked) return false;
+  if (circleMenu==CircleMenu::BattleView) {
+    auto a=activation.training.leaderActivity(circlePosition);
+    return a==chieftain::Activity::Duel || a==chieftain::Activity::Warleading;
+  }
+  return circleMenu==CircleMenu::None && activation.training.current().battling();
 }
+unsigned combatLeader() { return circleMenu==CircleMenu::BattleView ? circlePosition : 0; }
 uint32_t started = 0, lastSecond = UINT32_MAX;
 const char *message = "";
 
@@ -232,6 +239,9 @@ void circleCommand(const char *action, uint64_t mono) {
       circleMenu=CircleMenu::None;
       if (circleFromCamp) { chiefScreen=false; circleFromCamp=false; }
     }
+    else if (circleMenu==CircleMenu::BattleView || circleMenu==CircleMenu::FightMode)
+      circleMenu=CircleMenu::Manage;
+    else if (circleMenu==CircleMenu::FightDifficulty) circleMenu=CircleMenu::FightMode;
     else if (circleMenu==CircleMenu::Confirm) circleMenu=CircleMenu::Role;
     else if (circleMenu==CircleMenu::Role && circleRoleFromManage) {
       circleRoleFromManage=false; circleMenu=CircleMenu::Manage;
@@ -295,6 +305,14 @@ void circleCommand(const char *action, uint64_t mono) {
       if (circleFollower>=0) circleMenu=CircleMenu::Follower;
     } else if (!strcmp(action,"icchief") && !circlePosition) {
       circleMenu=CircleMenu::None; circleFromCamp=false;
+    } else if (!strcmp(action,"icfight") && circlePosition &&
+               !activation.training.leaderBusy(circlePosition) &&
+               !activation.training.occupiedSlot(circleFollower)) {
+      circleMenu=CircleMenu::FightMode;
+    } else if (!strcmp(action,"icview") && circlePosition &&
+               (activation.training.leaderActivity(circlePosition)==chieftain::Activity::Duel ||
+                activation.training.leaderActivity(circlePosition)==chieftain::Activity::Warleading)) {
+      circleMenu=CircleMenu::BattleView;
     } else if (!strcmp(action,"ictrain") || !strcmp(action,"icmentor") || !strcmp(action,"iccancel")) {
       // Advance every clock before changing one leader's activity.
       checkpointTraining(true);
@@ -307,6 +325,25 @@ void circleCommand(const char *action, uint64_t mono) {
                     activation.training.startSpecialist(circlePosition,seconds,true,mono,trustedUtc);
       handleOutcome(result,mono);
     }
+    return;
+  }
+  if (circleMenu==CircleMenu::FightMode) {
+    if (!strcmp(action,"icduel") || (!strcmp(action,"icwar") && hasEntourage(circlePosition))) {
+      circleWar=!strcmp(action,"icwar"); circleMenu=CircleMenu::FightDifficulty;
+    }
+    return;
+  }
+  if (circleMenu==CircleMenu::FightDifficulty) {
+    unsigned skulls=!strcmp(action,"iceasy") ? 1 : !strcmp(action,"ichard") ? 2 :
+                    !strcmp(action,"icdead") ? 3 : 0;
+    if (!skulls) return;
+    checkpointTraining(true);
+    if (blocked) return;
+    mono=monoSeconds();
+    auto result=activation.training.startCombat(circlePosition,circleWar,skulls,
+      1+esp_random()%6,true,mono,trustedUtc);
+    handleOutcome(result,mono);
+    if (result==chieftain::Outcome::Saved) circleMenu=CircleMenu::BattleView;
     return;
   }
   if (circleMenu==CircleMenu::Follower) {
@@ -478,16 +515,25 @@ void describe(Player &p, unsigned seconds) {
       else if (circleMenu == CircleMenu::Manage) {
         const bool chiefUnchosen=!circlePosition && roster.roles[0]==inner_circle::Archetype::Unchosen;
         if (chiefUnchosen && !trainingBusy()) add("icrole","CHOOSE ROLE");
-        if (!chiefUnchosen && !activation.training.leaderBusy(circlePosition)) {
+        const bool reserved=circlePosition && activation.training.occupiedSlot(circleFollower);
+        if (!chiefUnchosen && !activation.training.leaderBusy(circlePosition) && !reserved) {
           add("ictrain", "TRAIN");
           if (hasEntourage(circlePosition)) add("icmentor", "MENTOR");
+          if (circlePosition) add("icfight", "FIGHT");
         } else {
           auto activity=activation.training.leaderActivity(circlePosition);
           if (activity==chieftain::Activity::Training || activity==chieftain::Activity::Mentoring)
             add("iccancel", "CANCEL");
+          if (circlePosition && (activity==chieftain::Activity::Duel || activity==chieftain::Activity::Warleading))
+            add("icview", "VIEW FIGHT");
         }
         if (hasEntourage(circlePosition)) add("icpeople", "ENTOURAGE");
         if (!circlePosition) add("icchief", "CHIEF ACTIONS");
+      } else if (circleMenu == CircleMenu::FightMode) {
+        add("icduel","DUEL");
+        if (hasEntourage(circlePosition)) add("icwar","BATTLE");
+      } else if (circleMenu == CircleMenu::FightDifficulty) {
+        add("iceasy","EASY"); add("ichard","HARD"); add("icdead","DEADLY");
       } else if (circleMenu == CircleMenu::Follower) {
         add("icprev","PREVIOUS");
         if (anyFollowerRole(circleFollower)) add("icpick","CHOOSE ROLE");
@@ -629,6 +675,7 @@ void tick() {
     chiefScreen = false; lastSecond = UINT32_MAX;
   }
   checkpointTraining();
+  if (circleMenu==CircleMenu::BattleView && !combatView()) circleMenu=CircleMenu::Manage;
   mono = monoSeconds();
   if (!blocked && !openingChief && validCommand) {
     if (chiefScreen && !legacy() && circleMenu!=CircleMenu::None) {
