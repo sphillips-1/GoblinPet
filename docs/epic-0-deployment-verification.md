@@ -31,3 +31,7 @@ PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. Both environments w
 [Main run 52355056354](https://github.com/sphillips-1/GoblinPet/actions/runs/52355056354) built and validated both private images and published the bundle. The approval and both device jobs were skipped. Read-only SSH confirmed the bundle SHA, all six file hashes and mode 0700 on the release store. No device lock files were created. No release was dispatched or device contacted. Live approval, device routing, signed reboot and physical acceptance remain unverified.
 
 A subsequent main commit requires a new build-only run and a bundle for that exact SHA before an approved manual release.
+
+## Subsequent signed release (PR #19)
+
+Main `d64498acb9fb1fafd3c45b92334d7919b4a17566` [build run 52418223118](https://github.com/sphillips-1/GoblinPet/actions/runs/52418223118) succeeded with approval and both deploy jobs skipped. [Manual release 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339) reused the build and completed approval, Deploy Ant and Deploy Cat successfully. Independent device job logs each report authenticated upload and signed post-reboot checks passed. The signed checks do not independently attest the running image SHA. Physical display/touch/save testing and deliberate offline-peer retry remain separately authorized checks. The Epic 1 audit did not contact the devices or dispatch a release.

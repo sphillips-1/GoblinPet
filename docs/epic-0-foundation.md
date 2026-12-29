@@ -83,3 +83,7 @@ Cloud validation after split: 25 deployment/release tests, six console tests, No
 - [x] Verify M920 private compilation, bundle storage, main-only environments and manual build-only routing. [Cutover evidence](epic-0-deployment-verification.md) records the successful run. Live approved device jobs and physical acceptance remain separately authorized work.
 - [ ] Complete device acceptance for the [Cat/Ant performance baseline](performance-baseline.md). Source inspection and synthetic host timing are recorded there. Private compilation and physical measurements are tracked separately.
 - [x] Merge the foundation PR with authorization. Continue Epic 1 once remaining foundation prerequisites are agreed.
+
+## Epic 1 readiness (2026-12-28)
+
+The main build and approved manual release of PR #19 passed for both devices with signed post-reboot verification. See the updated [cutover evidence](epic-0-deployment-verification.md) and [Epic 1 audit](epic-1-chieftain.md). Start the isolated Chieftain core without altering live saves. Required main-check enforcement, physical performance/visual/touch/save acceptance, art license/Stealth confirmation and a linked Codex setup remain open; live migration activation also needs the outstanding activity handoff, NVS and clock checks.

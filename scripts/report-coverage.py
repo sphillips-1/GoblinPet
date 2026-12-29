@@ -23,7 +23,7 @@ CPP_PREFIX = "firmware/cyd/include/"
 # an artificially high aggregate. Any additional instrumented headers also count.
 CPP_REQUIRED = tuple(CPP_PREFIX + name + ".h" for name in (
     "anim5_projectiles", "art_animation", "art_pack", "camp_care", "camp_life",
-    "camp_motion", "clearing", "combat_foreground", "encounter_packs", "lift", "local_tribe", "nearby", "save_migration", "wilderness",
+    "camp_motion", "chieftain_training", "clearing", "combat_foreground", "encounter_packs", "lift", "local_tribe", "nearby", "save_migration", "wilderness",
 ))
 
 

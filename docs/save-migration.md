@@ -30,3 +30,7 @@ An explicit rollback marks the journal rolled back after verifying the source an
 ## Validation and release boundary
 
 `tests/save_migration_test.cpp` covers empty and full rosters, missing and absent slots, legacy phase preservation, corrupt and future records, revision wrap and ambiguity, power loss after each durable write, failed writes, repeated migration, rollback, and untouched unrelated keys. Simulated power loss assumes atomic per-key writes. Hardware testing must verify NVS behavior, capacity and write failures on both devices. The host test is included in the public coverage gate. No live device access or firmware integration is authorized by this design.
+
+## Epic 1 staged consumer
+
+The [personal training core](epic-1-chieftain.md) checks committed provenance via a read-only migration adapter and writes only a separately versioned `chief1` record. It requires an archived home phase and explicit safe handoff. This adds no live migration, does not update GVS3 or the banks, and must not be used to bypass the activation journal or unresolved legacy activity/danger decisions. Normal startup refuses a missing training record; the first-activation flag is reserved for a future verified activation transaction.

@@ -37,6 +37,7 @@ extern "C" {
 }
 
 #include "local_tribe.h"
+#include "chieftain_training.h" // Compile the staged core; no live activation.
 #else
 #include "camp_roots.h"
 #endif

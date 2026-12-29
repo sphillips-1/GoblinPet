@@ -15,3 +15,5 @@ Normal dungeon combat displays up to 24 scouts in a moving, depth-sorted swarm. 
 Leader and boss pixels are restored after normal-combat attack effects as well as scouts. The leader also stays in the foreground during outbound, return and rescue travel. Each scanline is restored while the other still holds its original protected pixels. The role mapping is visual and does not assign permanent archetypes or change saves or combat outcomes.
 
 The M920 has two roles only: it hosts the **separate** private GitHub Actions runner used for builds and serves the local LAN route for authenticated OTA transfer. It does not host gameplay, adventures or saves.
+
+Epic 1 adds a staged, host-testable [Chieftain training core](epic-1-chieftain.md) to both LCD-2 compile profiles. It binds a separate checksummed progress record to the verified, immutable GVS3 migration archive and seat. No firmware caller activates it yet; live saves, identity, provisioning, danger, controls and combat remain unchanged. The activation journal, NVS adapter and clock trust policy are future milestones.
