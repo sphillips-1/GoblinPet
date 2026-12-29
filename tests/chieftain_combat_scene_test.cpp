@@ -120,7 +120,7 @@ int main(int argc,char **argv) {
   setupCamp();
   chieftain::State noFollowers;
   chiefPanel::Frame solo(false,noFollowers,0,0,0);
-  assert(solo.actions()==3 && !strcmp(solo.label(1),"DUEL"));
+  assert(solo.actions()==4 && !strcmp(solo.label(1),"DUEL") && !strcmp(solo.label(2),"CIRCLE"));
   noFollowers.activity=chieftain::Activity::DuelRecovery;
   chiefPanel::Frame recovering(false,noFollowers,0,30,50);
   assert(recovering.actions()==1 && !strcmp(recovering.label(0),"BACK"));

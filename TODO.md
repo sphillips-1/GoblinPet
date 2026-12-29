@@ -42,7 +42,12 @@
   - [ ] Milestone 4 acceptance: authorized physical UI/art/touch, GVC2-to-GVC3 NVS recovery, battle-to-recovery exactly-once rewards, clock/power loss and OTA mid-battle/recovery on both devices.
   - [x] Milestone 5 source: finite cosmetic gear, animated Chief portrait, large shared touch rectangles, native fixture previews and integration audit.
   - [ ] Milestone 5 acceptance: owner preview approval, real private-art alignment and physical Epic 1 acceptance on both LCDs; actual NVS, activity recovery and approved signed OTA. Do not start Epic 2 or multiplayer until requested.
-- [ ] Epic 2 — Inner Circle: four permanent martial archetypes and elite specialists; verify legacy eligibility.
+- [ ] Epic 2 — [Inner Circle](docs/epic-2-inner-circle.md): four permanent martial archetypes and elite specialists.
+  - [x] Owner confirmed 25 earned practice-equivalents for present followers, including verified prior cohort credits.
+  - [ ] 2.1 appointments and archetypes: review, checks, merge and private build.
+  - [ ] 2.2 specialist training and entourage mentoring.
+  - [ ] 2.3 archetype combat and passive abilities.
+  - [ ] 2.4 Inner Circle camp UI, visuals and integration.
 - [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.
 - [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.

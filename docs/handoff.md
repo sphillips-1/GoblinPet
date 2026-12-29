@@ -1,5 +1,19 @@
 # Session handoff
 
+## 2026-12-29 · Epic 2.1 leader appointments
+
+The owner confirmed 25 earned whole practice-equivalents for lieutenant
+eligibility, including verified prior mentoring and warleading quarter credits.
+GVC4 preserves the existing chief, activity and cohort credit and adds
+permanent, explicitly confirmed leader roles and three stable-slot
+appointments. The Circle menu provides a guided choice flow. See the
+[Epic 2 tracker](epic-2-inner-circle.md) and [save contract](save-migration.md).
+
+This branch is source work. Private firmware, signed OTA and physical
+acceptance remain separate gates. Do not downgrade after GVC4 is written.
+No deployment was authorized. Check the PR and its hosted validation before
+requesting a merge, then verify the main private build before continuing.
+
 ## 2026-12-29 · Epic 1 milestone 5 — visual milestones and acceptance
 
 Verified current main `7d3ef4a223ba09af84f1ed50ecfbd8649d8ca7c5` after

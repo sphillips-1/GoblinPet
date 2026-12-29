@@ -1,0 +1,81 @@
+# Epic 2 — The Inner Circle
+
+## Baseline and release boundary
+
+Start from main `decc0a1` ([PR #27](https://github.com/sphillips-1/GoblinPet/pull/27)).
+The [main build-only run](https://github.com/sphillips-1/GoblinPet/actions/runs/52572863076)
+compiled both private images. The last verified signed release remains
+[PR #23](https://github.com/sphillips-1/GoblinPet/pull/23),
+[run 52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955).
+Later Epic 1 work is merged in source; the build-only run does not establish
+that it is installed. Signed reboot checks do not establish physical acceptance
+or running-image identity. Both devices still need hands-on display, touch,
+NVS interruption, clock, save and active-OTA acceptance.
+
+Scope is Waveshare LCD-2 Ant and Cat only. Keep the existing Chieftain,
+stable slot IDs, device identities, save namespaces and provisioning. Keep
+private artwork, binaries, credentials and device state outside Git. Use the
+existing M920 GitHub Actions release route only with explicit authorization.
+Browser Goblin Camp, King, multiplayer and Epic 3 are excluded.
+
+## Eligibility decision — confirmed
+
+The immutable legacy archive has no individual levels. Epic 1 tracks actual
+mentoring and group-combat credit for the present cohort; it does not infer
+levels from class, rescues, gold or historical CYD saves. The design calls for
+an earned equivalent of the old progression cap, but current growth has no
+gameplay cap.
+
+The owner confirmed that a present ordinary follower qualifies at 25 earned
+whole practice-equivalents, the final Epic 1 equipment milestone. Count
+existing GVC3 mentoring and group-combat quarter credits for the immutable
+present slots. Preserve fractional credit. Legacy class, rescue count and
+gold do not confer eligibility. Appointments and permanent archetype choices
+require explicit confirmation. Each of the four leaders has a distinct role.
+
+## Milestones and dependencies
+
+| Milestone | Work | Gate |
+| --- | --- | --- |
+| 2.1 Leader appointments and archetypes | After owner confirmation, preserve the current chief; add three initially vacant lieutenant positions and permanent Melee, Ranged, Stealth and Magic choices. Confirm each irreversible appointment and choice. Preserve stable follower identities and credit. | Versioned, seat/archive-bound migration; interrupted writes, old saves, invalid and future versions, occupancy and confirmation tests. No automatic appointment. |
+| 2.2 Specialist training and mentoring | Build on the 2.1 roster. Give leaders dedicated training and their own entourage; followers earn matching permanent archetypes through repeated training. Maintain per-slot growth, diminishing marginal benefits, exclusive occupancy and real-time timers. | Atomic completion and reward, no incomplete credit, reboot/OTA and clock-loss tests, independent activities and stable participant snapshots. |
+| 2.3 Combat passives | Build on persistent leader and follower roles and 2.2 activity ownership. Add complementary Melee defense, Ranged sustained damage, Stealth critical/evasion and Magic support/damage to existing duels and group combat. | Fixed enemy strength, player-side dice, skull choices and aggregate bars remain. Verify deterministic results, recovery, permanent progression and no permanent losses. |
+| 2.4 Camp and integration | Build on stable leader positions and activity state. Show four positions, tappable leaders and individual screens, away/training/battle/recovery indicators, role silhouettes and icons, and Chieftain identity. | Native 320×240 firmware-renderer previews for both seats, touch/layout and full integration tests. Private-art and physical acceptance remain separate. |
+
+For each milestone, start on verified current main after the preceding PR
+merges. Use a dedicated branch, independent review, affected host tests,
+coverage gates and both Ant/Cat builds. Update this tracker, handoff and TODO.
+Commit and push, open a PR, monitor hosted checks and report the clickable PR
+link, results and risks. Request owner merge and recommend whether to release.
+Verify the merge and main build before advancing. Never merge or deploy without
+explicit authorization. Main private builds and signed releases are separate.
+
+## Persistence and integration requirements
+
+* Preserve the immutable GVS3 archive and activation journal. Existing GVC3
+  contains chief and cohort credit, activity, combat and recovery state.
+  Preserve in-flight activities and their frozen outcomes on upgrade. Design
+  migration before enabling independent groups; the cohort counters cannot
+  represent divergent members after membership changes.
+* Version save, content and protocol independently. Bind new records to the
+  seat and archive, validate and read back writes, fail closed on corrupt,
+  unknown or ambiguous state, and never reset progressed records. Protect
+  exactly-once reward plus activity transition against restart and OTA.
+* Keep gameplay-independent OTA: healthy busy activities checkpoint and resume;
+  unsafe storage and incomplete activation still block transfer. Preserve
+  legacy keys, care, badges, artwork and Wi-Fi/OTA provisioning. Do not
+  downgrade to firmware unable to read newer saves.
+* Reuse existing art and role candidates, including Swordsman for Stealth
+  with Skeleton as fallback. Keep crown and recognized chief identity.
+  Generate previews outside Git with the firmware renderer and label fixture
+  art clearly. Verify private artwork fit and actual panels separately.
+
+## Progress
+
+- [x] Audit source, design, migration and release evidence; establish baseline.
+- [x] Owner confirms 25 earned whole practice-equivalents, including existing GVC3 cohort credit.
+- [ ] 2.1 implementation, review, checks, PR and verified merge.
+- [ ] 2.2 implementation, review, checks, PR and verified merge.
+- [ ] 2.3 implementation, review, checks, PR and verified merge.
+- [ ] 2.4 implementation, review, checks, PR and verified merge.
+- [ ] Integrated physical acceptance and separately authorized releases.

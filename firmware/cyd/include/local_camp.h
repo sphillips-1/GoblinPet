@@ -14,6 +14,12 @@ bool chiefScreen = false, openingChief = false;
 // A volatile difficulty menu, never an occupied or partially started activity.
 enum class CombatMenu { None, Duel, War };
 CombatMenu combatMenu = CombatMenu::None;
+// Menus are transient. Only a confirmed choice writes the save.
+enum class CircleMenu { None, Root, Pick, Role, Confirm, Detail };
+CircleMenu circleMenu = CircleMenu::None;
+unsigned circlePosition = 0;
+int circleFollower = -1;
+inner_circle::Archetype circleRole = inner_circle::Archetype::Unchosen;
 uint64_t checkpointAt = 0, trustedUtc = 0;
 activity_ota::Elapsed pendingElapsed;
 activity_ota::Binding pendingBinding, lastActivityBinding;
@@ -152,6 +158,64 @@ void handleOutcome(chieftain::Outcome outcome, uint64_t mono) {
     trainingMessage = "Great practice!";
   lastSecond = UINT32_MAX;
 }
+
+bool circleAssigned(int slot) {
+  for (auto assigned : activation.training.current().circle.followers)
+    if (assigned == slot) return true;
+  return false;
+}
+int nextCircleFollower(int from, int direction) {
+  for (int n=1;n<=tribe::slots;++n) {
+    const int slot=(from+direction*n+2*tribe::slots)%tribe::slots;
+    if (activation.training.eligible(slot) && !circleAssigned(slot)) return slot;
+  }
+  return -1;
+}
+void circleCommand(const char *action, uint64_t mono) {
+  using inner_circle::Archetype;
+  const auto &roster=activation.training.current().circle;
+  if (!strcmp(action,"icback")) {
+    if (circleMenu==CircleMenu::Root) circleMenu=CircleMenu::None;
+    else if (circleMenu==CircleMenu::Confirm) circleMenu=CircleMenu::Role;
+    else if (circleMenu==CircleMenu::Role && circlePosition) circleMenu=CircleMenu::Pick;
+    else circleMenu=CircleMenu::Root;
+    return;
+  }
+  if (circleMenu==CircleMenu::Root && strlen(action)==3 && !strncmp(action,"ic",2) &&
+      action[2]>='0' && action[2]<='3') {
+    circlePosition=unsigned(action[2]-'0');
+    circleFollower=-1; circleRole=Archetype::Unchosen;
+    if (!circlePosition) {
+      circleMenu=roster.roles[0]==Archetype::Unchosen ? CircleMenu::Role : CircleMenu::Detail;
+    } else if (roster.followers[circlePosition-1]!=inner_circle::vacant) {
+      circleFollower=roster.followers[circlePosition-1]; circleMenu=CircleMenu::Detail;
+    } else if (roster.roles[0]!=Archetype::Unchosen &&
+               (circleFollower=nextCircleFollower(-1,1))>=0) circleMenu=CircleMenu::Pick;
+    else circleMenu=CircleMenu::Detail;
+    return;
+  }
+  if (circleMenu==CircleMenu::Pick) {
+    if (!strcmp(action,"icprev")) circleFollower=nextCircleFollower(circleFollower,-1);
+    else if (!strcmp(action,"icnext")) circleFollower=nextCircleFollower(circleFollower,1);
+    else if (!strcmp(action,"icpick") && circleFollower>=0 &&
+             activation.training.eligible(circleFollower) && !circleAssigned(circleFollower))
+      circleMenu=CircleMenu::Role;
+    return;
+  }
+  if (circleMenu==CircleMenu::Role && strlen(action)==4 && !strncmp(action,"icr",3) &&
+      action[3]>='1' && action[3]<='4') {
+    auto role=Archetype(action[3]-'0');
+    for (auto used : roster.roles) if (used==role) return;
+    circleRole=role; circleMenu=CircleMenu::Confirm;
+    return;
+  }
+  if (circleMenu==CircleMenu::Confirm && !strcmp(action,"icx")) {
+    auto result=circlePosition ? activation.training.appoint(circlePosition,circleFollower,circleRole,true)
+                               : activation.training.chooseChief(circleRole,true);
+    handleOutcome(result,mono);
+    if (result==chieftain::Outcome::Saved) circleMenu=CircleMenu::Root;
+  }
+}
 void checkpointTraining(bool force = false) {
   if (blocked || !trainingBusy()) return;
   uint64_t mono = monoSeconds();
@@ -265,6 +329,30 @@ void describe(Player &p, unsigned seconds) {
     return;
   }
   if (chiefScreen) {
+    if (circleMenu != CircleMenu::None) {
+      const auto &roster = activation.training.current().circle;
+      auto add = [&](const char *action, const char *label) {
+        Option &o = p.options[p.count++];
+        strlcpy(o.action, action, sizeof o.action);
+        strlcpy(o.label, label, sizeof o.label);
+      };
+      if (circleMenu == CircleMenu::Root) {
+        add("ic0", "CHIEF"); add("ic1", "LIEUTENANT 1");
+        add("ic2", "LIEUTENANT 2"); add("ic3", "LIEUTENANT 3");
+      } else if (circleMenu == CircleMenu::Pick) {
+        add("icprev", "PREVIOUS"); add("icpick", "SELECT SCOUT"); add("icnext", "NEXT");
+      } else if (circleMenu == CircleMenu::Role) {
+        constexpr const char *actions[] = {"icr1","icr2","icr3","icr4"};
+        constexpr const char *labels[] = {"MELEE","RANGED","STEALTH","MAGIC"};
+        for (unsigned i=0;i<4;++i) {
+          bool used=false;
+          for (auto role : roster.roles) used |= unsigned(role)==i+1;
+          if (!used) add(actions[i], labels[i]);
+        }
+      } else if (circleMenu == CircleMenu::Confirm) add("icx", "CONFIRM");
+      add("icback", "BACK");
+      return;
+    }
     if (legacy()) p.options[p.count++] = Option{"activate", "Begin"};
     else if (trainingBusy()) {
       if (!activation.training.current().combatBusy())
@@ -279,6 +367,7 @@ void describe(Player &p, unsigned seconds) {
       if (activation.training.followerCount()) p.options[p.count++] = Option{"mentor", "Mentor"};
       p.options[p.count++] = Option{"duel", "Duel"};
       if (activation.training.followerCount()) p.options[p.count++] = Option{"war", "Battle"};
+      p.options[p.count++] = Option{"circle", "Circle"};
     }
     if (combatMenu == CombatMenu::None) p.options[p.count++] = Option{"chiefback", "Back"};
     snprintf(p.lines, sizeof p.lines, "%u\n", seconds); // refresh progress while selected
@@ -396,11 +485,15 @@ void tick() {
   checkpointTraining();
   mono = monoSeconds();
   if (!blocked && !openingChief && validCommand) {
-    if (!strcmp(cmd.action, "chief") && (!legacy() || canActivate()) && !nearby::visible) {
+    if (chiefScreen && !legacy() && circleMenu!=CircleMenu::None) {
+      circleCommand(cmd.action,mono);
+    } else if (!strcmp(cmd.action, "chief") && (!legacy() || canActivate()) && !nearby::visible) {
       chiefScreen = true; roster = false; combatMenu = CombatMenu::None;
     } else if (chiefScreen && !strcmp(cmd.action, "chiefback")) {
       chiefScreen = false; combatMenu = CombatMenu::None;
     } else if (chiefScreen && !strcmp(cmd.action, "fightback")) combatMenu = CombatMenu::None;
+    else if (chiefScreen && !legacy() && !trainingBusy() && combatMenu==CombatMenu::None &&
+             !strcmp(cmd.action,"circle")) circleMenu=CircleMenu::Root;
     else if (chiefScreen && !strcmp(cmd.action, "activate") && canActivate()) openChief(true, mono, trustedUtc);
     else if (chiefScreen && !legacy() && !trainingBusy() &&
              combatMenu == CombatMenu::None &&

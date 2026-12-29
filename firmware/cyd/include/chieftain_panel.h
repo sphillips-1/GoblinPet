@@ -11,6 +11,10 @@ struct Rect {
 };
 inline Rect action(int index,int count) {
   if(index==count-1) return {4,3,72,34}; // Back
+  if(count==6 && index==4) return {240,3,76,34}; // Inner Circle
+  if(count==4 && index==2) return {240,3,76,34};
+  if(count==6) return {4+(index%2)*160,153+(index/2)*43,152,40};
+  if(count==4) return {4+index*160,196,152,40};
   if(count==5) return {4+(index%2)*160,153+(index/2)*43,152,40};
   if(count==3) return {4+index*160,196,152,40};
   return {84,196,152,40}; // Cancel
@@ -56,10 +60,11 @@ struct Frame {
       practiced(completedPractice),followers(present!=0),left(remaining),pct(progress),count(present),
       gear(chieftain::equipment(s.leaderPractice())),leader(chieftain::growth(s.leaderPractice())),
       cohort(chieftain::growth(s.cohortPractice())) {}
-  int actions() const { return active ? (recovering?1:2) : followers?5:3; }
+  int actions() const { return active ? (recovering?1:2) : followers?6:4; }
   const char *label(int index) const {
     if(index==actions()-1) return "BACK";
     if(active) return "CANCEL";
+    if(index==actions()-2) return "CIRCLE";
     if(!followers) return index==0?"TRAIN":"DUEL";
     constexpr const char *labels[]={"TRAIN","MENTOR","DUEL","BATTLE"};
     return labels[index];
