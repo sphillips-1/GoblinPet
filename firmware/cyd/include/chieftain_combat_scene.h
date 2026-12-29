@@ -3,6 +3,7 @@
 // native-resolution host previews. The sprite data is supplied by the existing
 // art cache; the enemy and arena are original, compact pixel primitives.
 #include "chieftain_combat.h"
+#include "chieftain_sprite.h"
 
 namespace chiefScene {
 constexpr int width = 320, height = 240, arenaTop = 36, arenaBottom = 196;
@@ -128,7 +129,7 @@ inline void monster(uint16_t *row,int y,int x,int feet,int scale,int pose,uint8_
   if (sy==12 || sy==13 || sy==14) span(row,x-12*scale-pose,10*scale,sy==13?0xded2:0x6350);
 }
 inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formation &party,
-                  const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX) {
+                  const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX, chieftain::Equipment equipment) {
   const int worldY=y-arenaTop+10;
   for (int x=0;x<width;++x) {
     const int tile=(x+((y/16)&1)*12)/24;
@@ -160,35 +161,32 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
     }
   }
   monster(row,worldY,f.foeX,f.foeFeet,3,f.tick%10,f.combat.skulls);
-  // The identifiable leader is deliberately the foreground layer. A larger
-  // resting-silhouette scale and golden marker distinguish them from scouts.
-  const int targetHeight=f.group?42:64;
-  const int srcY=idleFeet-1-(f.chiefFeet-1-worldY)*idleHeight/targetHeight;
-  if (srcY>=0 && srcY<artH && chief && idleHeight>0) {
-    const int outW=artW*targetHeight/idleHeight;
-    const int left=f.chiefX-centerX*targetHeight/idleHeight;
-    for (int i=0;i<outW;++i) {
-      const auto color=chief[srcY*artW+i*artW/outW];
-      if (color!=petTransparent && unsigned(left+i)<width) row[left+i]=color;
-    }
-  }
-  // Non-equipment marker, painted above the visible chief. Never changes art.
-  const int marker=f.chiefFeet-targetHeight-12;
-  if (worldY>=marker && worldY<marker+5) {
-    const int half=5-(worldY-marker);
-    span(row,f.chiefX-half,2*half+1,gold);
-  }
   // Small exchange sparks outside the chief silhouette.
   if (f.tick%8<3 && abs(worldY-(f.foeFeet-32))<5) {
     const int x=f.foeX-29;
     span(row,x-3,7,gold);
   }
+  // The identifiable leader is deliberately the foreground layer. A larger
+  // resting-silhouette scale and golden marker distinguish them from scouts.
+  const int targetHeight=f.group?42:64;
+  chiefVisual::Sprite sprite(chief,artW,artH,idleHeight,idleFeet,centerX,
+                            f.chiefX,f.chiefFeet,targetHeight,equipment);
+  sprite.paint(row,worldY);
+  // Original marker remains for early tiers; the crown itself marks higher tiers.
+  if(equipment<chieftain::Equipment::Crown) {
+    const int marker=f.chiefFeet-targetHeight-12;
+    if (worldY>=marker && worldY<marker+5) {
+      const int half=5-(worldY-marker);
+      span(row,f.chiefX-half,2*half+1,gold);
+    }
+  }
+
 }
 inline void paint(uint16_t *row,int y,const Frame &f,const dungeonParty::Formation &party,
                   const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX,
-                  const char *name) {
+                  const char *name, chieftain::Equipment equipment=chieftain::Equipment::Original) {
   if (y>=arenaTop && y<arenaBottom) {
-    arena(row,y,f,party,chief,artW,artH,idleHeight,idleFeet,centerX);
+    arena(row,y,f,party,chief,artW,artH,idleHeight,idleFeet,centerX,equipment);
     return;
   }
   for (int x=0;x<width;++x) row[x]=panelColor;

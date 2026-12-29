@@ -17,11 +17,9 @@ int max(int a,int b){return a>b?a:b;}
 int constrain(int x,int a,int b){return x<a?a:x>b?b:x;}
 #include "dungeon_party.h"
 
-namespace clearing {
-constexpr int walkW=36, walkH=38;
-struct Clip { const uint16_t (*frames)[walkW*walkH]; int count; };
-Clip clips[18];
-}
+namespace localCamp { tribe::Save game; bool blocked=false; }
+#include "clearing.h"
+#include "camp_scene.h"
 namespace artAnimation {
 struct Strip { int frames,feet,top,height; const uint16_t *rows,*pixels; };
 struct Cache {
@@ -44,6 +42,7 @@ const Clip *pick(int,int){return nullptr;}
 #include "dungeon_scouts.h"
 
 #include "chieftain_combat_scene.h"
+#include "chieftain_panel.h"
 
 namespace {
 uint16_t scouts[18][4][36*38];
@@ -67,11 +66,39 @@ void figure(uint16_t *pixels,int width,int height,int idleH,int feet,int cx,
     if(y>=5 && y<=12 && a<=4) plot(x,y,tunic);
     if(y>=8 && y<=11 && a>=5 && a<=7) plot(x,y,skin);
     if(y>=1 && y<=5 && a>=1 && a<=3 && (motion%2==0 || x>0 || y>2)) plot(x,y,edge);
-    if(y>=4 && y<=15 && x==9+motion%2) plot(x,y,0xc618);
-    if(y==6 && x>=7 && x<=11) plot(x,y,0xdd40);
+    if(cat || !leader) {
+      if(y>=4 && y<=17 && x==9+motion%2) plot(x,y,0xc618);
+      if(y==6 && x>=7 && x<=11) plot(x,y,0xdd40);
+    } else {
+      if((y>=6 && y<=15 && x==11) || ((y==5 || y==16) && x==9) ||
+         ((y==6 || y==15) && x==10)) plot(x,y,0xdd40);
+      if(y>=5 && y<=16 && x==9) plot(x,y,0xc618);
+    }
     if(cat && leader && y>=17 && y<=19 && a<=4) plot(x,y,0x867d);
     if(!cat && leader && y>=18 && y<=19 && a<=3) plot(x,y,0x9225);
   }
+}
+void setupCamp() {
+  using namespace life::art;
+  auto tile=[](const Tile &t,uint16_t color,int shape){
+    data[t.palette+2]=uint8_t(color); data[t.palette+3]=uint8_t(color>>8);
+    for(int y=0;y<t.height;++y) for(int x=0;x<t.width;++x) {
+      int u=x%t.height;
+      bool on=shape==0 || (shape==1 && y>t.height/4 && y<t.height*3/4) ||
+        (shape==2 && y>=t.height/5 && abs(u-t.height/2)<y/2) ||
+        (shape==3 && abs(u-t.height/2)+abs(y-t.height/2)<t.height/3);
+      data[t.pixels+y*t.width+x]=on?1:0;
+    }
+  };
+  tile(spr_grass_188,0x4c68,0); tile(spr_grass_3,0x2d04,3);
+  for(const Tile *t:{&spr_mud_1,&spr_mud_top,&spr_mud_bottom,&spr_mud_corner_tl,
+                     &spr_mud_corner_tr,&spr_mud_corner_bl,&spr_mud_corner_br,
+                     &spr_mud_down_l,&spr_mud_down_r}) tile(*t,0x9b89,0);
+  tile(camp_fence,0x7a64,1);
+  tile(Goblin_Tent_1,0xa4a4,2); tile(Goblin_Tent_3,0x9772,2); tile(Goblin_Tent_4,0x86f0,2);
+  tile(goblin_banner_1,0xa2bb,1); tile(goblin_banner_2,0xc245,1);
+  for(const Tile *t:{&barrel,&spr_rock,&wep_rack_1,&Meat_Drying_Rack,&War_Drum,&Totem,
+                     &mushroom_basket,&cooking_pot_1_strip9}) tile(*t,0x72e5,3);
 }
 void ppm(const char *file,const std::vector<uint16_t> &image) {
   FILE *out=fopen(file,"wb"); assert(out);
@@ -90,8 +117,110 @@ int main(int argc,char **argv) {
              id%3==0?0x6c1f:id%3==1?0xa2c7:0x73a9);
     clearing::clips[id]={scouts[id],4};
   }
+  setupCamp();
+  chieftain::State noFollowers;
+  chiefPanel::Frame solo(false,noFollowers,0,0,0);
+  assert(solo.actions()==3 && !strcmp(solo.label(1),"DUEL"));
+  noFollowers.activity=chieftain::Activity::DuelRecovery;
+  chiefPanel::Frame recovering(false,noFollowers,0,30,50);
+  assert(recovering.actions()==1 && !strcmp(recovering.label(0),"BACK"));
+
+  for(bool cat:{false,true}) {
+    const int w=cat?62:37,h=cat?48:29,ih=20,feet=cat?39:25,cx=cat?24:w/2;
+    std::vector<uint16_t> sprite(w*h);
+    figure(sprite.data(),w,h,ih,feet-1,cx,cat,0,cat?0x2ad6:0x9a88,true);
+    for(int i=0;i<18;++i) localCamp::game.scouts[i]=40+i;
+    localCamp::game.leader=cat?2:1;
+    // Test directly against the identical shared compositor at multiple scales
+    // and moving poses, including on either screen edge.
+    for(int step=0;step<4;++step) {
+      figure(sprite.data(),w,h,ih,feet-1,cx,cat,step,cat?0x2ad6:0x9a88,true);
+      for(int scale:{24,42,64}) {
+        chiefVisual::Sprite plain(sprite.data(),w,h,ih,feet,cx,160,150,scale,chieftain::Equipment::Original);
+        chiefVisual::Sprite gold(sprite.data(),w,h,ih,feet,cx,160,150,scale,chieftain::Equipment::Gold);
+        unsigned additions=0,changed=0;
+        for(int y=0;y<196;++y) for(int x=0;x<320;++x) {
+          auto orig=plain.pixel(x,y), upgraded=gold.pixel(x,y);
+          if(orig!=petTransparent) assert(upgraded!=petTransparent);
+          if(orig==petTransparent && upgraded!=petTransparent) {
+            assert(y<gold.headY); ++additions;
+          }
+          if(orig!=upgraded) ++changed;
+          if(orig==0xffdf) assert(upgraded==orig); // eyes/face remain visible
+        }
+        assert(additions>0 && changed>additions);
+        for(int x:{0,319}) {
+          chiefVisual::Sprite edge(sprite.data(),w,h,ih,feet,cx,x,150,scale,chieftain::Equipment::Gold);
+          for(int y=0;y<196;++y) {
+            uint16_t row[322]; std::fill_n(row,322,petTransparent);
+            edge.paint(row+1,y);
+            assert(row[0]==petTransparent && row[321]==petTransparent);
+          }
+        }
+      }
+    }
+    figure(sprite.data(),w,h,ih,feet-1,cx,cat,0,cat?0x2ad6:0x9a88,true);
+    for(unsigned sample=0;sample<8;++sample) {
+      chieftain::State state;
+      const unsigned counts[]={0,1,4,9,25,25,25,25};
+      state.practice=counts[sample];
+      state.mentoring=0;
+      if(sample==5) state.activity=chieftain::Activity::Training;
+      if(sample==6) state.activity=chieftain::Activity::Mentoring;
+      if(sample==7) state.activity=chieftain::Activity::WarRecovery;
+      chiefPanel::Frame panel(cat,state,18,78,57);
+      chiefVisual::Sprite art(sprite.data(),w,h,ih,feet,cx,74,104,
+                             std::min(48,132*ih/w),panel.gear);
+      for(int i=0;i<panel.actions();++i) {
+        auto r=chiefPanel::action(i,panel.actions());
+        assert(chiefPanel::hit(r.x+r.w/2,r.y+r.h/2,panel.actions())==i);
+        assert(r.x>=0 && r.y>=0 && r.x+r.w<=320 && r.y+r.h<=240);
+        for(int j=0;j<i;++j) {
+          auto q=chiefPanel::action(j,panel.actions());
+          assert(r.x+r.w<=q.x || q.x+q.w<=r.x || r.y+r.h<=q.y || q.y+q.h<=r.y);
+        }
+      }
+      assert(chiefPanel::hit(319,239,panel.actions())==-1);
+      std::vector<uint16_t> image;
+      for(int y=0;y<240;++y) {
+        uint16_t row[322]; row[0]=row[321]=petTransparent;
+        chiefPanel::paint(row+1,y,panel,art);
+        assert(row[0]==petTransparent && row[321]==petTransparent);
+        image.insert(image.end(),row+1,row+321);
+      }
+      assert(std::count(image.begin(),image.end(),cat?0x2ad6:0x9a88)>10);
+      if(sample>=3) assert(std::count(image.begin(),image.end(),chiefVisual::gem)>0);
+      if(argc==2) {
+        std::string filename=std::string(argv[1])+"/"+(cat?"cat":"ant")+"-chief-"+std::to_string(sample)+".ppm";
+        ppm(filename.c_str(),image);
+      }
+    }
+    // Idle camp uses actual landscape, scout and chief compositors and
+    // shared active footer. Original geometric tile data, no private art.
+    for(unsigned night=0;night<=1;++night) {
+      clearing::prepare(14000+night*60000);
+      life::light=night?2:0; life::event=0;
+      chiefVisual::Sprite camp(sprite.data(),w,h,ih,feet,cx,160,180,42,chieftain::Equipment::Gold);
+      std::vector<uint16_t> image;
+      for(int y=0;y<240;++y) {
+        uint16_t row[322]{}; row[0]=row[321]=petTransparent;
+        if(y<196) {
+          life::landscape(row+1,y);
+          camp.paint(row+1,y);
+          clearing::paint(row+1,y);
+          life::effects(row+1,y);
+        } else chiefPanel::campFooter(row+1,y,chieftain::Activity::Idle);
+        assert(row[0]==petTransparent && row[321]==petTransparent);
+        image.insert(image.end(),row+1,row+321);
+      }
+      if(argc==2) {
+        std::string filename=std::string(argv[1])+"/"+(cat?"cat":"ant")+(night?"-camp-night.ppm":"-camp-day.ppm");
+        ppm(filename.c_str(),image);
+      }
+    }
+  }
   for (bool cat:{false,true}) for (bool group:{false,true}) {
-    const int w=cat?62:37, h=cat?48:29, ih=20, feet=cat?39:25, cx=w/2;
+    const int w=cat?62:37, h=cat?48:29, ih=20, feet=cat?39:25, cx=cat?24:w/2;
     std::vector<uint16_t> sprite(w*h);
     figure(sprite.data(),w,h,ih,feet-1,cx,cat,0,cat?0x2ad6:0x9a88,true);
     tribe::Save save;
@@ -112,7 +241,8 @@ int main(int argc,char **argv) {
       std::vector<uint16_t> image;
       for(int y=0;y<240;++y) {
         uint16_t row[322]; row[0]=row[321]=0xf81f;
-        chiefScene::paint(row+1,y,frame,party,sprite.data(),w,h,ih,feet,cx,cat?"IRIWICK":"PIPMERE");
+        chiefScene::paint(row+1,y,frame,party,sprite.data(),w,h,ih,feet,cx,cat?"IRIWICK":"PIPMERE",
+                          sample==0?chieftain::Equipment::Original:sample==1?chieftain::Equipment::Crown:chieftain::Equipment::Gold);
         assert(row[0]==0xf81f && row[321]==0xf81f);
         image.insert(image.end(),row+1,row+321);
       }

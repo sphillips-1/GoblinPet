@@ -86,3 +86,16 @@ are provisional implementation balance; preserve prior growth. Existing
 device artwork/identity and free-moving animation stay, with an original
 enemy presentation and temporary chief marker. No multiplayer, equipment,
 permanent archetype assignment, or release gate changes.
+
+## 2026-12-29 — Chieftain visual milestones (provisional)
+
+Derive a finite cosmetic tier from the existing earned practice-equivalent
+count (1, 4, 9, 25 unlocks), independently of the colored star cycle. Reuse
+the existing identity, weapon silhouette and generated art; overlay small
+original readable accessories, not a new class, equipment inventory, or
+save schema. Keep automatic passives progressing beyond the last cosmetic.
+The thresholds, colors and shape are implementation choices for owner
+approval, not recorded owner preferences. The common native Chief panel
+uses large two-column controls and separate Back; the shared hit rectangles
+avoid rendering and touch drift. Production-art visual and physical
+acceptance are separate.

@@ -38,6 +38,7 @@ extern "C" {
 
 #include "local_tribe.h"
 #include "chieftain_nvs.h"
+#include "chieftain_sprite.h"
 #include <esp_timer.h>
 #include <esp_sntp.h>
 #include <Update.h>
@@ -519,6 +520,7 @@ void dungeonParty::prepare(Formation &party) {
 
 #include "dungeon_scouts.h"
 #include "chieftain_combat_scene.h"
+#include "chieftain_panel.h"
 #include "rescue_scene.h"
 void drawCaptives(uint16_t *row,int y,int tick,int step){
   rescue::paint(row,y,tick,step,localCamp::event,localCamp::game);
@@ -934,27 +936,6 @@ int statusTextPage(const char *lines, int top, int page, int bottom = statusBott
   return max(1, (row + rows - 1) / rows);
 }
 
-#ifdef LOCAL_CAMP
-// Five large stars and a next-milestone bar. The tier is communicated by
-// color, never by numerical experience or a stat allocation screen.
-void drawGrowth(int center, int y, uint64_t practice) {
-  const auto g = chieftain::growth(practice);
-  constexpr uint16_t colors[] = {0xcc66, 0xce79, 0xff40, 0x9eff, 0xf9df};
-  constexpr int dx[] = {0, 3, 9, 5, 6, 0, -6, -5, -9, -3};
-  constexpr int dy[] = {-9, -3, -3, 2, 8, 5, 8, 2, -3, -3};
-  for (int i=0; i<5; ++i) {
-    const int x = center + (i-2)*22;
-    for (int k=0; k<10; ++k) {
-      const int j=(k+1)%10;
-      if (i<g.stars) screen.fillTriangle(x,y,x+dx[k],y+dy[k],x+dx[j],y+dy[j],colors[g.tier]);
-      else screen.drawLine(x+dx[k],y+dy[k],x+dx[j],y+dy[j],0x8c51);
-    }
-  }
-  screen.drawRoundRect(center-55,y+15,110,9,3,0x8c51);
-  if (g.progress) screen.fillRect(center-53,y+17,106*g.progress/100,5,colors[g.tier]);
-}
-#endif
-
 void drawScene(int availableHeight, bool fullScene) {
   // Use the resting silhouette as the scale reference. Weapon swings can have much wider bounds.
   // Use Cat's original sword clearance to set the reference size for both portraits.
@@ -1037,6 +1018,10 @@ void drawScene(int availableHeight, bool fullScene) {
   const int endY = fullScene ? displayHeight : portraitEndY;
 #endif
   const auto *art = petArt[idleStep];
+#ifdef LOCAL_CAMP
+  const chiefVisual::Sprite equipped(art,petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
+    portraitAnchorX,left+portraitAnchorX*idleHeight/petIdleHeight,feetY,idleHeight,localCamp::chiefEquipment());
+#endif
   const auto *background = snapshot.player.onExpedition ? dungeonBackdrop : campBackdrop;
   uint16_t row[displayWidth];
 #ifndef KING_146
@@ -1072,15 +1057,18 @@ void drawScene(int availableHeight, bool fullScene) {
         care::rotate(sx,sy,care::motion.fall);
         sx+=care::cx; sy+=pivot;
       }
-      if (!chiefAway && sy>=top && sy<top+height && sx>=left && sx<left+width) {
+      if (!chiefAway) {
+        const auto c=equipped.pixel(sx,sy);
+        if(c!=petTransparent) pixel=c;
+      }
 #else
       if (onPortraitRow && x >= left && x < left + width) {
-#endif
         const int sourceRow = (sy - top) * petArtHeight / height;
         const int sourceColumn = (sx - left) * petArtWidth / width;
         const uint16_t spritePixel = pgm_read_word(art + sourceRow * petArtWidth + sourceColumn);
         if (spritePixel != petTransparent) pixel = spritePixel;
       }
+#endif
       row[x - startX] = pixel;
     }
 #ifdef LOCAL_CAMP
@@ -1152,6 +1140,27 @@ void drawWoodSign(String name) {
 #endif
 
 #ifdef LOCAL_CAMP
+uint32_t chiefPortraitAt = 0;
+void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
+  const auto &session=localCamp::activation.training;
+  const auto &state=session.current();
+  const unsigned left=state.busy()?localCamp::trainingLeft():0;
+  const chiefPanel::Frame frame(campSeat==2,state,session.followerCount(),left,
+                               localCamp::trainingProgress(left),
+                               !strcmp(localCamp::trainingMessage,"Great practice!"));
+  const int scale=min(48,132*petIdleHeight/petArtWidth);
+  const chiefVisual::Sprite sprite(petArt[idleStep],petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
+    campSeat==2?24:petIdleCenterX,74,104,scale,frame.gear);
+  uint16_t row[320];
+  screen.startWrite();
+  for(int y=portraitOnly?40:0;y<(portraitOnly?105:240);++y) {
+    chiefPanel::paint(row,y,frame,sprite);
+    if(portraitOnly) screen.pushImage(4,y,140,1,row+4);
+    else screen.pushImage(0,y,320,1,row);
+  }
+  screen.endWrite();
+  chiefPortraitAt=now;
+}
 uint32_t chiefFrameAt = 0;
 void drawChiefCombat(uint32_t now, bool entry) {
   static dungeonParty::Formation party;
@@ -1169,7 +1178,8 @@ void drawChiefCombat(uint32_t now, bool entry) {
   screen.startWrite();
   for (int y=0;y<240;++y) {
     chiefScene::paint(row,y,frame,party,sprite,petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
-                       petIdleCenterX,campSeat==1?"PIPMERE":"IRIWICK");
+                       campSeat==2?24:petIdleCenterX,campSeat==1?"PIPMERE":"IRIWICK",
+                       localCamp::chiefEquipment());
     screen.pushImage(0,y,320,1,row);
   }
   screen.endWrite();
@@ -1357,6 +1367,7 @@ void render() {
       button(actionPosition(0,1),"Back");
       return;
     }
+    if (!localCamp::legacy()) { drawChiefPanel(millis()); return; }
     screen.setTextColor(0xffda, panel);
     screen.drawCentreString(player.name, 160, 9, 2);
     screen.setTextColor(TFT_WHITE, panel);
@@ -1371,46 +1382,12 @@ void render() {
       }
       screen.pushImage(70-w/2, 35+y, w, 1, row);
     }
-    const bool active = localCamp::trainingBusy();
-    if (localCamp::legacy()) {
-      screen.drawCentreString("New training camp", 224, 49, 2);
-      screen.drawCentreString("Keep your tribe", 224, 77, 2);
-      screen.drawCentreString("Old dungeon & shop", 224, 105, 1);
-      screen.drawCentreString("will pause", 224, 119, 1);
-      screen.drawCentreString("No return to old saves", 224, 137, 1);
-    } else {
-      const auto &session = localCamp::activation.training;
-      const auto &state = session.current();
-      screen.drawCentreString("Chief",70,119,2);
-      drawGrowth(70,145,state.leaderPractice());
-      if (session.followerCount()) {
-        screen.drawCentreString(String("Followers (") + session.followerCount() + ")",226,34,2);
-        drawGrowth(226,64,state.cohortPractice());
-      } else {
-        screen.drawCentreString("No followers yet",226,49,2);
-      }
-      if (active) {
-        screen.drawCentreString(state.recovering() ? "Retreat to camp" :
-          state.mentoringBusy() ? "Mentoring!" : "Training!",226,99,2);
-        uint32_t left = localCamp::trainingLeft();
-        screen.drawCentreString(String(left/60) + ":" + (left%60<10?"0":"") + String(left%60),226,123,2);
-        screen.drawRoundRect(146,147,160,15,5,TFT_WHITE);
-        unsigned pct = localCamp::trainingProgress(left);
-        if (pct) screen.fillRect(149,150,154*pct/100,9,0x6e67);
-      } else {
-        const bool victory=state.lastResult==chieftain::CombatResult::DuelWon ||
-                           state.lastResult==chieftain::CombatResult::WarWon;
-        const bool defeat=state.lastResult==chieftain::CombatResult::DuelLost ||
-                          state.lastResult==chieftain::CombatResult::WarLost;
-        screen.drawCentreString(victory?"Victory!":defeat?"Everyone is safe":localCamp::trainingMessage,226,105,2);
-        screen.drawCentreString(victory||defeat?"Growth earned":"Train or fight",226,128,2);
-        if (session.followerCount()) screen.drawCentreString("Lead your followers",226,145,2);
-      }
-    }
-    screen.setTextColor(TFT_WHITE,panel);
-    screen.drawCentreString(localCamp::legacy() ? "Choose when you are ready" :
-      active ? (localCamp::activation.training.current().recovering()?"Rest to fight again":"Back keeps practice going") :
-      "Grow stronger together!",160,177,2);
+    screen.drawCentreString("New training camp",224,49,2);
+    screen.drawCentreString("Keep your tribe",224,77,2);
+    screen.drawCentreString("Old dungeon & shop",224,105,1);
+    screen.drawCentreString("will pause",224,119,1);
+    screen.drawCentreString("No return to old saves",224,137,1);
+    screen.drawCentreString("Choose when you are ready",160,177,2);
     for (unsigned i = 0; i < player.count; ++i) button(actionPosition(i, player.count), player.options[i].label);
     return;
   }
@@ -1449,6 +1426,17 @@ void render() {
     if(localCamp::fighting()){
       screen.setTextColor(TFT_WHITE,panel);
       screen.drawCentreString("Defend the camp!",160,207,2);
+      return;
+    }
+    if(!localCamp::legacy() && !localCamp::roster) {
+      uint16_t row[320];
+      const auto activity=localCamp::activation.training.current().activity;
+      screen.startWrite();
+      for(int y=196;y<240;++y) {
+        chiefPanel::campFooter(row,y,activity);
+        screen.pushImage(0,y,320,1,row);
+      }
+      screen.endWrite();
       return;
     }
     const int count = actionsOnPage(player);
@@ -1566,6 +1554,12 @@ int touchTarget() {
       if (portraitX>=x-46 && portraitX<x+46 && portraitY>=119 && portraitY<188) return i;
     }
     return actionPosition(0,1).contains(portraitX,portraitY) ? 3 : noActionTarget;
+  }
+#endif
+#ifdef LOCAL_CAMP
+  if(localCamp::chiefScreen && !localCamp::legacy() && !localCamp::combatView()) {
+    const int hit=chiefPanel::hit(portraitX,portraitY,player.count);
+    return hit<0?noActionTarget:hit;
   }
 #endif
   const int count = actionsOnPage(player);
@@ -1932,6 +1926,13 @@ void loop() {
     else if (localCamp::combatView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
              now-chiefFrameAt>=120) {
       drawChiefCombat(now, !chiefFrameAt || now-chiefFrameAt>500);
+    }
+    else if (localCamp::chiefScreen && !localCamp::legacy() && !localCamp::blocked &&
+             !localCamp::openingChief && localCamp::combatMenu==localCamp::CombatMenu::None &&
+             !localCamp::combatView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
+             now-chiefPortraitAt>=idleFrameMs[idleStep]) {
+      idleStep=(idleStep+1)%(sizeof(petArt)/sizeof(petArt[0]));
+      drawChiefPanel(now,true);
     }
     else if (portraitHeight && (clearing::live || localCamp::fighting()) && !dimmed.load() &&
              !wifi.getConfigPortalActive() && now - clearing::lastFrame >= 120) {

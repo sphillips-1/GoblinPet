@@ -180,3 +180,15 @@ must expand **both** counters into individual slot-bound state before any
 recruitment or splitting. No old scout gains inferred experience, and a
 missing or unrescued slot receives none. All durable counters saturate
 rather than wrap. No actual NVS or physical device tests occur in public CI.
+
+## Epic 1.5: visual milestones — no format change
+
+GVC3 remains exactly 72 bytes with existing key, counters, activity, timer,
+anchor, frozen combat and CRC. The renderer derives cosmetic tier from
+verified `leaderPractice()` on each frame; no equipment key, migration,
+new write or separate claim. Legacy mode and blocked saves do not receive
+earned equipment. A crash after a durable award still recovers the exact
+new cosmetic tier on reopening, and a canceled/incomplete activity
+cannot grant a tier. Final cosmetics never cap stored progression. The
+existing no-downgrade, archive/seat binding and activity-tolerant OTA
+contract remain unchanged.

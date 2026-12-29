@@ -1,5 +1,59 @@
 # Session handoff
 
+## 2026-12-29 · Epic 1 milestone 5 — visual milestones and acceptance
+
+Verified current main `7d3ef4a223ba09af84f1ed50ecfbd8649d8ca7c5` after
+[PR #26](https://github.com/sphillips-1/GoblinPet/pull/26); its final
+[host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52567605566)
+and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52567605588)
+passed. [Private build-only run 52568355283](https://github.com/sphillips-1/GoblinPet/actions/runs/52568355283)
+passed both targets; approval and deployment skipped. No dispatch for this
+main SHA observed. Last verified authorized signed deployment remains
+[run 52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955).
+Main metadata indicates required checks are not enforced; no settings
+modified. The local source snapshot tree was compared to exact main.
+
+Branch `epic1/visual-milestones`: cosmetic bronze clasp, iron armor,
+jeweled headpiece and final gold regalia at 1/4/9/25 whole earned
+practice-equivalents. Provisional thresholds and visuals, not owner
+preferences. Existing Pipmere/Iriwick identity and original weapon art,
+stable roster IDs and GVC3 format retained. No new keys, provisioning,
+inventory, save migration, manual claims or cap on automatic progression.
+The same modular renderer is used in Chief portrait (idle/training/
+mentoring/recovery), idle camp and duel/warleading; camp away exclusion
+and original bedtime sleeper remain. New large direct touch rectangles
+and Back at upper left in activated Chief menu; old activation/skull
+screens retained. Shared battle renderer keeps chief foreground after
+effects. No Epic 2 or multiplayer work.
+
+Full host integration and unchanged coverage quality gate passed: 52
+Python tests, 17 C++ host executables, Node simulation, three renderer
+regressions and compile-time clock. C++ 96.81% (1184/1223),
+equipment 11/11, training 204/204, deployment 91.33% / 70.59% and
+console 85.07% / 84.78%. A two-seat integration test earns milestones
+through personal/mentoring/duel/warleading, cancels without reward,
+interrupts the final award and reopens the same GVC3 at exactly 25;
+further exercise earns progress at 26 with no cosmetic cap. Original
+archive and provisioning untouched in fixture. Both PlatformIO 6.1.19
+synthetic firmware builds passed: Ant 128,740 RAM / 1,250,517 flash,
+Cat 128,740 RAM / 1,254,093 flash bytes. Initial compile caught a
+C++11 constexpr incompatibility and misplaced UI hit-test; both fixed
+before the passing final builds. No production/private inputs or binaries
+retained in Git.
+
+32 native 320×240 actual shared renderer frames for both seats, including
+the five gear tiers, training/mentoring/recovery, day/night camp and
+duel/war. Camp frames exercise renderer layers and shared footer, not
+the full hardware-dependent care path. Private assets remain on M920;
+cloud preview frames use original geometric fixture art, not actual
+licensed characters or tiles. Owner visual approval (including actual
+art head/armor anchors and full animation on both LCDs) is outstanding.
+See [Epic 1 acceptance matrix](epic-1-chieftain.md#integration-audit-and-owner-approval).
+Do not mark physical migration, power-loss, clock, performance, touch or
+signed OTA continuity accepted until authorized real-device checks on
+both. No merge, release, live activation, device contact or Epic 2
+authorization.
+
 ## 2026-12-29 · Epic 1 milestone 4 — duel and warleading
 
 Verified main `a7b8b0d00a76059c2351d37dadfe156904b901f3` after

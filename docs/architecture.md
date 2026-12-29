@@ -58,3 +58,10 @@ combat UI's shared scanline compositor uses the existing free-moving scout
 animation/role selection and renders the chief foreground. Original enemy
 sprites, health bar trajectories and dice display are visual only, without
 separate combat state. See [Epic 1](epic-1-chieftain.md).
+
+Epic 1.5 uses read-only cosmetic derivation from GVC3 leader progression.
+The shared `chiefVisual::Sprite` compositor decorates the existing chief
+using native pixel overlays in camp, Chief portrait and combat; it does
+not replace or regenerate private art. The new Chief panel shares the
+native scanline renderer and touch geometry with host fixtures. No
+persistent state, roster ID, provisioning or release-path changes.
