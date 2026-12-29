@@ -40,6 +40,7 @@ extern "C" {
 #include "chieftain_nvs.h"
 #include <esp_timer.h>
 #include <esp_sntp.h>
+#include <Update.h>
 #else
 #include "camp_roots.h"
 #endif
@@ -1595,6 +1596,32 @@ void setup() {
   localCamp::blocked = !localCamp::begin();
   if(!localCamp::blocked && localCamp::legacy()) localCamp::blocked=!localCamp::loadEvent();
   if(!localCamp::blocked) care::begin();
+  ArduinoOTA.onStart([]() {
+    // ArduinoOTA onStart executes after authentication and Update.begin(),
+    // before image data. Abort leaves no bootable new image if storage
+    // cannot be safely checkpointed, or an SD/non-app update is requested.
+    if (ArduinoOTA.getCommand() != U_FLASH || artPack::pending || maintenance::authorized ||
+        !localCamp::checkpointForOta()) {
+      Update.abort();
+      return;
+    }
+    // Flush deferred optional care/friendship writes, without overwriting
+    // an unreadable optional record. Existing saved badges persist in radio.
+    auto &db = localCamp::storage;
+    if (care::dirty && care::writable) {
+      if (db.putBytes("care1", care::saved, sizeof care::saved) != sizeof care::saved) {
+        Update.abort(); return;
+      }
+      care::dirty = false;
+    }
+    if (life::dirty) {
+      life::transfer(false);
+      if (db.putBytes("friends1", life::history, sizeof life::history) != sizeof life::history) {
+        Update.abort(); return;
+      }
+      life::dirty = false;
+    }
+  });
   if (!updates || !commands) {
 #elif defined(KING_146)
   backlight.idleSeconds = 0;

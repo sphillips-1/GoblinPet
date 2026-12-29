@@ -1,4 +1,5 @@
 #include "rescue.h"
+#include "activity_ota.h"
 // Included by camp_client.cpp after the shared display and input declarations.
 // All local storage and TFT work runs on the loop task, sharing one SPI bus.
 namespace localCamp {
@@ -85,15 +86,25 @@ bool loadEvent(){
   phaseAt=millis();
   bool present = false;
   if (!chief_activation::loadDanger(archiveStorage, game, event, present)) return false;
-  return present || saveEvent(event);
+  if (!present && !saveEvent(event)) return false;
+  activity_ota::Elapsed elapsed;
+  auto restored = activity_ota::restore(archiveStorage, game, event, elapsed);
+  if (restored == activity_ota::Restore::Error) return false;
+  if (restored == activity_ota::Restore::Restored) {
+    const uint32_t now = millis();
+    started = now - elapsed.journey;
+    phaseAt = now - elapsed.danger;
+  }
+  return true;
 }
 bool canActivate() {
   return legacy() && !blocked && !nearby::visible && !merchant.open &&
     chief_activation::handoff(game, event, true);
 }
 bool otaSafe() {
-  return !blocked && !openingChief && !trainingBusy() && game.phase == Home &&
-    !occupied() && !nearby::visible;
+  // Recovery of a journal or an unhealthy save is not a gameplay phase.
+  // Every healthy gameplay activity is eligible for authenticated OTA.
+  return !blocked && !openingChief;
 }
 unsigned releasePhase() { return openingChief || trainingBusy() || nearby::visible ? 4 : unsigned(game.phase); }
 void handleOutcome(chieftain::Outcome outcome, uint64_t mono) {
@@ -109,6 +120,20 @@ void checkpointTraining(bool force = false) {
   if (force || chief_activation::checkpointDue(trainingLeft(), elapsed,
            bool(trustedUtc) != bool(activation.training.current().anchor)))
     handleOutcome(activation.training.checkpoint(mono, trustedUtc), mono);
+}
+// Called on the game loop by ArduinoOTA's authenticated start callback,
+// before any application image bytes are written. No live action can run
+// during the synchronous update; never advance or cancel legacy rewards here.
+bool checkpointForOta() {
+  if (!otaSafe()) return false;
+  if (legacy()) {
+    const uint32_t now = millis();
+    return activity_ota::checkpoint(archiveStorage,game,event,now,started,phaseAt);
+  }
+  const uint64_t mono = monoSeconds();
+  trustedUtc = trainingClock.sample(mono, uint64_t(time(nullptr)), syncedTime.load());
+  checkpointTraining(true);
+  return !blocked && activation.training.ready();
 }
 bool openChief(bool requested, uint64_t mono, uint64_t utc) {
   // Until successful Active publication, never return to legacy writes.

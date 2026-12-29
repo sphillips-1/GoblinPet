@@ -62,23 +62,61 @@ class Validation(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         deploy.target(pet)
 
-    def test_idle_gate(self):
-        deploy.idle(healthy())
-        for field, value in (("phase", 1), ("danger", 3), ("captives", 1), ("artPending", 1), ("uptimeMs", 5000)):
+    def test_activity_independent_preflight(self):
+        for phase in range(5):
+            for danger in range(5):
+                captives = 2 if danger >= 2 else 0
+                with self.subTest(phase=phase, danger=danger):
+                    deploy.ready_for_upload(dict(healthy(), phase=phase, danger=danger, captives=captives))
+        for field, value in (("phase", 5), ("danger", -1), ("captives", 1),
+                             ("artPending", 1), ("uptimeMs", 5000), ("tribe", 0)):
             with self.assertRaises(RuntimeError):
-                deploy.idle(dict(healthy(), **{field: value}))
+                deploy.ready_for_upload(dict(healthy(), **{field: value}))
 
     def test_preflight_diagnostics(self):
         for field, value, label in (
-            ("phase", 1, "Idle game phase"),
-            ("captives", 1, "No captive rescue pending"),
-            ("danger", 3, "Safe danger level"),
+            ("phase", 7, "Known game phase"),
+            ("captives", 1, "Valid captive status"),
+            ("danger", 6, "Known danger phase"),
+            ("tribe", 67, "Valid saved tribe count"),
             ("artPending", 1, "No pending art activation"),
             ("uptimeMs", 5000, "Minimum two-minute uptime"),
         ):
             with self.subTest(field=field), self.assertRaises(deploy.CheckFailed) as error:
-                deploy.idle(dict(healthy(), **{field: value}))
+                deploy.ready_for_upload(dict(healthy(), **{field: value}))
             self.assertEqual(error.exception.check, label)
+        for field in ("phase", "danger", "captives", "tribe"):
+            info = healthy()
+            del info[field]
+            with self.assertRaises(deploy.CheckFailed):
+                deploy.ready_for_upload(info)
+
+    def test_reboot_during_rescue_training_and_dungeon(self):
+        for phase, danger, captives in ((0,4,3),(4,0,0),(0,2,1),(0,3,2)):
+            before = dict(healthy(), phase=phase, danger=danger, captives=captives)
+            after = dict(before, uptimeMs=5000)
+            deploy.check_reboot(before, after)
+            # A due event can naturally complete while rebooting.
+            deploy.check_reboot(before, dict(after, phase=0, danger=0, captives=0))
+            with self.assertRaises(RuntimeError):
+                deploy.check_reboot(before, dict(after, tribe=1))
+        for phase in (1,2,3):
+            before = dict(healthy(), phase=phase)
+            for delta in (-1,0,1):
+                deploy.check_reboot(before, dict(before, uptimeMs=5000, phase=0, tribe=before["tribe"]+delta))
+            with self.assertRaises(RuntimeError):
+                deploy.check_reboot(before, dict(before, uptimeMs=5000, tribe=1))
+
+    def test_deploy_during_rescue(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            before = dict(healthy(), danger=4, captives=3)
+            after = dict(before, uptimeMs=5000)
+            with patch.dict(os.environ, {"SOURCE_SHA":"a"*40}), patch.object(deploy,"load_console"), patch.object(deploy,"target",return_value={}), patch.object(deploy,"verify_image",return_value="digest"), patch.object(deploy,"status",side_effect=[(before,"192.168.4.1"),(after,"192.168.4.1")]), patch.object(deploy,"upload") as uploader, patch.object(deploy.time,"sleep"):
+                deploy.deploy(root,root,"ant",before_upload=lambda:None,espota=root/"espota.py")
+            uploader.assert_called_once()
+            receipt = json.loads(next(root.glob("deployment-ant-*.json")).read_text())
+            self.assertEqual(receipt["devices"]["ant"]["status"],"verified reboot")
 
     def test_status_diagnostics(self):
         from unittest.mock import Mock

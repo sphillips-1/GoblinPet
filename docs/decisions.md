@@ -39,5 +39,13 @@ For a new decision, record the constraint, chosen approach, tradeoff and support
 * One personal training action of five minutes for this milestone, pending
   balance in milestone 3. No XP numbers, passive stats or equipment claims.
 * Prefer a conservative 15-second checkpoint and boot synchronization window
-  over frequent NVS commits or assumed powered-off elapsed time. Report busy
-  via existing signed phase preflight; no secret/provisioning changes.
+  over frequent NVS commits or assumed powered-off elapsed time. Busy phase
+  remains signed telemetry, not a deployment gate; no secret/provisioning changes.
+
+## Activity-tolerant OTA (owner decision, 2026-12-29)
+
+Both devices were reported in rescue events. Do not require an idle camp or
+canceled activity to deploy. Keep the approval and authenticated identity/save/
+artwork checks. Make a verified game checkpoint at the authenticated app OTA
+boundary, resume from the durable state on reboot, and fail closed on unsafe
+storage/maintenance. This supersedes the previous idle-game restriction.
