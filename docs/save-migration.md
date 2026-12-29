@@ -192,3 +192,34 @@ new cosmetic tier on reopening, and a canceled/incomplete activity
 cannot grant a tier. Final cosmetics never cap stored progression. The
 existing no-downgrade, archive/seat binding and activity-tolerant OTA
 contract remain unchanged.
+# Epic 2.1 — Inner Circle record
+
+The `chief1` key remains the single atomic activity and progression record in
+each existing device namespace. GVC4 is 80 bytes. Its first 68 bytes retain
+the GVC3 fields with the new magic and version. Bytes 68–71 hold the four
+leader archetypes in position order, 72–74 hold zero-based stable follower
+catalog slots for the three lieutenant positions, and byte 75 is reserved
+zero. The final four bytes hold the existing CRC. Archetype IDs are 0 for
+unchosen, 1 Melee, 2 Ranged, 3 Stealth and 4 Magic. A vacant position has
+slot 255 and an unchosen role. Position zero always refers to the existing
+Chieftain. Each appointed leader has a distinct role and a distinct present
+follower slot.
+
+GVC1, GVC2 and GVC3 are decoded with their original lengths and checksums.
+The upgrade retains all earned counters, activity, remaining time, trusted
+clock anchor, frozen combat outcome and recovery state. It initializes the
+new choices as unchosen and the positions as vacant. A verified atomic write
+replaces the old record; interruption leaves either the old or new record
+readable. The immutable archive, activation journal, original banks and
+provisioning remain unchanged. Unknown versions, corrupt values, incorrect
+seat/archive bindings or invalid assignments block loading without resetting.
+
+Appointments require explicit confirmation while idle and a present,
+unassigned stable slot. The owner-approved threshold is 25 whole earned
+practice-equivalents from mentoring plus group-combat quarter credits, as
+represented by the existing immutable cohort. No legacy class or rescue count
+implies eligibility. Role choices and appointments cannot be replaced. Until
+individual activities are introduced, the existing group activities still use
+the original fixed cohort. Expanding to independent entitlements requires a
+later migration that preserves each member's earned credit and in-flight
+activity state.

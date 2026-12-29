@@ -521,6 +521,7 @@ void dungeonParty::prepare(Formation &party) {
 #include "dungeon_scouts.h"
 #include "chieftain_combat_scene.h"
 #include "chieftain_panel.h"
+#include "inner_circle_panel.h"
 #include "rescue_scene.h"
 void drawCaptives(uint16_t *row,int y,int tick,int step){
   rescue::paint(row,y,tick,step,localCamp::event,localCamp::game);
@@ -1141,6 +1142,65 @@ void drawWoodSign(String name) {
 
 #ifdef LOCAL_CAMP
 uint32_t chiefPortraitAt = 0;
+const char *circleRoleName(inner_circle::Archetype role) {
+  using inner_circle::Archetype;
+  switch (role) {
+    case Archetype::Melee: return "MELEE";
+    case Archetype::Ranged: return "RANGED";
+    case Archetype::Stealth: return "STEALTH";
+    case Archetype::Magic: return "MAGIC";
+    default: return "UNCHOSEN";
+  }
+}
+void drawCirclePanel(const Player &player) {
+  using localCamp::CircleMenu;
+  const auto &roster=localCamp::activation.training.current().circle;
+  const unsigned pos=localCamp::circlePosition;
+  char position[24], detail[32], hint[40];
+  if (!pos) snprintf(position,sizeof position,"CHIEF");
+  else snprintf(position,sizeof position,"LIEUTENANT %u",pos);
+  const char *title="INNER CIRCLE";
+  const char *line="FOUR LEADERS";
+  const char *help="CHOOSE A POSITION";
+  auto role=inner_circle::Archetype::Unchosen;
+  switch (localCamp::circleMenu) {
+    case CircleMenu::Pick: {
+      title="CHOOSE A SCOUT";
+      const int slot=localCamp::circleFollower;
+      snprintf(detail,sizeof detail,"SCOUT %02d",slot+1);
+      const int id=slot>=0 ? localCamp::game.scouts[slot]&~tribe::lost : 0;
+      snprintf(hint,sizeof hint,"%s",id>=40 && id<40+int(sizeof(tribe::classes)/sizeof(tribe::classes[0]))
+               ? tribe::classes[id-40] : "TRAINED SCOUT");
+      for (char *c=hint; *c; ++c) if (*c>='a' && *c<='z') *c=char(*c-'a'+'A');
+      line=detail; help=hint; break;
+    }
+    case CircleMenu::Role:
+      title="CHOOSE ARCHETYPE"; line=position; help="PERMANENT CHOICE"; break;
+    case CircleMenu::Confirm:
+      title="CONFIRM CHOICE"; role=localCamp::circleRole;
+      line=circleRoleName(role); help="CANNOT BE CHANGED"; break;
+    case CircleMenu::Detail:
+      title=position; role=roster.roles[pos]; line=circleRoleName(role);
+      if (role==inner_circle::Archetype::Unchosen)
+        help=roster.roles[0]==inner_circle::Archetype::Unchosen ? "CHOOSE CHIEF FIRST" : "TRAIN SCOUTS FIRST";
+      else if (pos) {
+        snprintf(hint,sizeof hint,"SCOUT %02d",localCamp::circleFollower+1); help=hint;
+      } else help="YOUR CHIEFTAIN";
+      break;
+    default: break;
+  }
+  inner_circle_panel::Frame frame{};
+  frame.title=title; frame.detail=line; frame.hint=help; frame.role=role;
+  frame.count=player.count ? player.count-1 : 0;
+  for (unsigned i=0;i<frame.count && i<4;++i) frame.labels[i]=player.options[i].label;
+  uint16_t row[320];
+  screen.startWrite();
+  for (int y=0;y<240;++y) {
+    inner_circle_panel::paint(row,y,frame);
+    screen.pushImage(0,y,320,1,row);
+  }
+  screen.endWrite();
+}
 void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
   const auto &session=localCamp::activation.training;
   const auto &state=session.current();
@@ -1334,6 +1394,9 @@ void render() {
     portraitHeight = 0;
     clearing::live = false;
     infoPages = 1; infoPage = 0;
+    if (localCamp::circleMenu!=localCamp::CircleMenu::None) {
+      drawCirclePanel(player); return;
+    }
     if (localCamp::combatView()) {
       // On timer redraws keep the current swarm positions; entering from camp
       // or after a boot starts the same immutable roster again.
@@ -1548,6 +1611,10 @@ int touchTarget() {
 #endif
   const auto &player = snapshot.player;
 #ifdef LOCAL_CAMP
+  if (localCamp::chiefScreen && localCamp::circleMenu!=localCamp::CircleMenu::None) {
+    const int hit=inner_circle_panel::hit(portraitX,portraitY,player.count-1);
+    return hit<0?noActionTarget:hit;
+  }
   if (localCamp::chiefScreen && localCamp::combatMenu != localCamp::CombatMenu::None) {
     for (int i=0;i<3;++i) {
       const int x=54+i*106;

@@ -99,11 +99,16 @@ int main() {
     assert(reboot.training.followerPractice(0)==1 && reboot.training.followerPractice(1)==1);
     assert(!reboot.training.followerPractice(2) && !reboot.training.followerPractice(3));
     assert(reboot.training.current().leaderPractice()==11);
-    // Active GVC3 boot preserves a battle snapshot, participant slots and
-    // exactly-once progression even if trusted time elapsed during reboot.
+    // A genuine GVC3 record upgrades through the Active gate, preserving the
+    // battle snapshot and exactly-once progression across a reboot.
     assert(reboot.training.startCombat(true,1,6,true,80,5090)==chieftain::Outcome::Saved);
     auto combat=reboot.training.current().combat;
+    auto &v3=m.data[chieftain::key];
+    v3.resize(chieftain::combatRecordSize);
+    memcpy(v3.data(),"GVC3",4); put16(v3.data()+4,3); seal(v3.data(),v3.size());
     Activation mid(m); assert(mid.open(seat,false,0,5100));
+    assert(m.data[chieftain::key].size()==chieftain::recordSize);
+    assert(mid.training.current().circle.pristine());
     assert(mid.training.current().remaining==80 && mid.training.current().combat.die==combat.die);
     assert(mid.training.occupied(1) && mid.training.occupied(2) && !mid.training.occupied(3));
     Activation end(m); assert(end.open(seat,false,0,6000));

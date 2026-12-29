@@ -3,13 +3,14 @@
 // gates access on a committed archive and safe legacy handoff.
 #include "save_migration.h"
 #include "chieftain_combat.h"
+#include "inner_circle.h"
 
 namespace chieftain {
 using save_migration::Store;
 using save_migration::Read;
 constexpr const char *key = "chief1";
-constexpr size_t legacyRecordSize = 40, mentoringRecordSize = 48, recordSize = 72;
-constexpr uint16_t version = 3;
+constexpr size_t legacyRecordSize = 40, mentoringRecordSize = 48, combatRecordSize = 72, recordSize = 80;
+constexpr uint16_t version = 4;
 
 enum class Activity : uint8_t { Idle, Training, Mentoring, Duel, Warleading, DuelRecovery, WarRecovery };
 enum class Outcome { Rejected, Unchanged, Saved, Completed, StorageError };
@@ -21,12 +22,13 @@ struct State {
   uint64_t duelCredit = 0, warCredit = 0;
   Combat combat{};
   CombatResult lastResult = CombatResult::None;
+  inner_circle::Roster circle{};
   uint64_t leaderPractice() const {
     return sumPractice(sumPractice(practice, mentoring), combatPractice(duelCredit, warCredit));
   }
   uint64_t cohortPractice() const { return sumPractice(mentoring, warCredit / 4); }
   bool pristine() const {
-    return !busy() && !practice && !mentoring && !duelCredit && !warCredit &&
+    return !busy() && circle.pristine() && !practice && !mentoring && !duelCredit && !warCredit &&
       lastResult == CombatResult::None;
   }
   bool busy() const { return activity != Activity::Idle; }
@@ -54,31 +56,40 @@ inline void put64(uint8_t *p, uint64_t v) {
 }
 inline void encode(const State &s, uint8_t seat, uint32_t origin, uint8_t *p) {
   using namespace save_migration;
-  memcpy(p, "GVC3", 4); put16(p + 4, version); p[6] = seat; p[7] = uint8_t(s.activity);
+  memcpy(p, "GVC4", 4); put16(p + 4, version); p[6] = seat; p[7] = uint8_t(s.activity);
   put32(p + 8, origin); put64(p + 12, s.practice);
   put32(p + 20, s.duration); put32(p + 24, s.remaining); put64(p + 28, s.anchor);
   put64(p + 36, s.mentoring);
   put64(p + 44, s.duelCredit); put64(p + 52, s.warCredit);
   put16(p + 60, s.combat.player); put16(p + 62, s.combat.enemy);
   p[64] = s.combat.skulls; p[65] = s.combat.die; p[66] = uint8_t(s.lastResult); p[67] = 0;
+  for (unsigned i = 0; i < 4; ++i) p[68 + i] = uint8_t(s.circle.roles[i]);
+  for (unsigned i = 0; i < 3; ++i) p[72 + i] = s.circle.followers[i];
+  p[75] = 0;
   seal(p, recordSize);
 }
 inline bool decode(const uint8_t *p, size_t n, uint8_t seat, uint32_t origin, State &s) {
   using namespace save_migration;
   const bool old = n == legacyRecordSize && !memcmp(p, "GVC1", 4) && get16(p + 4) == 1;
   const bool v2 = n == mentoringRecordSize && !memcmp(p, "GVC2", 4) && get16(p + 4) == 2;
-  const bool current = n == recordSize && !memcmp(p, "GVC3", 4) && get16(p + 4) == version;
-  if ((!old && !v2 && !current) || p[6] != seat ||
+  const bool v3 = n == combatRecordSize && !memcmp(p, "GVC3", 4) && get16(p + 4) == 3;
+  const bool current = n == recordSize && !memcmp(p, "GVC4", 4) && get16(p + 4) == version;
+  if ((!old && !v2 && !v3 && !current) || p[6] != seat ||
       p[7] > uint8_t(old ? Activity::Training : v2 ? Activity::Mentoring : Activity::WarRecovery) ||
       get32(p + 8) != origin || !sealed(p, n)) return false;
   State next;
   next.activity = Activity(p[7]); next.practice = get64(p + 12);
-  if (v2 || current) next.mentoring = get64(p + 36);
-  if (current) {
+  if (v2 || v3 || current) next.mentoring = get64(p + 36);
+  if (v3 || current) {
     next.duelCredit = get64(p + 44); next.warCredit = get64(p + 52);
     next.combat = {get16(p + 60), get16(p + 62), p[64], p[65]};
     if (p[66] > uint8_t(CombatResult::WarLost) || p[67]) return false;
     next.lastResult = CombatResult(p[66]);
+  }
+  if (current) {
+    for (unsigned i = 0; i < 4; ++i) next.circle.roles[i] = inner_circle::Archetype(p[68 + i]);
+    for (unsigned i = 0; i < 3; ++i) next.circle.followers[i] = p[72 + i];
+    if (p[75] || !next.circle.valid()) return false;
   }
   next.duration = get32(p + 20); next.remaining = get32(p + 24); next.anchor = get64(p + 28);
   if (next.activity == Activity::Idle ? (next.duration || next.remaining || next.anchor)
@@ -232,6 +243,9 @@ public:
     } else {
       if (!decode(data, n, seat, origin, state) ||
           (!followerCount_ && (state.mentoring || state.warCredit || state.groupBusy()))) return false;
+      for (auto slot : state.circle.followers)
+        if (slot != inner_circle::vacant && (!followers[slot] ||
+            state.cohortPractice() < inner_circle::appointmentPractice)) return false;
       if (n != recordSize) {
         // Replace the old record atomically, retaining an in-flight timer and
         // its earned count. Interrupted upgrades reopen either valid version.
@@ -251,6 +265,35 @@ public:
     next.anchor = utc ? anchorFor(next.anchor, utc) : next.anchor;
     bool completed = advance(next, elapsed);
     return persist(next, mono, completed) != Outcome::StorageError;
+  }
+
+  // The owner-approved threshold counts earned cohort practice from GVC3,
+  // including quarter-credit war rewards. Legacy class IDs confer no credit.
+  bool eligible(int slot) const {
+    if (!presentFollower(slot) || state.cohortPractice() < inner_circle::appointmentPractice) return false;
+    for (auto assigned : state.circle.followers) if (assigned == slot) return false;
+    return true;
+  }
+
+  Outcome chooseChief(inner_circle::Archetype role, bool confirmed) {
+    if (!ready_ || !confirmed || state.busy() ||
+        state.circle.roles[0] != inner_circle::Archetype::Unchosen ||
+        !inner_circle::validArchetype(role)) return Outcome::Rejected;
+    State next = state;
+    next.circle.roles[0] = role;
+    return persist(next, observed);
+  }
+
+  Outcome appoint(unsigned position, int slot, inner_circle::Archetype role, bool confirmed) {
+    if (!ready_ || !confirmed || state.busy() || position < 1 || position > 3 ||
+        state.circle.followers[position - 1] != inner_circle::vacant || !eligible(slot) ||
+        state.circle.roles[0] == inner_circle::Archetype::Unchosen ||
+        !inner_circle::validArchetype(role)) return Outcome::Rejected;
+    State next = state;
+    next.circle.followers[position - 1] = uint8_t(slot);
+    next.circle.roles[position] = role;
+    if (!next.circle.valid()) return Outcome::Rejected;
+    return persist(next, observed);
   }
 
   Outcome start(uint32_t duration, bool available, uint64_t mono, uint64_t utc = 0,

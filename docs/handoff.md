@@ -1,5 +1,22 @@
 # Session handoff
 
+## 2026-12-29 · Epic 2.1 leader appointments
+
+The owner confirmed 25 earned whole practice-equivalents for lieutenant
+eligibility, including verified prior mentoring and warleading quarter credits.
+GVC4 preserves the existing chief, activity and cohort credit and adds
+permanent, explicitly confirmed leader roles and three stable-slot
+appointments. The Circle menu provides a guided choice flow. See the
+[Epic 2 tracker](epic-2-inner-circle.md) and [save contract](save-migration.md).
+
+The [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28) code revision
+`365a07a` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255298)
+with 97.14% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255272).
+Both local synthetic targets also compiled before the shared-pixel refactor.
+Private firmware, signed OTA and physical acceptance remain separate gates.
+Do not downgrade after GVC4 is written. No deployment was authorized.
+After owner merge, verify the main private build before beginning 2.2.
+
 ## 2026-12-29 · Epic 1 milestone 5 — visual milestones and acceptance
 
 Verified current main `7d3ef4a223ba09af84f1ed50ecfbd8649d8ca7c5` after
