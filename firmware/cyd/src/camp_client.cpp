@@ -37,7 +37,7 @@ extern "C" {
 }
 
 #include "local_tribe.h"
-#include "chieftain_training.h" // Compile the staged core; no live activation.
+#include "chieftain_training.h"
 #else
 #include "camp_roots.h"
 #endif
@@ -134,6 +134,9 @@ struct Player {
   uint64_t revision;
   unsigned count;
   bool onExpedition;
+  bool trainingMenu;
+  uint8_t trainingProgress;
+  uint32_t trainingRemaining;
   Option options[maxOptions];
 };
 struct Snapshot { Status status; uint32_t completed; Player player; };
@@ -847,7 +850,7 @@ constexpr ButtonPosition infoButton{centeredButtonLeft, infoTop};
 
 int actionsOnPage(const Player &player) {
 #ifdef LOCAL_CAMP
-  if (player.count==3 && !strcmp(player.options[1].action,"shop")) return 3;
+  if (player.count==3) return 3;
 #endif
   return min(visibleOptions, static_cast<int>(player.count) - page * visibleOptions);
 }
@@ -1279,6 +1282,25 @@ void render() {
       button(actionPosition(1,2),"Leave");
       return;
     }
+    if (player.trainingMenu) {
+      screen.fillScreen(panel);
+      portraitHeight = actionTop - petTop;
+      drawScene(portraitHeight, true);
+      clearing::live = false;
+      screen.fillRoundRect(4, 4, 64, 34, 5, panel);
+      screen.drawCentreString("Back", 36, 12, 2);
+      screen.fillRoundRect(76, 4, 240, 34, 5, panel);
+      screen.drawCentreString("Personal training", 196, 12, 2);
+      screen.fillRect(0, 158, 320, 38, panel);
+      const bool training = player.trainingRemaining || localCamp::trainingActive();
+      String status = training ? String("Training  ") + player.trainingRemaining / 60 + ":" +
+        (player.trainingRemaining % 60 < 10 ? "0" : "") + player.trainingRemaining % 60 : "Ready to train!";
+      screen.drawCentreString(status, 160, 158, 2);
+      screen.drawRoundRect(60, 179, 200, 12, 4, TFT_WHITE);
+      screen.fillRoundRect(62, 181, 196 * player.trainingProgress / 100, 8, 3, TFT_GREEN);
+      button({82, actionTop, 156}, player.options[0].label);
+      return;
+    }
     screen.fillRect(0,actionTop,displayWidth,displayHeight-actionTop,panel);
     portraitHeight = actionTop - petTop;
     drawScene(portraitHeight, true);
@@ -1395,6 +1417,13 @@ int touchTarget() {
 #endif
 #endif
   const auto &player = snapshot.player;
+#ifdef LOCAL_CAMP
+  if (player.trainingMenu) {
+    if (ButtonPosition{4,4,64}.contains(portraitX,portraitY)) return 1;
+    if (ButtonPosition{82,actionTop,156}.contains(portraitX,portraitY)) return 0;
+    return noActionTarget;
+  }
+#endif
   const int count = actionsOnPage(player);
   for (int i = 0; i < count; ++i) {
     if (actionPosition(i, count).contains(portraitX, portraitY)) return i;
@@ -1517,6 +1546,7 @@ void setup() {
 #endif
   WiFi.begin();
 #ifdef LOCAL_CAMP
+  chief_device::configureClock();
   configTzTime("EST5EDT,M3.2.0/2,M11.1.0/2","time.cloudflare.com","pool.ntp.org");
 #else
   configTime(0, 0, "time.cloudflare.com", "pool.ntp.org");
@@ -1533,6 +1563,7 @@ void setup() {
   commands = xQueueCreate(1, sizeof(Command));
 #ifdef LOCAL_CAMP
   localCamp::blocked = !localCamp::begin();
+  if(!localCamp::blocked) localCamp::blocked=!localCamp::initialActivation();
   if(!localCamp::blocked) localCamp::blocked=!localCamp::loadEvent();
   if(!localCamp::blocked) care::begin();
   if (!updates || !commands) {
@@ -1562,7 +1593,11 @@ void loop() {
 #if defined(WAVESHARE_LCD_2) && defined(LOCAL_CAMP)
   cydOta::recoverNetwork(wifi.getConfigPortalActive());
 #endif
-  cydOta::serviceOta(WiFi.status() == WL_CONNECTED, wifi.getConfigPortalActive());
+  cydOta::serviceOta(WiFi.status() == WL_CONNECTED
+#ifdef LOCAL_CAMP
+    && !localCamp::trainingActive()
+#endif
+    , wifi.getConfigPortalActive());
 #ifdef LOCAL_CAMP
   maintenance::poll();
 #endif

@@ -32,7 +32,7 @@
 - [ ] Epic 0 — [foundation](docs/epic-0-foundation.md): cloud build/test, artwork inventory, migration contract and independent release jobs.
 - [ ] Epic 1 — [Rise of a Chieftain](docs/epic-1-chieftain.md):
   - [x] Milestone 1: inactive personal-training persistence core, exclusive occupancy, cancel, timer/reward and host fixtures (PR branch; not live).
-  - [ ] Milestone 2: explicit activation/handoff, NVS/clock adapter and personal training UI.
+  - [x] Milestone 2: journaled activation/handoff, NVS/clock adapter and personal training UI. Physical acceptance remains pending.
   - [ ] Milestone 3: mentoring, automatic passive growth, progress bars/stars.
   - [ ] Milestone 4: solo duels and group warleading with chaotic combat and recovery.
   - [ ] Milestone 5: visual equipment/headgear milestones and single-player device acceptance.

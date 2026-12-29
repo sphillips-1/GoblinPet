@@ -1,14 +1,19 @@
 #include "rescue.h"
+#include "chieftain_nvs.h"
 // Included by camp_client.cpp after the shared display and input declarations.
 // All local storage and TFT work runs on the loop task, sharing one SPI bus.
 namespace localCamp {
 using namespace tribe;
 Preferences storage;
+chief_device::NvsStore chiefStorage;
+chief_save::Manager chief(chiefStorage);
 Save game;
 Merchant merchant;
 unsigned winnings = 0;
 int active = -1;
-bool blocked = false, roster = false;
+bool blocked = false, roster = false, trainingMenu = false;
+constexpr uint32_t trainingSeconds = 120, checkpointSeconds = 30;
+uint64_t checkpointAt = 0;
 uint32_t started = 0, lastSecond = UINT32_MAX;
 const char *message = "";
 
@@ -17,6 +22,11 @@ unsigned distancePct() {
 }
 
 bool commit(Save candidate) {
+  if (chief.active()) {
+    if (!chief.commit(candidate)) return false;
+    game = chief.game(); started = millis();
+    return true;
+  }
   candidate.revision++;
   candidate.checksum = candidate.digest();
   const char *key = active == 0 ? "b" : "a";
@@ -31,7 +41,8 @@ bool commit(Save candidate) {
 }
 
 bool begin() {
-  if (!storage.begin(campSeat == 1 ? "tribe-ant" : "tribe-cat")) return false;
+  const char *ns = campSeat == 1 ? "tribe-ant" : "tribe-cat";
+  if (!storage.begin(ns) || !chiefStorage.begin(ns)) return false;
   Save records[2];
   bool existing = false;
   for (int i = 0; i < 2; ++i) {
@@ -44,6 +55,10 @@ bool begin() {
         records[i].format > 2 || records[i].catalog > 1) return false;
   }
   if (!existing) {
+    // Never manufacture a legacy save over an interrupted or newer activation.
+    const char *keys[] = {"act3", "mig-j", "mig-a", "mig-b", "tribe3", "live3-a", "live3-b", "chief1"};
+    uint8_t data[chief_save::liveSize]; size_t n;
+    for (auto key : keys) if (chiefStorage.read(key,data,sizeof data,n)!=save_migration::Read::Missing) return false;
     game.leader = campSeat;
     return commit(game);
   }
@@ -61,6 +76,44 @@ bool warning(){
 }
 bool fighting(){return event.phase==danger::Attack;}
 bool occupied(){return event.phase>=danger::Attack;}
+bool activate(bool safe) {
+  auto result = chief.open(campSeat, game, safe, chief_device::mono(), chief_device::utc());
+  if (result == chief_save::Activation::Blocked) return false;
+  if (result == chief_save::Activation::Active) {
+    game = chief.game(); checkpointAt = chief_device::mono();
+    lastSecond = UINT32_MAX;
+  }
+  return true;
+}
+bool initialActivation() {
+  // A committed activation loads the live roster before danger1 is read.
+  // During preparation the original roster and danger record must be safe.
+  danger::Event saved;
+  bool safe = !storage.isKey("danger1");
+  if (!safe && storage.getBytesLength("danger1")==sizeof saved &&
+      storage.getBytes("danger1",&saved,sizeof saved)==sizeof saved && saved.valid(game))
+    safe = saved.phase < danger::Attack;
+  return activate(safe && game.phase==Home);
+}
+bool trainingActive() {
+  return chief.active() && chief.training().current().activity == chieftain::Activity::Training;
+}
+bool canTrain() {
+  return chief.active() && game.phase==Home && !occupied() && !warning() && !merchant.open && !roster;
+}
+void trainingTick() {
+  if (!trainingActive()) return;
+  uint64_t now=chief_device::mono(), utc=chief_device::utc();
+  auto &session=chief.training();
+  auto result=session.synchronize(now,utc);
+  if (result==chieftain::Outcome::StorageError) blocked=true;
+  if (result==chieftain::Outcome::Completed) { message="Training complete!"; lastSecond=UINT32_MAX; }
+  if (trainingActive() && (now-checkpointAt>=checkpointSeconds || !session.remainingAt(now))) {
+    result=session.checkpoint(now,utc); checkpointAt=now;
+    if (result==chieftain::Outcome::StorageError) blocked=true;
+    if (result==chieftain::Outcome::Completed) { message="Training complete!"; lastSecond=UINT32_MAX; }
+  }
+}
 bool saveEvent(const danger::Event &next){
   if(!next.valid(game) || storage.putBytes("danger1",&next,sizeof next)!=sizeof next){
     blocked=true;
@@ -132,6 +185,17 @@ void describe(Player &p, unsigned seconds) {
       return;
     }
     if (nearby::visible) return nearby::describe(p);
+    if (trainingMenu && chief.active()) {
+      p.trainingMenu=true;
+      auto &s=chief.training();
+      uint32_t remaining=s.remainingAt(chief_device::mono());
+      p.trainingRemaining=remaining;
+      p.trainingProgress=trainingActive() && s.current().duration ?
+        100-unsigned(uint64_t(remaining)*100/s.current().duration) : 0;
+      p.options[p.count++]=trainingActive() ? Option{"canceltrain","Cancel training"} : Option{"train","Train"};
+      p.options[p.count++]=Option{"chiefback","Back"};
+      return;
+    }
     if (roster) {
       String lines = String("Tribe of ") + game.party() + "  /  Leader " + petLabel + "\n";
       for (int i = 0; i < slots; ++i) {
@@ -144,7 +208,7 @@ void describe(Player &p, unsigned seconds) {
       p.options[p.count++] = Option{"near","Nearby"};
       return;
     }
-    if(warning()){
+    if(warning() && !trainingActive()){
       p.options[p.count++]=Option{"danger","DANGER"};
       p.options[p.count++]=Option{"tribe","Tribe"};
       return;
@@ -156,18 +220,19 @@ void describe(Player &p, unsigned seconds) {
     }
     int i = game.next();
     String lines = String("Tribe of ") + game.party() + "  /  " + (game.party()-1) + " rescued\n";
-    if (i >= 0) {
+    if (i >= 0 && !trainingActive()) {
       lines += String("Floor ") + (1 + i/5) + " - " + bosses[i].name + "\n";
       auto &go = p.options[p.count++];
       go = Option{"go", "Dungeon"};
       snprintf(go.label,sizeof go.label,"Dungeon | %u gold",unsigned(game.gold));
-    } else lines += "All scouts rescued!\n";
+    } else if (i < 0) lines += "All scouts rescued!\n";
     lines += String(message) + "\n";
     strlcpy(p.lines, lines.c_str(), sizeof(p.lines));
-    if (merchant.present) p.options[p.count++] = Option{"shop","Evil merchant"};
+    if (merchant.present && !trainingActive()) p.options[p.count++] = Option{"shop","Evil merchant"};
     auto &tribeButton = p.options[p.count++];
     tribeButton = Option{"tribe", "Tribe"};
     if (i<0) snprintf(tribeButton.label,sizeof tribeButton.label,"Tribe | %u gold",unsigned(game.gold));
+    if (chief.active()) p.options[p.count++]=Option{"chief","Chieftain"};
     return;
   }
   const auto &boss = bosses[game.target];
@@ -201,6 +266,10 @@ void tick() {
   Command cmd{};
   bool received = xQueueReceive(commands, &cmd, 0) == pdTRUE;
   if(!blocked) updateDanger();
+  if (!blocked && !chief.active() && game.phase==Home && !occupied()) {
+    if (!activate(true)) blocked=true;
+  }
+  if (!blocked) trainingTick();
   if (blocked || occupied() || warning() || roster || game.phase != Home) {
     if (merchant.open || merchant.present) lastSecond = UINT32_MAX;
     merchant.open = merchant.present = false;
@@ -218,7 +287,7 @@ void tick() {
       if (!strcmp(cmd.action,"close")) merchant.open = false;
       if (!strcmp(cmd.action,"buy")) changed = merchant.buy(candidate,esp_random());
       if (roster && game.phase==Home) nearby::action(cmd.action,storage);
-      if(!strcmp(cmd.action,"danger") && warning() && !roster){
+      if(!strcmp(cmd.action,"danger") && warning() && !roster && !trainingActive()){
         auto next=event;
         next.start(game,esp_random);
         saveEvent(next);
@@ -231,19 +300,34 @@ void tick() {
         if(utc>1700000000) next.deadline=utc+remaining;
         saveEvent(next);
       }
-      if (!strcmp(cmd.action, "go") && !occupied() && !warning()) changed = candidate.depart(esp_random());
+      if (!strcmp(cmd.action,"chief") && chief.active() && game.phase==Home && !occupied() && !roster) trainingMenu=true;
+      if (!strcmp(cmd.action,"chiefback")) trainingMenu=false;
+      if (!strcmp(cmd.action,"train") && trainingMenu && canTrain()) {
+        auto result=chief.training().start(trainingSeconds,true,chief_device::mono(),chief_device::utc());
+        checkpointAt=chief_device::mono(); lastSecond=UINT32_MAX;
+        if(result==chieftain::Outcome::StorageError) blocked=true;
+      }
+      if (!strcmp(cmd.action,"canceltrain") && trainingMenu && trainingActive()) {
+        auto result=chief.training().cancel(chief_device::mono());
+        if(result==chieftain::Outcome::StorageError) blocked=true;
+        lastSecond=UINT32_MAX;
+      }
+      if (!strcmp(cmd.action, "go") && !occupied() && !warning() && !trainingActive()) changed = candidate.depart(esp_random());
       if (!strcmp(cmd.action, "leave")) {
         changed = candidate.advance(true);
         message = game.party() > 1 ? "Retreated. One scout lost." : "Retreated.";
       }
       if (!strcmp(cmd.action, "tribe")) roster = true;
       if (!strcmp(cmd.action, "back")) roster = false;
+      if (!strcmp(cmd.action,"chief") || !strcmp(cmd.action,"chiefback") || !strcmp(cmd.action,"tribe") ||
+          !strcmp(cmd.action,"back")) lastSecond=UINT32_MAX;
     }
     if (changed && !commit(candidate)) blocked = true;
   }
   unsigned seconds = blocked || game.phase == Home ? 0 :
       (game.duration() - min(game.duration(), uint32_t(millis()-started)) + 999)/1000;
   if(event.phase==danger::Rescue) seconds=remaining;
+  if(trainingActive()) seconds=chief.training().remainingAt(chief_device::mono());
   if (wifi.getConfigPortalActive() && nearby::visible) {
     nearby::visible=false;
     lastSecond=UINT32_MAX;

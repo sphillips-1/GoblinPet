@@ -45,8 +45,8 @@ character progression. Each device retains its already-selected chief.
 | 4. Duel and warleading | Solo and group combat with fixed enemy power, player-side stats/dice, passives, recovery without permanent losses, skull choice and aggregate health bars. | Deterministic host outcomes and restart/reward tests, existing leader/boss foreground regressions, chaotic native-screen previews. |
 | 5. Visual milestones and acceptance | Finite equipment/headgear visuals, permanent automatic growth beyond final visual tier, child-friendly touch and idle behavior. | Preserve recognized chief appearance and stable catalog IDs; owner-approved previews and authorized physical acceptance for both. |
 
-Milestones 2–5 are planned, not implemented. There is no player-facing change
-in milestone 1; it is compiled but not invoked by the LCD-2 firmware.
+Milestone 2 implements the activation and training surface below. Milestones
+3–5 remain planned. Milestone 1 alone did not activate the firmware path.
 
 ## Milestone 1 persistence contract
 
@@ -103,6 +103,37 @@ No release authorization is implied by this milestone.
 
 
 ## Validation and chat handoff
+
+## Milestone 2 activation and personal training
+
+The LCD-2 firmware opens the existing device namespace and preserves the
+selected chief and all catalog slots. Fresh installs first create the ordinary
+legacy home record. Existing journeys, battles, returns, attacks, missing scouts
+and rescues finish through their existing paths. A quiet or warning home state
+can then activate. The warning is preserved. The activation journal `act3`
+records preparation and commitment against the original selected bank. The
+existing migration journal and backups remain immutable. `live3-a/b` hold
+checksummed, seat-validated gameplay records bound to the archive. `chief1`
+is initialized only during preparation. Interrupted preparation resumes; missing,
+corrupt or conflicting committed data blocks play. Legacy banks are never
+written after activation. An older firmware can still write its legacy banks;
+the new firmware detects changed provenance and blocks on return. Avoid downgrade.
+
+The NVS adapter checks errors and capacity and commits each key before readback.
+Personal training starts manually from Chieftain, takes a provisional two minutes,
+and can be canceled without credit before completion. Back leaves it running.
+Other leader activities are gated while training. Checkpoints occur every 30
+seconds and at completion. A 64-bit monotonic clock handles runtime elapsed time.
+Only an SNTP callback establishes UTC trust. A delayed first sync credits the
+powered-off interval once, subtracting elapsed boot time. Missing or backward
+time earns no offline credit. OTA service is suspended during training. The
+screen shows a countdown and progress bar. Mentoring, passive bonuses, stars,
+archetypes and combat changes remain later milestones.
+
+Host fixtures cover both seats, interrupted activation writes, corrupt records,
+live save updates and delayed clock synchronization. Physical NVS power-loss,
+clock, touch, display and OTA checks remain pending separately. No release is
+authorized by this change.
 
 Local public host checks and coverage gate passed with 96.17% overall measured
 C++ lines and 104/104 new training-header lines. Deployment and console

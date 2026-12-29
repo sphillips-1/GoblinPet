@@ -1,5 +1,24 @@
 # Session handoff
 
+## 2026-12-29 · Epic 1 milestone 2 — safe activation and training
+
+Based on main `44069026dfe387ca1be1eacb0889df431e7c707e` (PR #20).
+[Main build 52440344323](https://github.com/sphillips-1/GoblinPet/actions/runs/52440344323)
+succeeded; approval and both deployment jobs were skipped. No device contact or
+release was authorized for this work.
+
+The new activation journal preserves legacy banks and waits for existing
+journeys and danger/rescue to settle. Separate live banks and the training
+record retain the chief and stable slots. Manual training has cancel/back,
+countdown, progress and exclusive leader occupancy. SNTP trust and monotonic
+checkpoints govern elapsed time. See [Epic 1](epic-1-chieftain.md) and
+[migration](save-migration.md).
+
+Windows local firmware compilation encountered an illegal system DLL relocation
+in the ESP toolchain. Linux PR checks provide the independent synthetic builds
+and coverage evidence. Physical NVS, power-loss, clock, display, touch and OTA
+acceptance remain pending. Do not merge or release without authorization.
+
 ## 2026-12-28 · Epic 1 milestone 1 — persistent Chieftain training core
 
 Based on verified main `d64498acb9fb1fafd3c45b92334d7919b4a17566` (PR #19).

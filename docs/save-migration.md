@@ -34,3 +34,12 @@ An explicit rollback marks the journal rolled back after verifying the source an
 ## Epic 1 staged consumer
 
 The [personal training core](epic-1-chieftain.md) checks committed provenance via a read-only migration adapter and writes only a separately versioned `chief1` record. It requires an archived home phase and explicit safe handoff. This adds no live migration, does not update GVS3 or the banks, and must not be used to bypass the activation journal or unresolved legacy activity/danger decisions. Normal startup refuses a missing training record; the first-activation flag is reserved for a future verified activation transaction.
+
+## Milestone 2 activation
+
+`chieftain_activation.h` now coordinates the live handoff using `act3` and
+separate `live3-a/b` keys. The original banks and GVS3 remain unchanged after
+commit. Preparation requires home and no active danger or rescue. The first
+live record retains the roster and clears legacy gold. Normal boots require
+valid committed live and training records. See [Epic 1](epic-1-chieftain.md)
+for recovery and physical acceptance boundaries.

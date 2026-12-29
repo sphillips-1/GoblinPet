@@ -90,6 +90,7 @@ class Session {
   uint8_t seat = 0;
   uint32_t origin = 0;
   bool ready_ = false;
+  uint64_t pendingAnchor = 0, bootMono = 0;
 
   Outcome persist(const State &next, uint64_t mono, bool completed = false) {
     uint8_t old[recordSize], candidate[recordSize];
@@ -115,6 +116,11 @@ public:
   Session &operator=(const Session &) = delete;
   bool ready() const { return ready_; }
   const State &current() const { return state; }
+  uint32_t remainingAt(uint64_t mono) const {
+    if (state.activity != Activity::Training || mono < observed) return 0;
+    uint64_t elapsed = mono - observed;
+    return elapsed >= state.remaining ? 0 : state.remaining - uint32_t(elapsed);
+  }
 
   // Explicit host-only activation simulation. A future live caller must
   // establish that legacy danger/other activity handoff is safe. Non-home
@@ -125,6 +131,7 @@ public:
             bool allowInitialize = false) {
     using namespace save_migration;
     ready_ = false;
+    pendingAnchor = 0; bootMono = mono;
     if (!handoffReady || (deviceSeat != 1 && deviceSeat != 2)) return false;
     ReadOnly readonly(storage);
     if (run(readonly, deviceSeat) != Result::AlreadyMigrated) return false;
@@ -149,7 +156,8 @@ public:
     // Never infer offline elapsed from a missing or backward clock. When
     // synchronization is unavailable, retain the durable remaining duration.
     uint64_t elapsed = utc && next.anchor && utc >= next.anchor ? utc - next.anchor : 0;
-    next.anchor = anchorFor(next.anchor, utc);
+    if (!utc) pendingAnchor = next.anchor;
+    next.anchor = utc ? anchorFor(next.anchor, utc) : next.anchor;
     bool completed = advance(next, elapsed);
     return persist(next, mono, completed) != Outcome::StorageError;
   }
@@ -158,6 +166,7 @@ public:
     if (!ready_ || !available || state.activity != Activity::Idle || !duration || mono < observed)
       return Outcome::Rejected;
     State next = state;
+    pendingAnchor = 0;
     next.activity = Activity::Training;
     next.duration = next.remaining = duration;
     next.anchor = utc;
@@ -168,6 +177,22 @@ public:
     State next = state;
     next.anchor = anchorFor(next.anchor, utc);
     bool completed = advance(next, mono - observed);
+    if (completed) pendingAnchor = 0;
+    return persist(next, mono, completed);
+  }
+  // First trusted SNTP response after an offline boot. Subtract all elapsed
+  // time in this boot before crediting the powered-off interval.
+  Outcome synchronize(uint64_t mono, uint64_t utc) {
+    if (!ready_ || state.activity != Activity::Training || !pendingAnchor || !utc || mono < observed || mono < bootMono)
+      return Outcome::Rejected;
+    State next = state;
+    uint64_t bootElapsed = mono - bootMono;
+    uint64_t offline = utc >= pendingAnchor && utc - pendingAnchor >= bootElapsed
+      ? utc - pendingAnchor - bootElapsed : 0;
+    next.anchor = utc >= pendingAnchor ? utc : 0;
+    bool completed = advance(next, mono - observed);
+    if (!completed) completed = advance(next, offline);
+    pendingAnchor = 0;
     return persist(next, mono, completed);
   }
   Outcome cancel(uint64_t mono) {
@@ -176,6 +201,7 @@ public:
     // Completion wins at or after the deadline; incomplete cancellation is unrewarded.
     bool completed = advance(next, mono - observed);
     idle(next);
+    pendingAnchor = 0;
     return persist(next, mono, completed);
   }
 };
