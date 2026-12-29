@@ -51,7 +51,8 @@
   - [x] 2.4 hosted checks and synthetic Ant/Cat builds passed on [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31).
   - [ ] Verify 2.4 merge and main private build.
 - [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.
-- [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
+- [ ] Epic 4 — [A Living World](docs/tribal-redesign.md#epic-4--a-living-world): standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
+  - [ ] Queued workflow POC — [Evaluate Beads](docs/epic-4-beads-poc.md) after Epic 3 and authorization to start Epic 4. Keep the current backlog authoritative until the evaluation is complete.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
 - [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).
 See [approved design](docs/tribal-redesign.md) and [source-based art inventory](docs/art-inventory.md).
