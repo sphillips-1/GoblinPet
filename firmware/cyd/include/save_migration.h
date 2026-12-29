@@ -96,7 +96,7 @@ struct Store {
   virtual ~Store() = default;
 };
 enum class Result { Migrated, AlreadyMigrated, RolledBack, NoLegacy, InvalidLegacy,
-                    Unsupported, Conflict, IoError };
+                    Unsupported, Conflict, IoError, Selected };
 constexpr const char *legacyKeys[] = {"a", "b"};
 constexpr const char *backupKeys[] = {"mig-a", "mig-b"};
 constexpr const char *journalKey = "mig-j", *destinationKey = "tribe3";
@@ -133,19 +133,17 @@ inline void encodeJournal(uint8_t state, uint8_t seat, const uint8_t *a,
   put32(out + 16, get32(dest + envelopeSize - 4)); seal(out, journalSize);
 }
 
-// Run only in an explicit migration release. rollback=true never creates a
-// migration and never overwrites legacy data. Unknown or conflicting state
-// requires intervention. No caller should start gameplay on an error.
-inline Result run(Store &s, uint8_t seat, bool rollback = false) {
+// Read-only selection used by the live activation gate as well as migration.
+inline Result selectLegacy(Store &s, uint8_t seat, Bank (&banks)[2], int &selected) {
   if (seat != 1 && seat != 2) return Result::Conflict;
-  Bank banks[2]; Legacy status[2];
+  Legacy status[2];
   for (int i = 0; i < 2; ++i) {
     if (!readBank(s, legacyKeys[i], banks[i])) return Result::IoError;
     status[i] = inspect(banks[i], seat);
   }
   if (status[0] == Legacy::Future || status[1] == Legacy::Future) return Result::Unsupported;
   if (status[0] == Legacy::WrongSeat || status[1] == Legacy::WrongSeat) return Result::Conflict;
-  int selected = status[0] == Legacy::Valid ? 0 : -1;
+  selected = status[0] == Legacy::Valid ? 0 : -1;
   if (status[1] == Legacy::Valid) {
     if (selected < 0) selected = 1;
     else {
@@ -157,6 +155,17 @@ inline Result run(Store &s, uint8_t seat, bool rollback = false) {
   }
   if (selected < 0) return status[0] == Legacy::Absent && status[1] == Legacy::Absent
     ? Result::NoLegacy : Result::InvalidLegacy;
+
+  return Result::Selected;
+}
+
+// Run only in an explicit migration release. rollback=true never creates a
+// migration and never overwrites legacy data. Unknown or conflicting state
+// requires intervention. No caller should start gameplay on an error.
+inline Result run(Store &s, uint8_t seat, bool rollback = false) {
+  Bank banks[2]; int selected = -1;
+  Result selection = selectLegacy(s, seat, banks, selected);
+  if (selection != Result::Selected) return selection;
 
   uint8_t backups[2][backupSize], dest[envelopeSize], journal[journalSize], expected[journalSize];
   for (int i = 0; i < 2; ++i) encodeBackup(banks[i], backups[i]);

@@ -58,7 +58,7 @@ void digit(int x, int n) {
   }
 }
 
-bool update(uint32_t now, bool sleeping) {
+bool update(uint32_t now, bool sleeping, bool busy = false) {
   static ChargeEstimate charge;
   static uint32_t sampled, sum;
   static unsigned count;
@@ -79,7 +79,7 @@ bool update(uint32_t now, bool sleeping) {
     setBacklight(idle, charge.powered);
     return false;
   }
-  if (!idle || !charge.powered || utc <= 1700000000 || !localtime_r(&utc, &local)) {
+  if (busy || !idle || !charge.powered || utc <= 1700000000 || !localtime_r(&utc, &local)) {
     if (displayed >= 0) {
       displayed = -1;
       setBacklight(idle);

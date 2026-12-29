@@ -27,7 +27,7 @@ campMotion::Position positions[66];
 campMotion::Clock clock;
 int stride,rotation,departing,exitX,lastTotal;
 bool moving[capacity];
-void prepare(uint32_t now,bool hold=false){
+void prepare(uint32_t now,bool hold=false,bool chiefAway=false){
   using namespace life;
   lastFrame=now; count=0;
   live=!localCamp::blocked && localCamp::game.phase==tribe::Home;
@@ -80,7 +80,7 @@ void prepare(uint32_t now,bool hold=false){
   }
   // Pick a visible companion, favouring past friends but occasionally meeting others.
   source=-1; pal=partner=0;
-  if(!count)return;
+  if(!count || chiefAway)return;
   int actor=(now/8000)%(count+1);
   auto action=actor?walkers[actor-1].act:leader;
   if(action!=Chat && action!=Play && action!=Trick && action!=Work)return;

@@ -15,3 +15,5 @@ Both pets run the game locally and retain separate saves. Keep the existing Cat/
 ## Pass work forward
 
 Update the affected source document first. Summarize significant changes in the handoff with date, evidence, checks, remaining uncertainty and next action. Replace obsolete status and move durable rationale into decisions. Share through Git. Exclude raw chats, private logs, credentials, generated binaries and device state. Separate a successful hosted CI run, private compilation, signed deployment verification and hands-on testing in every handoff.
+
+Sean requires a clickable direct GitHub link whenever a specific pull request is mentioned in user-facing updates or project documentation, including handoffs. Use the verified PR URL, with the PR number as the link label (for example, [PR #22](https://github.com/sphillips-1/GoblinPet/pull/22)); do not substitute a branch, commit, or workflow-run URL for a PR link.

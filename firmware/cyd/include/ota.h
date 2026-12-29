@@ -122,14 +122,14 @@ inline void recoverNetwork(bool portalActive) {
   }
 }
 
-inline void serviceOta(bool connected, bool portalActive) {
+inline void serviceOta(bool connected, bool portalActive, bool allowHandle = true) {
   const bool enabled = otaProvisioned && connected && !portalActive;
   if (enabled != otaActive) {
     if (enabled) ArduinoOTA.begin();
     else ArduinoOTA.end();
     otaActive = enabled;
   }
-  if (otaActive) ArduinoOTA.handle();
+  if (otaActive && allowHandle) ArduinoOTA.handle();
 }
 
 }  // namespace cydOta

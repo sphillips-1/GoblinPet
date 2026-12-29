@@ -37,12 +37,12 @@ void finish(bool success){
     "\"bright\":%u,\"dim\":%u,\"idle\":%u,\"ota\":%d,\"attackVariants\":%u,\"bank\":%u,"
     "\"danger\":%u,\"captives\":%u,\"artFormat\":1,\"artWritten\":%u,\"animationLoaded\":%d,\"artReady\":%d,\"artRunning\":%u,\"artSelected\":%u,\"artPrevious\":%u,\"artPending\":%d,\"artFallback\":%d}",
     success?"true":"false",campSeat,localCamp::game.party(),!localCamp::blocked,
-    localCamp::game.phase,int(WiFi.RSSI()),care::imu,packs::ready,dimmed.load(),
+    int(localCamp::releasePhase()),int(WiFi.RSSI()),care::imu,packs::ready,dimmed.load(),
     idleClock::displayed,idleClock::batteryMv,(unsigned long)millis(),
     backlight.bright,backlight.dim,backlight.idleSeconds,cydOta::otaActive,variants,
     request[33]<tribe::slots?packs::banks[request[33]]:0,
     unsigned(localCamp::warning()?1:localCamp::event.phase==danger::Warning?0:localCamp::event.phase),
-    unsigned(localCamp::event.count),unsigned(artWritten),artAnimation::active.ant!=nullptr,artPack::ready,artPack::running.version,artPack::selected.current.version,
+    unsigned(localCamp::legacy()?localCamp::event.count:0),unsigned(artWritten),artAnimation::active.ant!=nullptr,artPack::ready,artPack::running.version,artPack::selected.current.version,
     artPack::selected.previous.version,artPack::pending,artPack::fallback);
   if(n>0 && n<512 && mac(block,n+16,block+n+16))peer.write(block+16,n+32);
   stop();

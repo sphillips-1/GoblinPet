@@ -87,9 +87,10 @@ void update(uint32_t now,int population){
   event=now%30000<9000 && surprise<4?surprise+1:0;
   if(event==1 && light!=2)event=4;
 #ifdef ARDUINO
+  if (!localCamp::legacy() && event==3) event=0;
   auto &shop = localCamp::merchant;
   bool wasPresent = shop.present;
-  shop.observe(now,event==3 && !localCamp::blocked && !localCamp::roster &&
+  shop.observe(now,event==3 && localCamp::legacy() && !localCamp::chiefScreen && !localCamp::blocked && !localCamp::roster &&
                localCamp::game.phase==tribe::Home && !localCamp::occupied() && !localCamp::warning());
   if (shop.present != wasPresent) localCamp::lastSecond=UINT32_MAX;
 #endif

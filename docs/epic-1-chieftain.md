@@ -45,8 +45,9 @@ character progression. Each device retains its already-selected chief.
 | 4. Duel and warleading | Solo and group combat with fixed enemy power, player-side stats/dice, passives, recovery without permanent losses, skull choice and aggregate health bars. | Deterministic host outcomes and restart/reward tests, existing leader/boss foreground regressions, chaotic native-screen previews. |
 | 5. Visual milestones and acceptance | Finite equipment/headgear visuals, permanent automatic growth beyond final visual tier, child-friendly touch and idle behavior. | Preserve recognized chief appearance and stable catalog IDs; owner-approved previews and authorized physical acceptance for both. |
 
-Milestones 2–5 are planned, not implemented. There is no player-facing change
-in milestone 1; it is compiled but not invoked by the LCD-2 firmware.
+Milestones 1 and 2 are implemented in source; milestones 3–5 remain planned.
+Milestone 2 introduces an explicit, one-way activation and training screen on
+Ant and Cat only. It has not been released.
 
 ## Milestone 1 persistence contract
 
@@ -69,7 +70,7 @@ gameplay level cap. Passive scaling and visible star tiers are not yet defined.
 
 Normal boot never initializes a missing record. A separate, deliberate
 first-activation flag allows initialization only against the verified archive;
-an existing valid record is reused. The future activation journal must prove
+an existing valid record is reused. The activation journal in milestone 2 proves
 when this flag is safe, including fresh-install handling and power loss
 between creation and activation. Missing/corrupt/unknown progressed records
 block instead of resetting. All transitions atomically persist and read back
@@ -87,14 +88,14 @@ seconds within a boot, trustworthy UTC seconds or zero if unknown. Checkpoint
 uses only monotonic elapsed; boot uses only a positive, trustworthy persisted
 and current UTC pair. Missing or backward time never creates offline credit;
 unsigned elapsed cannot wrap. Time while powered off may be uncredited when
-trust is unavailable. The clock adapter must validate continuity, extend
-millis wrap, checkpoint at a bounded wear-aware interval and before orderly
-sleep/OTA, and distinguish clock correction from genuine elapsed time.
+trust is unavailable. The milestone 2 clock adapter uses the ESP32 64-bit monotonic timer, checks UTC
+continuity, and checkpoints at a bounded wear-aware interval and before
+entering the bedtime display. OTA is unavailable while training.
 This milestone does not claim the physical RTC/NTP or Preferences behavior
 has been verified.
 
-Before activation, explicitly settle the legacy in-flight journey/battle/return,
-danger warning/attack/missing/rescue and saved OTA preflight semantics.
+Before activation, settle the legacy in-flight journey/battle/return,
+danger warning/attack/missing/rescue and nearby activity using legacy play.
 Do not silently cancel or reward legacy activities. Do not run legacy mutable
 a/b gameplay after committing migration. Preserve archive, Wi-Fi, OTA and
 other namespaces. Exact archetype confirmation, balance, and visual equipment
@@ -114,6 +115,57 @@ the audit and remaining checks.
 
 Use separate sequential chats/PRs for milestones 2–5, starting each by
 verifying GitHub main and the previous milestone PR. The next chat should
-implement only milestone 2 after confirming the preceding PR's status;
+implement only milestone 3 after confirming the preceding PR's status;
 carry this document and the handoff forward rather than replaying the chat.
 Merging and release still require separate explicit authorization.
+
+## Milestone 2 — live activation boundary and personal training
+
+* Start on verified main `44069026dfe387ca1be1eacb0889df431e7c707e` (PR #20).
+  Prior public [checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255542)
+  and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255583)
+  passed; [main build 52440344323](https://github.com/sphillips-1/GoblinPet/actions/runs/52440344323)
+  compiled both private images, skipping approval and deployments.
+* Before activation, the legacy game continues normally. **Chief** is offered
+  at Home only after actionable danger and nearby/merchant activity have
+  finished. The preview explains that old dungeon/shop play pauses; **Begin**
+  deliberately commits the migration. Back leaves all saves unchanged.
+  A new install establishes the original seat's pristine legacy record first.
+  A dormant initial warning with no scouts is not an actionable event.
+* The verified `chief-act1` Prepared/Active journal precedes migration writes
+  and binds seat, GVS3 destination CRC and exact danger bytes/presence.
+  The raw NVS adapter uses the same tribe namespace, checks types, errors,
+  lengths and commit results. Recovery resumes Prepared writes idempotently;
+  Active boot never recreates a missing chief. No legacy bank, archived
+  danger, old gold, scout class/missing bit, badges, care/friendship key or
+  provisioning key is altered by activation. After activation the legacy
+  mutable dungeon/shop/danger/nearby controllers are disabled. Existing
+  roster and idle camp care remain; new group/combat activities are later
+  milestones. This is a one-way handoff; do not flash earlier gameplay.
+* The landscape screen preserves Pipmere/Iriwick's existing art and name.
+  One large Train button begins a provisional five-minute session, Cancel
+  ends incomplete practice without reward, Back returns to camp without
+  canceling. While training the chief is away, no other chief activity or
+  care runs, and the camp button reads Training...; reopening shows a
+  countdown and progress bar. Completion automatically persists one practice
+  credit; power/stars/passive scaling are milestone 3, not fabricated here.
+* ESP32 monotonic microseconds supply elapsed time, independent of display
+  dimming and bedtime. UTC is usable only after an SNTP callback and two
+  seconds of continuity; corrections/backward time invalidate the anchor.
+  Boot waits at most 15 seconds for trust; if unavailable, only current
+  boot elapsed is credited and unprovable powered-off time is discarded.
+  Checkpoints persist every 15 seconds, at clock-trust changes, completion,
+  cancellation, and bedtime display transitions. A sudden loss with no
+  trusted UTC can lose up to one checkpoint interval of elapsed practice.
+  Display sleep is not deep sleep. There is no automatic repeat or negative
+  consequence for time offline.
+* Signed maintenance reports busy phase 4 during training, activation recovery
+  or nearby occupancy. The existing idle preflight rejects this phase, and
+  the device declines OTA handling while unsafe; identity, secret storage and
+  signed status remain available. A completed or canceled session is already
+  durable before OTA becomes available.
+
+Pre-release acceptance remains mandatory: physical touch/progress and existing
+art for both devices, backup review, NVS storage capacity and actual power
+loss at each journal step, offline/SNTP continuity and reboot, signed busy
+preflight, and no downgrade. This PR is not deployment authorization.

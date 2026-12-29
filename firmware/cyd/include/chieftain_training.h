@@ -1,6 +1,6 @@
 #pragma once
-// Epic 1 milestone 1: host-testable training/persistence core.
-// Not called by the live firmware until the migration/clock/UI handoff is ready.
+// Host-testable training/persistence core. The live activation controller
+// gates access on a committed archive and safe legacy handoff.
 #include "save_migration.h"
 
 namespace chieftain {
@@ -116,10 +116,10 @@ public:
   bool ready() const { return ready_; }
   const State &current() const { return state; }
 
-  // Explicit host-only activation simulation. A future live caller must
+  // The activation caller must
   // establish that legacy danger/other activity handoff is safe. Non-home
   // archived phases are not resolved or silently canceled by this milestone.
-  // allowInitialize is only for the explicitly verified first activation.
+  // allowInitialize is only for the explicitly verified prepared activation.
   // A normal boot must not turn a missing progressed record into a fresh chief.
   bool open(uint8_t deviceSeat, bool handoffReady, uint64_t mono, uint64_t utc = 0,
             bool allowInitialize = false) {
