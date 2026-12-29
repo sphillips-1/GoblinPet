@@ -1,5 +1,16 @@
 # Session handoff
 
+## 2026-12-29 · Durable activity recovery
+
+Based on main `392c953` after [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23).
+Kept the explicit activation journal, immutable archive and activity-tolerant
+OTA. Legacy timed phases now checkpoint at transitions and every 30 seconds.
+Version 2 of `ota-time1` adds a trusted UTC anchor and phase binding while
+reading version 1. Training reconciles delayed SNTP trust with monotonic time.
+See [save recovery](save-migration.md) for limits and downgrade precautions.
+Physical power-loss, NVS wear, clock and signed OTA acceptance remain pending.
+No device contact or release was authorized.
+
 ## 2026-12-29 · Activity-tolerant OTA
 
 Source baseline: verified main `9fd8833077af173787c70c07719017cd44d8ab41`

@@ -1,5 +1,30 @@
 # Epic 0 save migration contract
 
+## Durable activity recovery
+
+The activation journal, GVS3 archive and `chief1` remain unchanged on disk.
+`ota-time1` now also checkpoints legacy timed phases every 30 seconds and on
+binding changes. Its version 2 record binds the seat, save revision and digest,
+game and danger phases and danger digest. Version 1 checkpoints remain readable
+without an offline-time anchor. No legacy roster, danger or reward is rewritten
+by a timer checkpoint. A mismatched binding is stale and is never applied.
+
+After reboot, a matching checkpoint restores elapsed time. Once SNTP time has
+passed the continuity check, the device can credit time since the checkpoint,
+subtracting elapsed time already counted this boot. Missing or backward time
+earns no offline credit. A crash before the next checkpoint can lose up to
+30 seconds without trusted time. The existing rescue deadline still applies.
+Training uses the same delayed-trust principle and atomically writes its
+completion credit with the transition to idle. Legacy dungeon rewards and
+phase transitions remain in the same alternating save record.
+
+Authenticated OTA forces a checkpoint before app transfer regardless of healthy
+activity. Storage errors still block transfer. Do not downgrade to firmware
+that cannot read version 2 of `ota-time1`. Future new activities should use
+their own stable activity IDs, durable phase/reward transactions and versioned
+records bound to the immutable archive. The legacy revision/digest binding is
+not a general-purpose ID for new activities.
+
 The host-testable migration contract in `firmware/cyd/include/save_migration.h` is now consumed by the Epic 1.2 activation controller. No device has been migrated in development. Release requires owner authorization and physical power-loss validation.
 
 ## Legacy evidence

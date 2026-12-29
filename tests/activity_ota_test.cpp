@@ -44,6 +44,30 @@ int main(){
     // time known at checkpoint; normal play resumes using the original event.
     uint32_t rebootNow=100, phaseAt=rebootNow-elapsed.danger;
     assert(rebootNow-phaseAt==230000);
+    // Trusted time credits only the interval not already counted this boot.
+    assert(checkpoint(store,game,event,250000,100,20000,1700000000));
+    assert(restore(store,game,event,elapsed)==Restore::Restored && elapsed.utc==1700000000);
+    auto credited=elapsed;
+    creditOffline(credited,game,event,1700000030,10);
+    assert(credited.danger==250000 && credited.journey==0);
+    credited=elapsed; creditOffline(credited,game,event,1699999999,0);
+    assert(credited.danger==elapsed.danger);
+    credited=elapsed; creditOffline(credited,game,event,1700000001,2);
+    assert(credited.danger==elapsed.danger);
+    credited=elapsed; creditOffline(credited,game,event,UINT64_MAX,0);
+    assert(credited.danger==rescueMs);
+    credited=elapsed; credited.danger=rescueMs+1;
+    creditOffline(credited,game,event,1700000030,0);
+    assert(credited.danger==rescueMs+1);
+    // Existing v1 OTA records remain readable without an inferred UTC anchor.
+    auto modern=store.data[key];
+    auto &old=store.data[key]; old.resize(oldSize); old[4]=1; old[6]=old[7]=0;
+    seal(old.data(),oldSize);
+    assert(restore(store,game,event,elapsed)==Restore::Restored && !elapsed.utc);
+    store.data[key]=modern;
+    store.data[key][6]^=1; seal(store.data[key].data(),size);
+    assert(restore(store,game,event,elapsed)==Restore::Stale);
+    store.data[key]=modern;
     event.finish();
     assert(restore(store,game,event,elapsed)==Restore::Missing);
     // Every dungeon phase retains elapsed without touching phase, slot or gold.
@@ -55,6 +79,12 @@ int main(){
       assert(checkpoint(store,game,event,50,UINT32_MAX-100,0));
       assert(restore(store,game,event,elapsed)==Restore::Restored && elapsed.journey==151);
       assert(!memcmp(&game,&saved,sizeof game));
+      assert(checkpoint(store,game,event,500,0,0,1700000100));
+      assert(restore(store,game,event,elapsed)==Restore::Restored);
+      auto journey=elapsed; creditOffline(journey,game,event,1700000103,1);
+      assert(journey.journey==2500 && !journey.danger);
+      creditOffline(journey,game,event,UINT64_MAX,0);
+      assert(journey.journey==game.duration());
       assert(checkpoint(store,game,event,game.duration()+100,0,0));
       assert(restore(store,game,event,elapsed)==Restore::Restored && elapsed.journey==game.duration());
       ++game.revision; game.checksum=game.digest();

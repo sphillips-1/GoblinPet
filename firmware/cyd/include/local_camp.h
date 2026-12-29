@@ -12,6 +12,11 @@ chief_activation::Clock trainingClock;
 std::atomic<bool> syncedTime{false};
 bool chiefScreen = false, openingChief = false;
 uint64_t checkpointAt = 0, trustedUtc = 0;
+activity_ota::Elapsed pendingElapsed;
+activity_ota::Binding pendingBinding, lastActivityBinding;
+bool pendingActivityTime = false, activityCheckpointKnown = false;
+uint32_t activityCheckpointAt = 0;
+constexpr uint32_t activityCheckpointMs = 30000;
 const char *trainingMessage = "Ready to train";
 void timeSynced(struct timeval *) { syncedTime.store(true); }
 uint64_t monoSeconds() { return uint64_t(esp_timer_get_time()) / 1000000; }
@@ -94,6 +99,12 @@ bool loadEvent(){
     const uint32_t now = millis();
     started = now - elapsed.journey;
     phaseAt = now - elapsed.danger;
+    pendingElapsed = elapsed;
+    pendingBinding = activity_ota::binding(game,event);
+    pendingActivityTime = elapsed.utc != 0;
+    lastActivityBinding = pendingBinding;
+    activityCheckpointKnown = true;
+    activityCheckpointAt = now;
   }
   return true;
 }
@@ -116,6 +127,11 @@ void handleOutcome(chieftain::Outcome outcome, uint64_t mono) {
 }
 void checkpointTraining(bool force = false) {
   if (blocked || !trainingBusy()) return;
+  auto synced = activation.training.synchronize(monoSeconds(), trustedUtc);
+  if (synced != chieftain::Outcome::Rejected) {
+    handleOutcome(synced, monoSeconds());
+    if (blocked || !trainingBusy()) return;
+  }
   uint64_t mono = monoSeconds(), elapsed = mono - checkpointAt;
   if (force || chief_activation::checkpointDue(trainingLeft(), elapsed,
            bool(trustedUtc) != bool(activation.training.current().anchor)))
@@ -124,16 +140,46 @@ void checkpointTraining(bool force = false) {
 // Called on the game loop by ArduinoOTA's authenticated start callback,
 // before any application image bytes are written. No live action can run
 // during the synchronous update; never advance or cancel legacy rewards here.
+void recoverActivityTime();
 bool checkpointForOta() {
   if (!otaSafe()) return false;
   if (legacy()) {
     const uint32_t now = millis();
-    return activity_ota::checkpoint(archiveStorage,game,event,now,started,phaseAt);
+    trustedUtc = trainingClock.sample(monoSeconds(), uint64_t(time(nullptr)), syncedTime.load());
+    recoverActivityTime();
+    return activity_ota::checkpoint(archiveStorage,game,event,now,started,phaseAt,trustedUtc);
   }
   const uint64_t mono = monoSeconds();
   trustedUtc = trainingClock.sample(mono, uint64_t(time(nullptr)), syncedTime.load());
   checkpointTraining(true);
   return !blocked && activation.training.ready();
+}
+// A delayed SNTP response may establish offline time after the legacy timer
+// has already resumed. Never apply it to a different phase or roster.
+void recoverActivityTime() {
+  if (!pendingActivityTime) return;
+  if (!(pendingBinding == activity_ota::binding(game,event))) {
+    pendingActivityTime = false; return;
+  }
+  if (!trustedUtc) return;
+  auto credited = pendingElapsed;
+  activity_ota::creditOffline(credited,game,event,trustedUtc,monoSeconds());
+  started -= credited.journey - pendingElapsed.journey;
+  phaseAt -= credited.danger - pendingElapsed.danger;
+  pendingActivityTime = false;
+  activityCheckpointKnown = false; // persist the newly trusted anchor this tick
+}
+void checkpointLegacyActivity() {
+  if (!legacy() || blocked) return;
+  if (!activity_ota::timed(game,event)) { activityCheckpointKnown = false; return; }
+  auto current = activity_ota::binding(game,event);
+  uint32_t now = millis();
+  if (activityCheckpointKnown && current == lastActivityBinding &&
+      now - activityCheckpointAt < activityCheckpointMs) return;
+  if (!activity_ota::checkpoint(archiveStorage,game,event,now,started,phaseAt,trustedUtc)) {
+    blocked = true; lastSecond = UINT32_MAX; return;
+  }
+  lastActivityBinding = current; activityCheckpointAt = now; activityCheckpointKnown = true;
 }
 bool openChief(bool requested, uint64_t mono, uint64_t utc) {
   // Until successful Active publication, never return to legacy writes.
@@ -301,7 +347,7 @@ void tick() {
     // elapsed. Never invent powered-off time or wait forever for Wi-Fi.
     openChief(false, trustedUtc ? mono : 0, trustedUtc);
   }
-  if (!blocked && legacy()) updateDanger();
+  if (!blocked && legacy()) { recoverActivityTime(); updateDanger(); }
   if (chiefScreen && legacy() && !canActivate()) {
     chiefScreen = false; lastSecond = UINT32_MAX;
   }
@@ -360,6 +406,7 @@ void tick() {
     }
     if (changed && !commit(candidate)) blocked = true;
   }
+  checkpointLegacyActivity();
   unsigned seconds = blocked || game.phase == Home ? 0 :
       (game.duration() - min(game.duration(), uint32_t(millis()-started)) + 999)/1000;
   if(legacy() && event.phase==danger::Rescue) seconds=remaining;
