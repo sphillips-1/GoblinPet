@@ -103,7 +103,10 @@ to support the existing chief's combat and recovery during this milestone.
   [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52590255272).
   Owner merged the PR. The main private build passed with approval and OTA
   jobs skipped. No release was authorized.
-- [ ] 2.2 implementation, review, checks, PR and verified merge.
+- [x] 2.2 implementation, review and checks on [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29).
+  Code revision `184979b` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672574)
+  with 96.79% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672689).
+- [ ] 2.2 owner merge and verified main private build.
 - [ ] 2.3 implementation, review, checks, PR and verified merge.
 - [ ] 2.4 implementation, review, checks, PR and verified merge.
 - [ ] Integrated physical acceptance and separately authorized releases.
