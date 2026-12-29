@@ -29,3 +29,10 @@ gameplay activity, with synchronous checkpoint and verified restore. Incomplete
 activation or unhealthy storage remains unsafe. Legacy phase checkpoints
 are separate from immutable migration provenance; transient peer sessions
 reconnect after reboot. No new provisioning, King or server gameplay.
+
+Legacy timed phases now persist elapsed checkpoints on transitions and at
+30-second intervals, as well as before authenticated OTA. The versioned
+checkpoint is bound to the current save and danger state. Trusted UTC can
+recover elapsed time across a restart without counting this boot twice.
+Personal training likewise retains its anchor until delayed clock trust can
+be evaluated. See [save migration](save-migration.md) for recovery limits.

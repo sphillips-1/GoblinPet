@@ -118,6 +118,27 @@ int main() {
   Session repeat(clock);
   assert(repeat.open(1, true, 0, 100001) && repeat.current().practice == 1);
 
+  // Late SNTP synchronization credits offline time once, even after a
+  // monotonic checkpoint in this boot.
+  Memory delayed = fixture(1); Session firstDelayed(delayed);
+  assert(firstDelayed.open(1, true, 0, 0, true));
+  assert(firstDelayed.start(120, true, 0, 5000) == Outcome::Saved);
+  Session late(delayed);
+  assert(late.open(1, true, 100));
+  assert(late.checkpoint(110) == Outcome::Saved);
+  assert(late.synchronize(120, 5040) == Outcome::Saved);
+  assert(late.current().remaining == 80);
+  assert(late.synchronize(121, 5041) == Outcome::Rejected);
+  assert(late.remainingAt(130) == 70);
+  assert(late.checkpoint(200, 5120) == Outcome::Completed && late.current().practice == 1);
+  Memory reverse = fixture(2); Session beforeReverse(reverse);
+  assert(beforeReverse.open(2, true, 0, 0, true));
+  assert(beforeReverse.start(120, true, 0, 5000) == Outcome::Saved);
+  Session backwards(reverse);
+  assert(backwards.open(2, true, 100));
+  assert(backwards.synchronize(110, 4990) == Outcome::Saved);
+  assert(backwards.current().remaining == 110 && !backwards.current().anchor);
+
   // Power loss after durable initialization, start, checkpoint, completion, or cancel.
   for (int stage = 0; stage < 5; ++stage) {
     Memory m = fixture(2); auto original = m.data; Session s(m);

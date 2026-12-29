@@ -4,6 +4,13 @@
 
 This is the **device-side** GoblinPet project. Ant and Cat run their own game and saves. The M920 is only a **trusted build/deployment runner**, not a game server.
 
+Healthy active gameplay remains eligible for authenticated application OTA.
+The firmware checkpoints legacy phases or training before accepting image data.
+Legacy checkpoints are also written on phase binding changes and every 30
+seconds. A checkpoint failure aborts the update. See [save recovery](save-migration.md)
+for version compatibility and offline clock limits. Do not downgrade across
+checkpoint format versions.
+
 - **Trunk based:** PRs target `main`; every push to main queues a shared private build. Manual workflow dispatch can select both, Ant or Cat, never an arbitrary SHA or external source checkout.
 - **One release approval:** by default, a main push builds only. An authorized maintainer selects `main` in Actions, checks `approve_release`, and runs the workflow; the already validated same-SHA bundle is reused. On plans supporting required reviewers for private repositories, opt into the native single approval gate below to queue approval automatically after every main build.
 - After approval, `Deploy Ant` and `Deploy Cat` have the same prerequisites and no dependency on one another. With one M920 runner they queue serially; additional identically labelled trusted runners with shared private storage can run them simultaneously.

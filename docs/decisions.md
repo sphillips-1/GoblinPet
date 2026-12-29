@@ -49,3 +49,11 @@ canceled activity to deploy. Keep the approval and authenticated identity/save/
 artwork checks. Make a verified game checkpoint at the authenticated app OTA
 boundary, resume from the durable state on reboot, and fail closed on unsafe
 storage/maintenance. This supersedes the previous idle-game restriction.
+# Durable activity recovery
+
+Keep the explicit activation journal, immutable archive and independent
+training record. Extend the existing OTA checkpoint rather than introducing
+competing live-save banks for legacy gameplay. Periodic checkpoints bound
+restart loss when UTC is unavailable. Trusted UTC is reconciled with monotonic
+boot time once, and stale bindings never award progress. New activities should
+receive stable IDs and atomic phase/reward records when implemented.
