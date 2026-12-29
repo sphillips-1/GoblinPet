@@ -1,5 +1,6 @@
 #include "rescue.h"
 #include "activity_ota.h"
+#include "warband.h"
 // Included by camp_client.cpp after the shared display and input declarations.
 // All local storage and TFT work runs on the loop task, sharing one SPI bus.
 namespace localCamp {
@@ -17,9 +18,11 @@ CombatMenu combatMenu = CombatMenu::None;
 // Menus are transient. Only a confirmed choice writes the save.
 enum class CircleMenu { None, Root, Pick, Role, Confirm, Detail, Manage,
                         Follower, FollowerRole, FollowerConfirm,
-                        FightMode, FightDifficulty, BattleView, More, Care };
+                        FightMode, FightDifficulty, BattleView, More, Care,
+                        TribalDifficulty, TribalView };
 CircleMenu circleMenu = CircleMenu::None;
 bool circleWar = false;
+bool circleRecruit = false, circleRecruitFromPick = false;
 unsigned circlePosition = 0;
 int circleFollower = -1;
 inner_circle::Archetype circleRole = inner_circle::Archetype::Unchosen;
@@ -95,6 +98,17 @@ bool combatView() {
     return a==chieftain::Activity::Duel || a==chieftain::Activity::Warleading;
   }
   return circleMenu==CircleMenu::None && activation.training.current().battling();
+}
+bool tribalView() {
+  return chiefScreen && !blocked && circleMenu==CircleMenu::TribalView &&
+    activation.training.tribalState().phase==tribal_combat::Phase::Fighting;
+}
+bool canTribal() {
+  if (saveMode!=chief_activation::Mode::Active || activation.training.anyBusy() ||
+      activation.training.tribalBusy()) return false;
+  const auto &r=activation.training.current().circle;
+  for (auto slot:r.followers) if (slot==inner_circle::vacant) return false;
+  return true;
 }
 unsigned combatLeader() { return circleMenu==CircleMenu::BattleView ? circlePosition : 0; }
 uint32_t started = 0, lastSecond = UINT32_MAX;
@@ -215,10 +229,10 @@ int nextEntourage(int from, int direction) {
   return -1;
 }
 bool hasEntourage(unsigned leader) {
-  return activation.training.groupCount(leader)!=0;
+  return warband::project(activation.training,leader).population>1;
 }
 bool leaderAvailable(unsigned leader) {
-  if (leader>=4 || activation.training.leaderBusy(leader)) return false;
+  if (leader>=4 || activation.training.tribalBusy() || activation.training.leaderBusy(leader)) return false;
   if (!leader) return true;
   const auto slot=activation.training.current().circle.followers[leader-1];
   return slot!=inner_circle::vacant && !activation.training.occupiedSlot(slot);
@@ -252,6 +266,7 @@ void selectCirclePosition(unsigned position) {
   const auto &roster=activation.training.current().circle;
   circlePosition=position;
   circleFollower=-1; circleRole=Archetype::Unchosen;
+  circleRecruit=circleRecruitFromPick=false;
   circleRoleFromManage=false;
   if (circlePosition && trainingBusy() &&
       roster.followers[circlePosition-1]==inner_circle::vacant) {
@@ -284,10 +299,16 @@ void circleCommand(const char *action, uint64_t mono) {
     }
     else if (circleMenu==CircleMenu::More) circleMenu=CircleMenu::Manage;
     else if (circleMenu==CircleMenu::Care || circleMenu==CircleMenu::Follower) circleMenu=CircleMenu::More;
-    else if (circleMenu==CircleMenu::BattleView || circleMenu==CircleMenu::FightMode)
+    else if (circleMenu==CircleMenu::BattleView || circleMenu==CircleMenu::FightMode ||
+             circleMenu==CircleMenu::TribalView)
       circleMenu=CircleMenu::Manage;
-    else if (circleMenu==CircleMenu::FightDifficulty) circleMenu=CircleMenu::FightMode;
+    else if (circleMenu==CircleMenu::FightDifficulty || circleMenu==CircleMenu::TribalDifficulty)
+      circleMenu=CircleMenu::FightMode;
     else if (circleMenu==CircleMenu::Confirm) circleMenu=CircleMenu::Role;
+    else if (circleMenu==CircleMenu::Role && circleRecruit) {
+      circleMenu=circleRecruitFromPick ? CircleMenu::Pick : CircleMenu::Detail;
+      circleRecruit=circleRecruitFromPick=false;
+    }
     else if (circleMenu==CircleMenu::Role && circleRoleFromManage) {
       circleRoleFromManage=false; circleMenu=CircleMenu::More;
     }
@@ -302,6 +323,12 @@ void circleCommand(const char *action, uint64_t mono) {
     selectCirclePosition(unsigned(action[2]-'0'));
     return;
   }
+  if ((circleMenu==CircleMenu::Pick || circleMenu==CircleMenu::Detail) &&
+      !strcmp(action,"icrecruit") && activation.training.canAppointRecruit(circlePosition)) {
+    circleRecruitFromPick=circleMenu==CircleMenu::Pick;
+    circleRecruit=true; circleMenu=CircleMenu::Role;
+    return;
+  }
   if (circleMenu==CircleMenu::Pick) {
     if (!strcmp(action,"icprev")) circleFollower=nextCircleFollower(circleFollower,-1);
     else if (!strcmp(action,"icnext")) circleFollower=nextCircleFollower(circleFollower,1);
@@ -313,16 +340,24 @@ void circleCommand(const char *action, uint64_t mono) {
   if (circleMenu==CircleMenu::Role && strlen(action)==4 && !strncmp(action,"icr",3) &&
       action[3]>='1' && action[3]<='4') {
     auto role=Archetype(action[3]-'0');
-    if (circlePosition ? !appointmentRoleAvailable(role,circleFollower) :
+    if (circleRecruit ? !inner_circle::validArchetype(role) :
+        circlePosition ? !appointmentRoleAvailable(role,circleFollower) :
         role!=Archetype::Unchosen && roster.roles[0]!=Archetype::Unchosen) return;
+    if (circleRecruit) for (auto used:roster.roles) if (used==role) return;
     circleRole=role; circleMenu=CircleMenu::Confirm;
     return;
   }
   if (circleMenu==CircleMenu::Confirm && !strcmp(action,"icx")) {
-    auto result=circlePosition ? activation.training.appoint(circlePosition,circleFollower,circleRole,true)
+    auto result=circleRecruit ? activation.training.appointRecruit(circlePosition,circleRole,true) :
+                circlePosition ? activation.training.appoint(circlePosition,circleFollower,circleRole,true)
                                : activation.training.chooseChief(circleRole,true);
     handleOutcome(result,mono);
     if (result==chieftain::Outcome::Saved) {
+      if (circleRecruit) {
+        circleRecruit=circleRecruitFromPick=false;
+        selectCirclePosition(circlePosition);
+        return;
+      }
       if (circleDirect && circlePosition) selectCirclePosition(circlePosition);
       else circleMenu=circleRoleFromManage ? CircleMenu::More : CircleMenu::Root;
       circleRoleFromManage=false;
@@ -335,6 +370,8 @@ void circleCommand(const char *action, uint64_t mono) {
     } else if (!strcmp(action,"icfight") &&
                leaderAvailable(circlePosition)) {
       circleMenu=CircleMenu::FightMode;
+    } else if (!strcmp(action,"ictribview") && activation.training.tribalBusy()) {
+      circleMenu=CircleMenu::TribalView;
     } else if (!strcmp(action,"icview") &&
                (activation.training.leaderActivity(circlePosition)==chieftain::Activity::Duel ||
                 activation.training.leaderActivity(circlePosition)==chieftain::Activity::Warleading)) {
@@ -376,9 +413,24 @@ void circleCommand(const char *action, uint64_t mono) {
     return;
   }
   if (circleMenu==CircleMenu::FightMode) {
-    if (!strcmp(action,"icduel") || (!strcmp(action,"icwar") && hasEntourage(circlePosition))) {
+    if (!strcmp(action,"ictribal") && canTribal()) circleMenu=CircleMenu::TribalDifficulty;
+    else if (!strcmp(action,"icduel") || (!strcmp(action,"icwar") && hasEntourage(circlePosition))) {
       circleWar=!strcmp(action,"icwar"); circleMenu=CircleMenu::FightDifficulty;
     }
+    return;
+  }
+  if (circleMenu==CircleMenu::TribalDifficulty) {
+    unsigned skulls=!strcmp(action,"iceasy") ? 1 : !strcmp(action,"ichard") ? 2 :
+                    !strcmp(action,"icdead") ? 3 : 0;
+    if (!skulls || !canTribal()) return;
+    checkpointTraining(true);
+    if (blocked) return;
+    mono=monoSeconds();
+    uint16_t power[4];
+    for (unsigned i=0;i<4;++i) power[i]=warband::project(activation.training,i).power;
+    auto result=activation.training.startTribal(power,skulls,1+esp_random()%6,true,mono,trustedUtc);
+    handleOutcome(result,mono);
+    if (result==chieftain::Outcome::Saved) circleMenu=CircleMenu::TribalView;
     return;
   }
   if (circleMenu==CircleMenu::FightDifficulty) {
@@ -428,7 +480,9 @@ void checkpointTraining(bool force = false) {
   }
   uint64_t elapsed = mono - checkpointAt;
   uint32_t nearest=UINT32_MAX;
-  for (unsigned leader=0;leader<4;++leader)
+  if (activation.training.tribalBusy())
+    nearest=activation.training.tribalRemainingAt(mono);
+  else for (unsigned leader=0;leader<4;++leader)
     if (activation.training.leaderBusy(leader)) nearest=min(nearest,leaderLeft(leader));
   constexpr uint32_t circleCheckpointSeconds=60;
   if (force || !nearest || elapsed>=circleCheckpointSeconds ||
@@ -549,13 +603,16 @@ void describe(Player &p, unsigned seconds) {
         add("ic2", "LIEUTENANT 2"); add("ic3", "LIEUTENANT 3");
       } else if (circleMenu == CircleMenu::Pick) {
         add("icprev", "PREVIOUS"); add("icpick", "SELECT SCOUT"); add("icnext", "NEXT");
+        if (activation.training.canAppointRecruit(circlePosition)) add("icrecruit","RECRUIT LEADER");
+      } else if (circleMenu == CircleMenu::Detail) {
+        if (activation.training.canAppointRecruit(circlePosition)) add("icrecruit","RECRUIT LEADER");
       } else if (circleMenu == CircleMenu::Role) {
         constexpr const char *actions[] = {"icr1","icr2","icr3","icr4"};
         constexpr const char *labels[] = {"MELEE","RANGED","STEALTH","MAGIC"};
         for (unsigned i=0;i<4;++i) {
           bool used=false;
           for (auto role : roster.roles) used |= unsigned(role)==i+1;
-          if (!used && (!circlePosition || appointmentRoleAvailable(inner_circle::Archetype(i+1),circleFollower)))
+          if (!used && (circleRecruit || !circlePosition || appointmentRoleAvailable(inner_circle::Archetype(i+1),circleFollower)))
             add(actions[i], labels[i]);
         }
       } else if (circleMenu == CircleMenu::Confirm || circleMenu == CircleMenu::FollowerConfirm)
@@ -566,6 +623,7 @@ void describe(Player &p, unsigned seconds) {
           if (hasEntourage(circlePosition)) add("icmentor", "MENTOR");
           add("icfight", "FIGHT");
         } else {
+          if (activation.training.tribalBusy()) add("ictribview","VIEW TRIBE");
           auto activity=activation.training.leaderActivity(circlePosition);
           if (activity==chieftain::Activity::Training || activity==chieftain::Activity::Mentoring)
             add("iccancel", "CANCEL");
@@ -575,7 +633,7 @@ void describe(Player &p, unsigned seconds) {
         add("icmore", "MORE");
       } else if (circleMenu == CircleMenu::More) {
         if (hasEntourage(circlePosition)) add("icpeople", "ENTOURAGE");
-        if (leaderAvailable(circlePosition))
+        if (leaderAvailable(circlePosition) && !inner_circle::isRecruit(circleFollower))
           add("iccare", "CARE");
         if (!circlePosition) {
           if (roster.roles[0]==inner_circle::Archetype::Unchosen && !trainingBusy())
@@ -587,7 +645,8 @@ void describe(Player &p, unsigned seconds) {
       } else if (circleMenu == CircleMenu::FightMode) {
         add("icduel","DUEL");
         if (hasEntourage(circlePosition)) add("icwar","BATTLE");
-      } else if (circleMenu == CircleMenu::FightDifficulty) {
+        if (canTribal()) add("ictribal","TRIBAL");
+      } else if (circleMenu == CircleMenu::FightDifficulty || circleMenu == CircleMenu::TribalDifficulty) {
         add("iceasy","EASY"); add("ichard","HARD"); add("icdead","DEADLY");
       } else if (circleMenu == CircleMenu::Follower) {
         add("icprev","PREVIOUS");
@@ -731,6 +790,7 @@ void tick() {
   }
   checkpointTraining();
   if (circleMenu==CircleMenu::BattleView && !combatView()) circleMenu=CircleMenu::Manage;
+  if (circleMenu==CircleMenu::TribalView && !tribalView()) circleMenu=CircleMenu::Manage;
   mono = monoSeconds();
   if (!blocked && !openingChief && validCommand) {
     if (chiefScreen && !legacy() && circleMenu!=CircleMenu::None) {

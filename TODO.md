@@ -49,8 +49,12 @@
   - [x] 2.3 archetype combat and passive abilities: [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52610090622) passed without OTA.
   - [x] 2.4 Inner Circle camp UI, visuals and integration source and native renderer tests.
   - [x] 2.4 hosted checks and synthetic Ant/Cat builds passed on [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31).
-  - [ ] Verify 2.4 merge and main private build.
-- [ ] Epic 3 — Rise of the Tribe: four collective warbands, auto recruitment, group/tribal combat, camp evolution.
+  - [x] [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31) merged. Verify the main private build separately.
+- [ ] Epic 3 — [Rise of the Tribe](docs/epic-3-rise-of-the-tribe.md): four collective warbands, auto recruitment, group/tribal combat, camp evolution.
+  - [x] Source for collective recruitment, tribal combat persistence and bounded camp/battle scenes.
+  - [ ] Host checks, coverage and synthetic Ant/Cat builds.
+  - [ ] PR review and main private build after merge.
+  - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
 - [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).

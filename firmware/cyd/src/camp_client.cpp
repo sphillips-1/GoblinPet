@@ -38,6 +38,7 @@ extern "C" {
 
 #include "local_tribe.h"
 #include "chieftain_nvs.h"
+#include "warband.h"
 #include "chieftain_sprite.h"
 #include <esp_timer.h>
 #include <esp_sntp.h>
@@ -514,8 +515,11 @@ void paintRaid() {
 #include "local_camp.h"
 #include "clearing.h"
 #include "inner_circle_camp.h"
+#include "warband_camp.h"
 
 circleCamp::Scene circleScene;
+warbandCamp::Scene warbandScene;
+const uint16_t *warbandSprites[4]={};
 bool circleSceneReady=false;
 const uint16_t *circleSprites[4]={};
 int careLeaderTouch=-1;
@@ -526,6 +530,7 @@ void dungeonParty::prepare(Formation &party) {
 
 #include "dungeon_scouts.h"
 #include "chieftain_combat_scene.h"
+#include "tribal_scene.h"
 #include "chieftain_panel.h"
 #include "inner_circle_panel.h"
 #include "rescue_scene.h"
@@ -993,26 +998,40 @@ void drawScene(int availableHeight, bool fullScene) {
   if(clearing::live) clearing::walk(care::cx,care::cy,
     care::dragging?care::selected:-1,care::motion.fall!=0);
   const bool circleVisible=clearing::live && localCamp::saveMode==chief_activation::Mode::Active;
+  const bool tribalAway=circleVisible && localCamp::activation.training.tribalBusy();
   if (circleVisible) {
     const auto &session=localCamp::activation.training;
     const auto &roster=session.current().circle;
     circleCamp::Leader leaders[4];
     const uint32_t now=millis();
+    unsigned recruits[4]={};
+    uint64_t earned=0;
     for (unsigned i=0;i<4;++i) {
+      const auto band=warband::project(session,i);
+      recruits[i]=band.recruits;
+      earned=chieftain::sumPractice(earned,band.practice);
+      const int bandId=circleCamp::roleScoutId(roster.roles[i],40);
+      warbandSprites[i]=nullptr;
+      if (bandId>=40 && bandId<58) {
+        const auto &clip=clearing::clips[bandId-40];
+        if (clip.frames && clip.count>0) warbandSprites[i]=clip.frames[(now/100)%clip.count];
+      }
       const int slot=i ? (roster.followers[i-1]==inner_circle::vacant ? -1 : int(roster.followers[i-1])+1) : 0;
       leaders[i].slot=slot;
       leaders[i].role=roster.roles[i];
       leaders[i].activity=session.leaderActivity(i);
       leaders[i].progress=session.leaderProgressAt(i,localCamp::monoSeconds());
       circleSprites[i]=nullptr;
-      if (i && slot>0 && slot<=tribe::slots) {
-        const int id=circleCamp::roleScoutId(roster.roles[i],localCamp::game.scouts[slot-1]&~tribe::lost);
+      if (i && slot>0) {
+        const int fallback=slot<=tribe::slots ? localCamp::game.scouts[slot-1]&~tribe::lost : 40;
+        const int id=circleCamp::roleScoutId(roster.roles[i],fallback);
         if (id>=40 && id<58) {
           const auto &clip=clearing::clips[id-40];
           if (clip.frames && clip.count>0) circleSprites[i]=clip.frames[(now/100)%clip.count];
         }
       }
     }
+    warbandScene.prepare(now,recruits,earned);
     circleScene.prepare(now,leaders,care::cx,care::cy,clearing::stride,!circleSceneReady);
   }
   circleSceneReady=circleVisible;
@@ -1079,6 +1098,7 @@ void drawScene(int availableHeight, bool fullScene) {
 #ifdef LOCAL_CAMP
     if (y >= actionTop) continue;
     life::landscape(row,y);
+    if (circleVisible && !attack) warbandScene.paintScenery(row,y,life::art::data);
     if(attack) defense::paint(row,y,elapsed);
     else {
 #else
@@ -1105,7 +1125,7 @@ void drawScene(int availableHeight, bool fullScene) {
         care::rotate(sx,sy,care::motion.fall);
         sx+=care::cx; sy+=pivot;
       }
-      if (!chiefAway || circleVisible) {
+      if (!chiefAway || (circleVisible && !tribalAway)) {
         auto c=equipped.pixel(sx,sy);
         if (chiefAway && c!=petTransparent) c=uint16_t(((c & 0xf7de)>>1)|0x2104);
         if(c!=petTransparent) pixel=c;
@@ -1121,8 +1141,10 @@ void drawScene(int availableHeight, bool fullScene) {
       row[x - startX] = pixel;
     }
 #ifdef LOCAL_CAMP
+    if (circleVisible && !tribalAway) warbandScene.paint(row,y,warbandSprites);
     clearing::paint(row,y,anim6::scout);
-    if (circleVisible) circleScene.paint(row,y,circleSprites);
+    if (circleVisible && !tribalAway) circleScene.paint(row,y,circleSprites);
+    if (circleVisible) warbandScene.paintTier(row,y);
     if (!chiefAway) {
       if(interlude::scene==interlude::Quiet) life::effects(row,y);
       else interlude::paint(row,y);
@@ -1205,8 +1227,9 @@ const uint16_t *circlePortraitScout(unsigned pos) {
   if (!pos || pos>=4) return nullptr;
   const auto &roster=localCamp::activation.training.current().circle;
   const int slot=roster.followers[pos-1];
-  if (slot<0 || slot>=tribe::slots) return nullptr;
-  const int id=circleCamp::roleScoutId(roster.roles[pos],localCamp::game.scouts[slot]&~tribe::lost);
+  if (slot<0 || (slot>=tribe::slots && !inner_circle::isRecruit(slot))) return nullptr;
+  const int fallback=slot<tribe::slots ? localCamp::game.scouts[slot]&~tribe::lost : 40;
+  const int id=circleCamp::roleScoutId(roster.roles[pos],fallback);
   if (id<40 || id>=58) return nullptr;
   const auto &clip=clearing::clips[id-40];
   return clip.frames && clip.count>0 ? clip.frames[(millis()/100)%clip.count] : nullptr;
@@ -1275,10 +1298,18 @@ void drawCirclePanel(const Player &player) {
         case chieftain::Activity::DuelRecovery:
         case chieftain::Activity::WarRecovery: help="RESTING"; break;
         default: {
+          if (session.tribalBusy()) {
+            help=session.tribalState().phase==tribal_combat::Phase::Recovering
+              ? "TRIBE RESTING" : "TRIBAL BATTLE";
+            break;
+          }
           const auto result=session.leaderResult(pos);
-          help=result==chieftain::CombatResult::DuelWon || result==chieftain::CombatResult::WarWon
-            ? "VICTORY" : result==chieftain::CombatResult::DuelLost || result==chieftain::CombatResult::WarLost
-            ? "RETURNED SAFELY" : "READY";
+          const auto band=warband::project(session,pos);
+          const char *status=result==chieftain::CombatResult::DuelWon || result==chieftain::CombatResult::WarWon
+            ? "WON" : result==chieftain::CombatResult::DuelLost || result==chieftain::CombatResult::WarLost
+            ? "SAFE" : "READY";
+          snprintf(hint,sizeof hint,"%u GOBLINS PWR %u %s",band.population,unsigned(band.power),status);
+          help=hint;
           break;
         }
       }
@@ -1324,9 +1355,12 @@ void drawCirclePanel(const Player &player) {
       title=position; role=roster.roles[pos]; line=circleRoleName(role);
       if (localCamp::trainingBusy()) help="WAIT FOR ACTIVITIES";
       else if (role==inner_circle::Archetype::Unchosen)
-        help=roster.roles[0]==inner_circle::Archetype::Unchosen ? "CHOOSE CHIEF FIRST" : "TRAIN SCOUTS FIRST";
+        if (roster.roles[0]==inner_circle::Archetype::Unchosen) help="CHOOSE CHIEF FIRST";
+        else if (localCamp::activation.training.canAppointRecruit(pos)) help="RECRUIT AVAILABLE";
+        else { snprintf(hint,sizeof hint,"CHIEF PRACTICE %u",25*pos); help=hint; }
       else if (pos) {
-        snprintf(hint,sizeof hint,"SCOUT %02d",localCamp::circleFollower+1); help=hint;
+        if (inner_circle::isRecruit(localCamp::circleFollower)) help="RECRUITED LEADER";
+        else { snprintf(hint,sizeof hint,"SCOUT %02d",localCamp::circleFollower+1); help=hint; }
       } else help="YOUR CHIEFTAIN";
       break;
     default: break;
@@ -1399,6 +1433,15 @@ void drawChiefCombat(uint32_t now, bool entry) {
   party.advance(true,244);
   const unsigned left=localCamp::leaderLeft(leader), pct=session.leaderProgressAt(leader,localCamp::monoSeconds());
   const auto role=session.current().circle.roles[leader];
+  warbandCombatScene::Group recruits;
+  if (group) {
+    recruits.count=warband::project(session,leader).recruits;
+    const int id=circleCamp::roleScoutId(role,40);
+    if (id>=40 && id<58) {
+      const auto &clip=clearing::clips[id-40];
+      if (clip.frames && clip.count>0) recruits.frame=clip.frames[(now/100)%clip.count];
+    }
+  }
   const bool ranged=role==inner_circle::Archetype::Unchosen ? campSeat==1 : role==inner_circle::Archetype::Ranged;
   const chiefScene::Frame frame(group,ranged,now,pct,left,combat,role);
   const uint16_t *scout=nullptr;
@@ -1418,9 +1461,39 @@ void drawChiefCombat(uint32_t now, bool entry) {
   screen.startWrite();
   for (int y=0;y<240;++y) {
     chiefScene::paint(row,y,frame,party,sprite,petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
-                       campSeat==2?24:petIdleCenterX,leaderName,localCamp::chiefEquipment(),scout,leader!=0);
+                       campSeat==2?24:petIdleCenterX,leaderName,localCamp::chiefEquipment(),scout,leader!=0,
+                       group ? &recruits : nullptr);
     screen.pushImage(0,y,320,1,row);
   }
+  screen.endWrite();
+  chiefFrameAt=now;
+}
+void drawTribalCombat(uint32_t now) {
+  const auto &session=localCamp::activation.training;
+  const auto &state=session.tribalState();
+  tribalScene::Frame frame;
+  frame.fight=state.fight;
+  frame.ms=now;
+  frame.left=session.tribalRemainingAt(localCamp::monoSeconds());
+  const unsigned duration=tribal_combat::fightSeconds(state.fight.skulls);
+  frame.progress=duration ? unsigned(uint64_t(duration-min(duration,frame.left))*100/duration) : 0;
+  tribalScene::Art art;
+  art.chief=petArt[(now/100)%15];
+  art.width=petArtWidth; art.height=petArtHeight;
+  art.idleHeight=petIdleHeight; art.idleFeet=petIdleFeet;
+  art.center=campSeat==2?24:petIdleCenterX;
+  art.equipment=localCamp::chiefEquipment();
+  for (unsigned i=0;i<4;++i) {
+    frame.population[i]=warband::project(session,i).population;
+    const int id=circleCamp::roleScoutId(session.current().circle.roles[i],40);
+    if (id>=40 && id<58) {
+      const auto &clip=clearing::clips[id-40];
+      if (clip.frames && clip.count>0) art.leaders[i]=clip.frames[(now/100)%clip.count];
+    }
+  }
+  uint16_t row[320];
+  screen.startWrite();
+  for (int y=0;y<240;++y) { frame.paint(row,y,art); screen.pushImage(0,y,320,1,row); }
   screen.endWrite();
   chiefFrameAt=now;
 }
@@ -1573,6 +1646,7 @@ void render() {
     portraitHeight = 0;
     clearing::live = false;
     infoPages = 1; infoPage = 0;
+    if (localCamp::tribalView()) { drawTribalCombat(millis()); return; }
     if (localCamp::combatView()) {
       // On timer redraws keep the current swarm positions; entering from camp
       // or after a boot starts the same immutable roster again.
@@ -1781,7 +1855,8 @@ int touchTarget() {
     if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
-    if (circleSceneReady && !care::down && !care::menu && !care::dragging) {
+    if (circleSceneReady && !localCamp::activation.training.tribalBusy() &&
+        !care::down && !care::menu && !care::dragging) {
       const int leader=circleScene.hit(x,y);
       if (leader>=0) {
         // Keep the chief's existing pet/lift gestures. A short stationary
@@ -1804,7 +1879,7 @@ int touchTarget() {
 #endif
   const auto &player = snapshot.player;
 #ifdef LOCAL_CAMP
-  if (localCamp::combatView()) {
+  if (localCamp::combatView() || localCamp::tribalView()) {
     return pixelUi::Rect{84,198,152,38}.contains(portraitX,portraitY) ? 0 : noActionTarget;
   }
   if (localCamp::chiefScreen && localCamp::circleMenu!=localCamp::CircleMenu::None) {
@@ -1820,7 +1895,7 @@ int touchTarget() {
   }
 #endif
 #ifdef LOCAL_CAMP
-  if(localCamp::chiefScreen && !localCamp::legacy() && !localCamp::combatView()) {
+  if(localCamp::chiefScreen && !localCamp::legacy() && !localCamp::combatView() && !localCamp::tribalView()) {
     const int hit=chiefPanel::hit(portraitX,portraitY,player.count);
     return hit<0?noActionTarget:hit;
   }
@@ -2203,6 +2278,10 @@ void loop() {
       lastIdleFrame = now;
     }
 #ifdef LOCAL_CAMP
+    else if (localCamp::tribalView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
+             now-chiefFrameAt>=120) {
+      drawTribalCombat(now);
+    }
     else if (localCamp::combatView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
              now-chiefFrameAt>=120) {
       drawChiefCombat(now, !chiefFrameAt || now-chiefFrameAt>500);

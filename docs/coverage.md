@@ -16,6 +16,14 @@ In addition, each measured Python module must have at least 80% line coverage an
 
 ## Scope and limitations
 
+Epic 3 adds required host coverage for collective warband projections,
+recruitment and tribal combat state. The tribal session regression exercises
+save migration and recovery. Camp, warband combat and tribal scanline
+fixtures also run on every PR. As with the existing combat renderer
+regressions, they compile without coverage instrumentation so display-only
+art dependencies do not enter the gameplay coverage metric. Synthetic
+scanline tests do not establish physical LCD acceptance.
+
 Epic 2.4 adds the shared camp scene's role mapping, motion, hit testing and
 scanline painting to the required C++ scope. Native preview fixtures exercise
 the same renderer with synthetic sprites. Optional private-art previews remain

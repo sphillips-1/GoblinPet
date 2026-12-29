@@ -37,11 +37,20 @@ if grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lc
 fi
 # Explicit public test list; the animation tests needing private assets remain
 # in the private build audit rather than silently passing against missing art.
-for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_equipment chieftain_growth chieftain_training combat_foreground encounter_packs inner_circle inner_circle_archetypes inner_circle_camp inner_circle_combat inner_circle_panel inner_circle_training lift local_tribe nearby save_migration wilderness; do
+for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_equipment chieftain_growth chieftain_training combat_foreground encounter_packs inner_circle inner_circle_archetypes inner_circle_camp inner_circle_combat inner_circle_panel inner_circle_training lift local_tribe nearby save_migration tribal_combat tribal_session warband wilderness; do
   g++ -std=c++17 "${cpp_flags[@]}" -I firmware/cyd/include "tests/${name}_test.cpp" -o "$tmp/$name"
   "$tmp/$name"
   echo "PASS: $name"
 done
+# Pure scanline renderers use synthetic fixtures outside the host-logic
+# metric, as below. Instrumenting them also counts their display-only art
+# dependencies. Gameplay logic remains measured by the tests above.
+for name in tribal_scene warband_camp warband_combat_scene; do
+  g++ -std=c++17 -I firmware/cyd/include "tests/${name}_test.cpp" -o "$tmp/$name"
+  "$tmp/$name"
+  echo "PASS: $name (native renderer regression)"
+done
+
 # Full scanline previews use synthetic artwork, outside the host-logic metric.
 g++ -std=c++17 -I firmware/cyd/include tests/inner_circle_camp_preview.cpp -o "$tmp/inner_circle_camp_preview"
 "$tmp/inner_circle_camp_preview"

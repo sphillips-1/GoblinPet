@@ -274,3 +274,40 @@ awards credit once when it ends, and recovery awards no additional credit.
 All concurrent changes share the verified record write. Do not downgrade after
 GVC6 is written. Physical NVS capacity, write wear and signed OTA continuity
 still require acceptance on both devices.
+
+## Epic 3: GVC7 tribal combat
+
+GVC7 extends the GVC6 record on the existing `chief1` key by 20 bytes,
+to 1,128 bytes. The extension stores the tribal phase and result, frozen
+combined power and enemy strength, skull choice, die, remaining seconds and
+UTC anchor. The full record is covered by the checksum. GVC5 and GVC6
+upgrade with an empty tribal state while retaining leader activities and
+credits. Earlier supported records use the existing migration path.
+
+Recruit counts are derived from saved leader practice. They add no mutable
+save slots or independent reward claims. The tribal fight transition updates
+all four leaders' credits and existing follower credits in the same verified
+write as the result and recovery state. Resting grants no further credit.
+Monotonic time is used during a boot, and powered-off time requires a trusted
+UTC anchor. A failed write or readback blocks further writes.
+
+Older firmware cannot read GVC7. Preserve the immutable migration archive and
+activation journal. Physical NVS capacity, wear, interruption recovery and
+signed OTA continuity remain acceptance items on both devices.
+
+## Epic 3: GVC8 recruited leaders
+
+GVC8 extends GVC7 by 42 bytes to 1,170 bytes under the same `chief1` key.
+Three 14-byte records preserve the practice, fractional credit, role and
+matching-session progress of position-bound recruited leaders. Their IDs
+65–67 are outside the legacy catalog. GVC7 upgrades with empty recruited
+records while preserving existing leaders, timers, combat snapshots and
+credits. Earlier supported versions follow the existing migration path.
+
+An idle tribe may appoint a recruited leader to a vacant position after
+25, 50 or 75 whole Chieftain practice-equivalents for positions 1, 2 or 3
+respectively. Appointment requires a confirmed Chieftain role and an
+unused archetype. The new leader starts with 25 whole practice-equivalents.
+Existing legacy appointments remain unchanged. Recruited leader credit and
+tribal results share the same verified write. Older firmware cannot read
+GVC8, so preserve the archive and avoid downgrades after migration.
