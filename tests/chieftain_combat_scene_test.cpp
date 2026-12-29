@@ -111,6 +111,27 @@ void ppm(const char *file,const std::vector<uint16_t> &image) {
 }
 }
 int main(int argc,char **argv) {
+  // A lieutenant uses their own stable scout frame in the foreground.
+  uint16_t scout[36*38];
+  std::fill_n(scout,36*38,petTransparent);
+  for (int y=4;y<34;++y) for (int x=10;x<26;++x) scout[y*36+x]=0x1234;
+  for (int center : {0,160,319}) for (int h : {42,64}) {
+    unsigned visible=0;
+    for (int y=0;y<180;++y) {
+      uint16_t row[322]; std::fill_n(row,322,0xabcd);
+      chiefScene::scoutLeader(row+1,y,scout,center,150,h);
+      assert(row[0]==0xabcd && row[321]==0xabcd);
+      visible+=std::count(row+1,row+321,0x1234);
+      for (int x=1;x<=320;++x) assert(row[x]==0xabcd || row[x]==0x1234);
+    }
+    assert(visible>0);
+  }
+  {
+    uint16_t row[322]; std::fill_n(row,322,0xabcd);
+    chiefScene::scoutLeader(row+1,100,nullptr,160,150,42);
+    chiefScene::scoutLeader(row+1,100,scout,160,150,0);
+    assert(std::count(row,row+322,0xabcd)==322);
+  }
   for (int id=0;id<18;++id) {
     for(int step=0;step<4;++step)
       figure(scouts[id][step],36,38,20,34,18,false,step,

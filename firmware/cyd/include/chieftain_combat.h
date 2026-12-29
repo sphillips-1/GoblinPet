@@ -1,5 +1,6 @@
 #pragma once
 #include "chieftain_growth.h"
+#include "inner_circle_archetypes.h"
 
 namespace chieftain {
 enum class CombatResult : uint8_t { None, DuelWon, DuelLost, WarWon, WarLost };
@@ -30,9 +31,48 @@ struct Combat {
   }
   constexpr bool won() const { return unsigned(player) + die >= enemy; }
 };
+// Counts describe the frozen companions only. Multiple companions of one
+// archetype contribute one support point, so large groups cannot overwhelm a
+// fixed enemy through passive stacking.
+struct CombatSupport {
+  unsigned melee, ranged, stealth, magic;
+  constexpr CombatSupport(unsigned m=0,unsigned r=0,unsigned s=0,unsigned a=0)
+    : melee(m),ranged(r),stealth(s),magic(a) {}
+  void add(inner_circle::Archetype role) {
+    using inner_circle::Archetype;
+    switch (role) {
+      case Archetype::Melee: ++melee; break;
+      case Archetype::Ranged: ++ranged; break;
+      case Archetype::Stealth: ++stealth; break;
+      case Archetype::Magic: ++magic; break;
+      default: break;
+    }
+  }
+  unsigned distinct() const { return unsigned(melee!=0)+unsigned(ranged!=0)+unsigned(stealth!=0)+unsigned(magic!=0); }
+};
+// These passives modify the player's effective power. The same single die
+// triggers stealth criticals on 5–6 and evasion on 1. Freeze the resulting
+// power in Combat so a reload never rerolls or recalculates a fight.
+inline unsigned passivePower(inner_circle::Archetype role, bool group, uint8_t die,
+                             const CombatSupport &support, uint64_t practice=0) {
+  using inner_circle::Archetype;
+  unsigned power=group ? support.distinct() : 0;
+  // Diminishing practice improves an active personal passive at 5 and 20
+  // whole sessions. It never increases the enemy or creates another roll.
+  unsigned mastery=discount(practice,300)/100;
+  switch (role) {
+    case Archetype::Melee: return power+2+mastery; // frontline defense
+    case Archetype::Ranged: return power+(group ? 2 : 1)+mastery; // sustained pressure
+    case Archetype::Stealth: return power+(die>=5 ? 3+mastery : die==1 ? 2+mastery : 0); // critical / evasion
+    case Archetype::Magic: return power+(group ? 3 : 1)+mastery; // damage and group support
+    default: return power;
+  }
+}
 inline Combat rollCombat(bool group, unsigned skulls, uint8_t die, uint64_t chief,
-                         uint64_t cohort, unsigned followers) {
-  return {playerPower(chief, cohort, group ? followers : 0), fixedEnemy(group, skulls),
+                         uint64_t cohort, unsigned followers,
+                         inner_circle::Archetype role=inner_circle::Archetype::Unchosen,
+                         const CombatSupport &support=CombatSupport{}) {
+  return {uint16_t(playerPower(chief, cohort, group ? followers : 0)+passivePower(role,group,die,support,chief)), fixedEnemy(group, skulls),
           uint8_t(skulls), die};
 }
 // Four combat credits equal one practice-equivalent. Defeat grants a small

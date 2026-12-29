@@ -1141,7 +1141,7 @@ void drawWoodSign(String name) {
 #endif
 
 #ifdef LOCAL_CAMP
-uint32_t chiefPortraitAt = 0;
+uint32_t chiefPortraitAt = 0, chiefFrameAt = 0;
 const char *circleRoleName(inner_circle::Archetype role) {
   using inner_circle::Archetype;
   switch (role) {
@@ -1153,6 +1153,7 @@ const char *circleRoleName(inner_circle::Archetype role) {
   }
 }
 void drawCirclePanel(const Player &player) {
+  chiefFrameAt=0; // A later fight view must rebuild its own frozen formation.
   using localCamp::CircleMenu;
   const auto &roster=localCamp::activation.training.current().circle;
   const unsigned pos=localCamp::circlePosition;
@@ -1189,10 +1190,22 @@ void drawCirclePanel(const Player &player) {
         case chieftain::Activity::Warleading: help="BATTLE"; break;
         case chieftain::Activity::DuelRecovery:
         case chieftain::Activity::WarRecovery: help="RESTING"; break;
-        default: help="READY"; break;
+        default: {
+          const auto result=session.leaderResult(pos);
+          help=result==chieftain::CombatResult::DuelWon || result==chieftain::CombatResult::WarWon
+            ? "VICTORY" : result==chieftain::CombatResult::DuelLost || result==chieftain::CombatResult::WarLost
+            ? "RETURNED SAFELY" : "READY";
+          break;
+        }
       }
       break;
     }
+    case CircleMenu::FightMode:
+      title="CHOOSE FIGHT"; line=position; help="DUEL OR BATTLE";
+      role=roster.roles[pos]; break;
+    case CircleMenu::FightDifficulty:
+      title="CHOOSE DANGER"; line=position; help="HARDER EARNS MORE";
+      role=roster.roles[pos]; break;
     case CircleMenu::Follower:
     case CircleMenu::FollowerRole: {
       title=localCamp::circleMenu==CircleMenu::Follower ? "ENTOURAGE" : "CHOOSE ROLE";
@@ -1270,30 +1283,45 @@ void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
   screen.endWrite();
   chiefPortraitAt=now;
 }
-uint32_t chiefFrameAt = 0;
 void drawChiefCombat(uint32_t now, bool entry) {
   static dungeonParty::Formation party;
-  const auto &state=localCamp::activation.training.current();
+  const auto &session=localCamp::activation.training;
+  const unsigned leader=localCamp::combatLeader();
+  const auto activity=session.leaderActivity(leader);
+  const bool group=activity==chieftain::Activity::Warleading;
+  const auto &combat=session.leaderCombat(leader);
   if (entry) {
     party = dungeonParty::Formation{};
-    if (state.groupBusy()) {
+    if (group) {
       tribe::Save group=localCamp::game;
       for (int i=0;i<tribe::slots;++i)
-        if (!localCamp::activation.training.activityMember(0,i)) group.scouts[i]=0;
+        if (!session.activityMember(leader,i)) group.scouts[i]=0;
       party.prepare(group);
     }
     party.spacedCombat=true;
   }
   party.advance(true,244);
-  const unsigned left=localCamp::trainingLeft(), pct=localCamp::trainingProgress(left);
-  const chiefScene::Frame frame(state.groupBusy(),campSeat==1,now,pct,left,state.combat);
+  const unsigned left=localCamp::leaderLeft(leader), pct=session.leaderProgressAt(leader,localCamp::monoSeconds());
+  const auto role=session.current().circle.roles[leader];
+  const bool ranged=role==inner_circle::Archetype::Unchosen ? campSeat==1 : role==inner_circle::Archetype::Ranged;
+  const chiefScene::Frame frame(group,ranged,now,pct,left,combat,role);
+  const uint16_t *scout=nullptr;
+  char leaderName[24];
+  if (leader) {
+    snprintf(leaderName,sizeof leaderName,"LIEUTENANT %u",leader);
+    int slot=session.current().circle.followers[leader-1];
+    int id=slot>=0 && slot<tribe::slots ? localCamp::game.scouts[slot]&~tribe::lost : 0;
+    if (id>=40 && id<40+18) {
+      const auto &clip=clearing::clips[id-40];
+      if (clip.frames && clip.count>0) scout=clip.frames[(now/100)%clip.count];
+    }
+  } else snprintf(leaderName,sizeof leaderName,"%s",campSeat==1?"PIPMERE":"IRIWICK");
   const auto *sprite=petArt[(now/100)%15];
   uint16_t row[320];
   screen.startWrite();
   for (int y=0;y<240;++y) {
     chiefScene::paint(row,y,frame,party,sprite,petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
-                       campSeat==2?24:petIdleCenterX,campSeat==1?"PIPMERE":"IRIWICK",
-                       localCamp::chiefEquipment());
+                       campSeat==2?24:petIdleCenterX,leaderName,localCamp::chiefEquipment(),scout,leader!=0);
     screen.pushImage(0,y,320,1,row);
   }
   screen.endWrite();
@@ -1448,14 +1476,14 @@ void render() {
     portraitHeight = 0;
     clearing::live = false;
     infoPages = 1; infoPage = 0;
-    if (localCamp::circleMenu!=localCamp::CircleMenu::None) {
-      drawCirclePanel(player); return;
-    }
     if (localCamp::combatView()) {
       // On timer redraws keep the current swarm positions; entering from camp
       // or after a boot starts the same immutable roster again.
       drawChiefCombat(millis(), !chiefFrameAt || millis()-chiefFrameAt>500);
       return;
+    }
+    if (localCamp::circleMenu!=localCamp::CircleMenu::None) {
+      drawCirclePanel(player); return;
     }
     chiefFrameAt=0;
     screen.fillScreen(panel);
@@ -1666,6 +1694,9 @@ int touchTarget() {
 #endif
   const auto &player = snapshot.player;
 #ifdef LOCAL_CAMP
+  if (localCamp::combatView()) {
+    return pixelUi::Rect{84,198,152,38}.contains(portraitX,portraitY) ? 0 : noActionTarget;
+  }
   if (localCamp::chiefScreen && localCamp::circleMenu!=localCamp::CircleMenu::None) {
     const int hit=inner_circle_panel::hit(portraitX,portraitY,player.count-1);
     return hit<0?noActionTarget:hit;

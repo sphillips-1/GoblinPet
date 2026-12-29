@@ -164,7 +164,9 @@ constexpr size_t circleMembersAt = 76;
 constexpr size_t circleWorkAt = circleMembersAt + tribe::slots * circleMemberSize;
 constexpr size_t circleMasksAt = circleWorkAt + 3 * circleWorkSize;
 constexpr size_t circleFlagsAt = circleMasksAt + 4 * circleMaskSize;
-constexpr size_t circleRecordSize = circleFlagsAt + 1 + 4;
+constexpr size_t circleV5RecordSize = circleFlagsAt + 1 + 4;
+constexpr size_t circleCombatAt = circleFlagsAt + 1, circleCombatSize = 9;
+constexpr size_t circleRecordSize = circleCombatAt + 3 * circleCombatSize + 4;
 constexpr unsigned roleSessions = 5;
 
 struct Member {
@@ -183,12 +185,25 @@ struct Work {
   uint64_t anchor = 0;
   uint32_t duration = 0, remaining = 0;
   Activity activity = Activity::Idle;
+  Combat combat{};
+  CombatResult lastResult=CombatResult::None;
   bool busy() const { return activity != Activity::Idle; }
-  void idle() { *this = Work{}; }
+  void idle() {
+    anchor=0; duration=remaining=0; activity=Activity::Idle; combat=Combat{};
+  }
   bool valid() const {
-    return activity == Activity::Idle ? !(anchor || duration || remaining) :
-      (activity == Activity::Training || activity == Activity::Mentoring) &&
-      duration && remaining && remaining <= duration;
+    if (uint8_t(lastResult)>uint8_t(CombatResult::WarLost)) return false;
+    if (activity==Activity::Idle) return !(anchor || duration || remaining) && combat.empty();
+    if (activity>Activity::WarRecovery || !duration || !remaining || remaining>duration) return false;
+    if (activity==Activity::Duel || activity==Activity::Warleading)
+      return combat.valid() && combat.enemy==fixedEnemy(activity==Activity::Warleading,combat.skulls) &&
+        lastResult==CombatResult::None;
+    if (activity==Activity::DuelRecovery || activity==Activity::WarRecovery)
+      return combat.valid() && combat.enemy==fixedEnemy(activity==Activity::WarRecovery,combat.skulls) &&
+        !combat.won() && lastResult==
+        (activity==Activity::WarRecovery ? CombatResult::WarLost : CombatResult::DuelLost);
+    return (activity==Activity::Training || activity==Activity::Mentoring) && combat.empty() &&
+      lastResult==CombatResult::None;
   }
 };
 struct CircleState {
@@ -221,7 +236,7 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   using namespace save_migration;
   uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
   memcpy(out, prefix, circleMembersAt);
-  memcpy(out, "GVC5", 4); put16(out+4, 5);
+  memcpy(out, "GVC6", 4); put16(out+4, 6);
   for (int i=0;i<tribe::slots;++i) {
     uint8_t *p=out+circleMembersAt+i*circleMemberSize;
     const auto &m=s.members[i];
@@ -236,6 +251,13 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   }
   memcpy(out+circleMasksAt,s.masks,sizeof s.masks);
   out[circleFlagsAt]=s.legacyGroup ? 1 : 0;
+  for (unsigned i=0;i<3;++i) {
+    uint8_t *p=out+circleCombatAt+i*circleCombatSize;
+    const auto &w=s.work[i];
+    put16(p,w.combat.player); put16(p+2,w.combat.enemy);
+    p[4]=w.combat.skulls; p[5]=w.combat.die; p[6]=uint8_t(w.lastResult);
+    p[7]=p[8]=0;
+  }
   seal(out,circleRecordSize);
 }
 
@@ -244,7 +266,9 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
 // against the immutable archive before publishing it.
 inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t origin, CircleState &s) {
   using namespace save_migration;
-  if (n != circleRecordSize || memcmp(p,"GVC5",4) || get16(p+4)!=5 ||
+  const bool v5=n==circleV5RecordSize && !memcmp(p,"GVC5",4) && get16(p+4)==5;
+  const bool v6=n==circleRecordSize && !memcmp(p,"GVC6",4) && get16(p+4)==6;
+  if ((!v5 && !v6) ||
       !sealed(p,n) || p[circleFlagsAt]>1) return false;
   uint8_t prefix[recordSize];
   memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
@@ -262,6 +286,13 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   for (unsigned i=0;i<3;++i) {
     const uint8_t *q=p+circleWorkAt+i*circleWorkSize; auto &w=s.work[i];
     w.anchor=get64(q); w.duration=get32(q+8); w.remaining=get32(q+12); w.activity=Activity(q[16]);
+    w.combat=Combat{}; w.lastResult=CombatResult::None;
+    if (v6) {
+      const uint8_t *c=p+circleCombatAt+i*circleCombatSize;
+      w.combat={get16(c),get16(c+2),c[4],c[5]}; w.lastResult=CombatResult(c[6]);
+      if (c[7] || c[8]) return false;
+    } else if (w.activity!=Activity::Idle && w.activity!=Activity::Training &&
+               w.activity!=Activity::Mentoring) return false;
     if (q[17] || !w.valid()) return false;
   }
   memcpy(s.masks,p+circleMasksAt,sizeof s.masks); s.legacyGroup=p[circleFlagsAt]!=0;
@@ -297,6 +328,23 @@ class Session {
   }
   bool leaderExists(unsigned l) const {
     return l<4 && (l==0 || state.chief.circle.followers[l-1]!=inner_circle::vacant);
+  }
+  uint64_t leaderPracticeIn(const CircleState &s,unsigned l) const {
+    if (l>=4) return 0;
+    if (!l) return s.chief.leaderPractice();
+    uint8_t slot=s.chief.circle.followers[l-1];
+    return slot==inner_circle::vacant ? 0 : s.members[slot].whole;
+  }
+  uint64_t groupPracticeIn(const CircleState &s,unsigned l) const {
+    unsigned n=0;
+    for (int i=0;i<tribe::slots;++i) n+=ownerIn(s,i)==int(l);
+    if (!n) return 0;
+    uint64_t whole=0, remainder=0;
+    for (int i=0;i<tribe::slots;++i) if (ownerIn(s,i)==int(l)) {
+      whole+=s.members[i].whole/n;
+      remainder+=s.members[i].whole%n;
+    }
+    return sumPractice(whole,remainder/n);
   }
   Activity activity(const CircleState &s,unsigned l) const {
     return l==0 ? s.chief.activity : l<4 ? s.work[l-1].activity : Activity::Idle;
@@ -346,7 +394,8 @@ class Session {
     }
     for (unsigned l=0;l<4;++l) {
       bool busy=activity(s,l)!=Activity::Idle;
-      if (l && busy && s.chief.circle.followers[l-1]==inner_circle::vacant) return false;
+      if (l && (busy || s.work[l-1].lastResult!=CombatResult::None) &&
+          s.chief.circle.followers[l-1]==inner_circle::vacant) return false;
       // The original chief may still practice and fight without a role.
       // Mentoring in that state earns general credit and no matching-role credit.
       if (l && busy && s.chief.circle.roles[l]==inner_circle::Archetype::Unchosen) return false;
@@ -395,11 +444,13 @@ class Session {
       else s.work[l-1].remaining-=uint32_t(elapsed);
       return false;
     }
-    bool award=a==Activity::Training || a==Activity::Mentoring || a==Activity::Warleading;
-    uint64_t quarters= a==Activity::Warleading ? combatReward(s.chief.combat) : 4;
+    bool award=a==Activity::Training || a==Activity::Mentoring || a==Activity::Duel || a==Activity::Warleading;
+    const Combat &combat=l ? s.work[l-1].combat : s.chief.combat;
+    uint64_t quarters= a==Activity::Warleading ? combatReward(combat) : 4;
     if (award && l) {
       int slot=s.chief.circle.followers[l-1];
-      if (slot!=inner_circle::vacant) s.members[slot].credit(4);
+      if (slot!=inner_circle::vacant)
+        s.members[slot].credit(a==Activity::Duel || a==Activity::Warleading ? combatReward(combat) : 4);
     }
     if (award && (a==Activity::Mentoring || a==Activity::Warleading)) {
       for (int i=0;i<tribe::slots;++i) if (s.has(l,i)) {
@@ -419,7 +470,15 @@ class Session {
       if (!s.chief.busy()) { s.clear(0); s.legacyGroup=false; }
       return done;
     }
-    s.work[l-1].idle(); s.clear(l); return true;
+    auto &w=s.work[l-1];
+    State phase;
+    phase.activity=w.activity; phase.duration=w.duration; phase.remaining=w.remaining;
+    phase.anchor=w.anchor; phase.combat=w.combat; phase.lastResult=w.lastResult;
+    bool done=advance(phase,elapsed);
+    w.activity=phase.activity; w.duration=phase.duration; w.remaining=phase.remaining;
+    w.anchor=phase.anchor; w.combat=phase.combat; w.lastResult=phase.lastResult;
+    if (!w.busy()) s.clear(l);
+    return done;
   }
   bool advanceAll(const uint64_t elapsed[4]) {
     bool completed=false;
@@ -429,17 +488,27 @@ class Session {
   bool advanceTo(uint64_t mono) {
     uint64_t elapsed[4];
     for (auto &e:elapsed) e=mono-observed;
-    return advanceAll(elapsed);
+    bool done=advanceAll(elapsed);
+    for (unsigned l=0;l<4;++l) if (!next.busy(l)) pendingAnchor[l]=0;
+    return done;
   }
   void resetState() {
     state.chief=State{};
     for (auto &m:state.members) m=Member{};
-    for (auto &w:state.work) w.idle();
+    for (auto &w:state.work) w=Work{};
     memset(state.masks,0,sizeof state.masks);
     state.legacyGroup=false;
   }
-  void anchorActive(uint64_t utc) {
-    for (unsigned l=0;l<4;++l) if (next.busy(l)) setAnchor(l,utc);
+  void anchorActive(uint64_t utc,uint64_t mono) {
+    for (unsigned l=0;l<4;++l) if (next.busy(l)) {
+      // Until SNTP becomes trustworthy, retain a virtual checkpoint of the
+      // old anchor. Its monotonic offset prevents double credit on another
+      // reboot while preserving the opportunity to recover offline time.
+      uint64_t a=utc;
+      if (!a && pendingAnchor[l] && mono>=bootMono)
+        a=sumPractice(pendingAnchor[l],mono-bootMono);
+      setAnchor(l,a);
+    }
   }
   void setAnchor(unsigned l,uint64_t utc) {
     if (!l) next.chief.anchor=anchorFor(next.chief.anchor,utc);
@@ -478,15 +547,7 @@ public:
     return n;
   }
   uint64_t groupPractice(unsigned l) const {
-    const unsigned n=groupCount(l);
-    if (!n) return 0;
-    // Average without overflowing even when each member is saturated.
-    uint64_t whole=0, remainder=0;
-    for (int i=0;i<tribe::slots;++i) if (ownerIn(state,i)==int(l)) {
-      whole+=state.members[i].whole/n;
-      remainder+=state.members[i].whole%n;
-    }
-    return sumPractice(whole,remainder/n);
+    return ready_ && l<4 ? groupPracticeIn(state,l) : 0;
   }
   bool leaderBusy(unsigned l) const { return ready_ && l<4 && state.busy(l); }
   bool activityMember(unsigned l,int slot) const {
@@ -498,6 +559,13 @@ public:
     return false;
   }
   Activity leaderActivity(unsigned l) const { return ready_ ? activity(state,l) : Activity::Idle; }
+  const Combat &leaderCombat(unsigned l) const {
+    static const Combat empty{};
+    return !ready_ || l>=4 ? empty : l ? state.work[l-1].combat : state.chief.combat;
+  }
+  CombatResult leaderResult(unsigned l) const {
+    return !ready_ || l>=4 ? CombatResult::None : l ? state.work[l-1].lastResult : state.chief.lastResult;
+  }
   uint32_t leaderRemaining(unsigned l) const { return ready_ ? remaining(state,l) : 0; }
   uint32_t leaderDuration(unsigned l) const {
     return !ready_ ? 0 : l==0 ? state.chief.duration : l<4 ? state.work[l-1].duration : 0;
@@ -512,7 +580,7 @@ public:
   }
   uint64_t leaderPractice(unsigned l) const {
     if (!ready_ || !leaderExists(l)) return 0;
-    return l ? state.members[state.chief.circle.followers[l-1]].whole : state.chief.leaderPractice();
+    return leaderPracticeIn(state,l);
   }
   bool occupiedSlot(int i) const {
     if (!ready_ || !present(i)) return false;
@@ -549,8 +617,9 @@ public:
     if (r==Read::Missing) {
       if (!allowInitialize) return false;
       upgrade=true;
-    } else if (n==circleRecordSize) {
+    } else if (n==circleRecordSize || n==circleV5RecordSize) {
       if (!decodeCircle(encoded,n,seat,origin,state)) return false;
+      upgrade=n==circleV5RecordSize;
     } else {
       if (!decode(encoded,n,seat,origin,state.chief) ||
           (!followerCount_ && (state.chief.mentoring || state.chief.warCredit || state.chief.groupBusy())))
@@ -614,13 +683,14 @@ public:
       hasGroup=true; if (occupiedSlot(i)) return Outcome::Rejected;
     }
     if (mentoring && !hasGroup) return Outcome::Rejected;
-    next=state; anchorActive(utc); advanceTo(mono);
+    next=state; anchorActive(utc,mono); advanceTo(mono);
     Activity a=mentoring ? Activity::Mentoring : Activity::Training;
     if (!l) {
       next.chief.activity=a; next.chief.duration=next.chief.remaining=duration; next.chief.anchor=utc;
       next.chief.lastResult=CombatResult::None; next.legacyGroup=false;
     } else {
       auto &w=next.work[l-1]; w.activity=a; w.duration=w.remaining=duration; w.anchor=utc;
+      w.lastResult=CombatResult::None;
     }
     if (mentoring) markGroup(l);
     pendingAnchor[l]=0;
@@ -631,27 +701,42 @@ public:
     if (a!=Activity::Training && a!=Activity::Mentoring) return Outcome::Rejected;
     return startWork(0,duration,available,mono,utc,a==Activity::Mentoring);
   }
-  Outcome startCombat(bool group,unsigned skulls,uint8_t die,bool available,uint64_t mono,uint64_t utc=0) {
-    if (!ready_ || !available || state.busy(0) || mono<observed || !skullChoice(skulls) || die<1 || die>6)
+  Outcome startCombat(unsigned l,bool group,unsigned skulls,uint8_t die,bool available,uint64_t mono,uint64_t utc) {
+    if (!ready_ || !available || !leaderExists(l) || state.busy(l) || !reserve(l) ||
+        mono<observed || !skullChoice(skulls) || die<1 || die>6)
       return Outcome::Rejected;
     unsigned count=0;
-    if (group) for (int i=0;i<tribe::slots;++i) if (ownerIn(state,i)==0) {
+    if (group) for (int i=0;i<tribe::slots;++i) if (ownerIn(state,i)==int(l)) {
       if (occupiedSlot(i)) return Outcome::Rejected;
       ++count;
     }
     if (group && !count) return Outcome::Rejected;
-    next=state; anchorActive(utc); advanceTo(mono);
-    next.chief.activity=group ? Activity::Warleading : Activity::Duel;
-    next.chief.combat=rollCombat(group,skulls,die,leaderPractice(0),groupPractice(0),count);
-    next.chief.lastResult=CombatResult::None;
-    next.chief.duration=next.chief.remaining=fightSeconds(group,skulls); next.chief.anchor=utc;
-    next.legacyGroup=false; if (group) markGroup(0);
-    pendingAnchor[0]=0; return persist(mono);
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (group) markGroup(l);
+    CombatSupport support;
+    if (group) for (int i=0;i<tribe::slots;++i) if (next.has(l,i)) support.add(next.members[i].role);
+    Combat combat=rollCombat(group,skulls,die,leaderPracticeIn(next,l),groupPracticeIn(next,l),count,
+                             next.chief.circle.roles[l],support);
+    Activity a=group ? Activity::Warleading : Activity::Duel;
+    uint32_t seconds=fightSeconds(group,skulls);
+    if (!l) {
+      next.chief.activity=a; next.chief.combat=combat; next.chief.lastResult=CombatResult::None;
+      next.chief.duration=next.chief.remaining=seconds; next.chief.anchor=utc;
+      next.legacyGroup=false;
+    } else {
+      auto &w=next.work[l-1];
+      w.activity=a; w.combat=combat; w.lastResult=CombatResult::None;
+      w.duration=w.remaining=seconds; w.anchor=utc;
+    }
+    pendingAnchor[l]=0; return persist(mono);
+  }
+  Outcome startCombat(bool group,unsigned skulls,uint8_t die,bool available,uint64_t mono,uint64_t utc=0) {
+    return startCombat(0,group,skulls,die,available,mono,utc);
   }
   Outcome checkpoint(uint64_t mono,uint64_t utc=0) {
     if (!anyBusy() || mono<observed) return Outcome::Rejected;
     next=state;
-    anchorActive(utc);
+    anchorActive(utc,mono);
     bool done=advanceTo(mono);
     for (unsigned l=0;l<4;++l) if (!next.busy(l)) pendingAnchor[l]=0;
     return persist(mono,done);
@@ -670,7 +755,7 @@ public:
     }
     if (!pending) return Outcome::Rejected;
     next=state;
-    anchorActive(utc);
+    anchorActive(utc,mono);
     for (unsigned l=0;l<4;++l) if (next.busy(l)) {
       if (pendingAnchor[l]) {
         uint64_t a=pendingAnchor[l];
@@ -685,7 +770,7 @@ public:
     if (!ready_ || l>=4 || !state.busy(l) || mono<observed ||
         (activity(state,l)!=Activity::Training && activity(state,l)!=Activity::Mentoring))
       return Outcome::Rejected;
-    next=state; anchorActive(utc); bool done=advanceTo(mono);
+    next=state; anchorActive(utc,mono); bool done=advanceTo(mono);
     if (!l) { if (!next.chief.combatBusy()) { idle(next.chief); next.clear(0); next.legacyGroup=false; } }
     else { next.work[l-1].idle(); next.clear(l); }
     pendingAnchor[l]=0; return persist(mono,done);

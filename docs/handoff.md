@@ -1,5 +1,27 @@
 # Session handoff
 
+## 2026-12-29 · Epic 2.3 archetype combat
+
+[PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) merged at
+`4a4a708`. The [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52600423426)
+passed for both targets with approval and OTA jobs skipped. No deployment
+was authorized. Epic 2.3 starts from that source baseline.
+
+[PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) adds GVC6
+combat snapshots and independent leader duels and battles. Role passives
+affect player power only. A single die and fixed enemy power determine the
+saved outcome. Defeat leads to recovery without permanent loss.
+
+Code revision `d89449f` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153162)
+with 96.54% C++ line coverage, 100% combat-header coverage and 96.44%
+training-header coverage. [Synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153285)
+and both local synthetic builds passed. The initial firmware compile caught
+an overload ambiguity, corrected before the passing build.
+
+Owner merge, the main private build and physical acceptance remain pending.
+GVC6 cannot be read by older firmware. NVS wear, display/touch and signed
+OTA continuity still need device validation. No release was authorized.
+
 ## 2026-12-29 · Epic 2.2 specialist training and mentoring
 
 The verified 2.1 main build passed after [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28).
@@ -13,7 +35,7 @@ Code revision `184979b` passed [host checks](https://github.com/sphillips-1/Gobl
 with 96.79% C++ line coverage and 97.37% training-header coverage.
 [Synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672689)
 and both local synthetic builds passed. Host regression binaries also passed
-locally. [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) awaits owner merge.
+locally. [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29) merged.
 Private firmware, signed OTA and physical acceptance remain separate gates.
 The larger GVC5 record needs NVS capacity and wear checks on both devices.
 Do not downgrade after GVC5 is written. No deployment was authorized.

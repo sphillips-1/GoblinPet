@@ -92,6 +92,22 @@ Use bounded clock checkpoints and force a checkpoint before authenticated
 OTA. Track write size and NVS wear as physical acceptance items. Continue
 to support the existing chief's combat and recovery during this milestone.
 
+## 2.3 combat design
+
+Each leader can duel alone or lead their assigned entourage. Melee adds
+frontline defense, Ranged adds sustained pressure, Stealth gains critical
+power on a die of 5–6 and evasion on 1, and Magic adds damage and group
+support. Personal passive strength improves at 5 and 20 whole practice
+equivalents. Each distinct trained companion role adds one group support
+point, with no stacking within a role. These balance values are provisional.
+
+The single player die, effective player power and fixed enemy power are
+saved at fight start. Existing fights retain their original outcomes.
+Concurrent fights use separate leader timers and frozen participant masks.
+Defeat awards fractional progress and leads to recovery without permanent
+loss. Recovery never awards a second time. GVC6 extends GVC5 with the
+lieutenants' combat snapshots while retaining the same save key.
+
 ## Progress
 
 - [x] Audit source, design, migration and release evidence; establish baseline.
@@ -106,7 +122,12 @@ to support the existing chief's combat and recovery during this milestone.
 - [x] 2.2 implementation, review and checks on [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29).
   Code revision `184979b` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672574)
   with 96.79% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52598672689).
-- [ ] 2.2 owner merge and verified main private build.
-- [ ] 2.3 implementation, review, checks, PR and verified merge.
+- [x] 2.2 owner merge and [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52600423426).
+  Main `4a4a708` contains [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29).
+  Approval and OTA jobs skipped. No release was authorized.
+- [x] 2.3 implementation, review and checks on [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30).
+  Code revision `d89449f` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153162)
+  with 96.54% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153285).
+- [ ] 2.3 owner merge and verified main private build.
 - [ ] 2.4 implementation, review, checks, PR and verified merge.
 - [ ] Integrated physical acceptance and separately authorized releases.

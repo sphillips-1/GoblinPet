@@ -4,6 +4,7 @@
 // art cache; the enemy and arena are original, compact pixel primitives.
 #include "chieftain_combat.h"
 #include "chieftain_sprite.h"
+#include "inner_circle_archetypes.h"
 #include "pixel_ui.h"
 
 namespace chiefScene {
@@ -43,12 +44,14 @@ struct Frame {
   int tick, chiefX, chiefFeet, foeX, foeFeet;
   unsigned progress, left;
   chieftain::Combat combat;
-  Frame(bool group_,bool ranged_,uint32_t ms,unsigned pct,unsigned seconds,chieftain::Combat c)
+  inner_circle::Archetype role;
+  Frame(bool group_,bool ranged_,uint32_t ms,unsigned pct,unsigned seconds,chieftain::Combat c,
+        inner_circle::Archetype role_=inner_circle::Archetype::Unchosen)
     : group(group_),ranged(ranged_),tick(int(ms/100%100000)),
       chiefX((group ? 147 : ranged ? 100 : 123)+wave(tick,16)*(ranged?2:5)-wave(tick+3,23)),
       chiefFeet(147+wave(tick+5,13)/2),
       foeX((group ? 244 : 218)-wave(tick+6,19)*2),
-      foeFeet(132+wave(tick,15)/2),progress(pct),left(seconds),combat(c) {}
+      foeFeet(132+wave(tick,15)/2),progress(pct),left(seconds),combat(c),role(role_) {}
 };
 // An original armored horned foe, built from stepped pixel silhouettes.
 // Enemy-side group actors share the same aggregate pool.
@@ -95,8 +98,22 @@ inline void monster(uint16_t *row,int y,int x,int feet,int scale,int pose,uint8_
   // Stagger the weapon sweep rather than moving an enemy grid.
   if (sy==12 || sy==13 || sy==14) span(row,x-12*scale-pose,10*scale,sy==13?0xded2:0x6350);
 }
+// A lieutenant uses their stable scout's own walk frame, scaled into the
+// foreground. The chief's pet identity and equipment are never substituted.
+inline void scoutLeader(uint16_t *row,int y,const uint16_t *art,int center,int feet,int height) {
+  if (!art || height<=0) return;
+  constexpr int sw=36, sh=38;
+  const int width=sw*height/sh, sy=y-(feet-height);
+  if (sy<0 || sy>=height) return;
+  for (int x=0;x<width;++x) {
+    const uint16_t c=art[(sy*sh/height)*sw+x*sw/width];
+    const int dx=center-width/2+x;
+    if (unsigned(dx)<320u && c!=chiefVisual::transparent) row[dx]=c;
+  }
+}
 inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formation &party,
-                  const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX, chieftain::Equipment equipment) {
+                  const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX, chieftain::Equipment equipment,
+                  const uint16_t *scout=nullptr,bool lieutenant=false) {
   const int worldY=y-arenaTop+10;
   for (int x=0;x<width;++x) {
     const int tile=(x+((y/16)&1)*12)/24;
@@ -116,7 +133,17 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
   // The actual ranged projectile vocabulary and a short melee sweep; purely
   // visual cues using the existing seat's art, never an archetype assignment.
   const int beat=(f.tick%12)*100;
-  if (f.ranged) {
+  if (f.role==inner_circle::Archetype::Magic) {
+    if (beat>=300 && beat<1000) {
+      const int p=beat-300, x=f.chiefX+10+(f.foeX-f.chiefX-10)*p/700;
+      const int h=f.chiefFeet-28+(f.foeFeet-30-f.chiefFeet+28)*p/700-p*(700-p)/14000;
+      const int d=abs(worldY-h);
+      if (d<=5) {
+        span(row,x-(5-d),2*(5-d)+1,0x67ff);
+        if (d<=2) span(row,x-2,5,0xefff);
+      }
+    }
+  } else if (f.ranged) {
     const int age=beat-anim5::release(40,false);
     if (age>=0) anim5::draw(row,worldY,age,f.chiefX+10,f.chiefFeet-28,
                           f.foeX,f.foeFeet-40,40,false);
@@ -125,6 +152,14 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
     if (abs(dy)<18) {
       const int x=f.chiefX+42-abs(dy)/2;
       span(row,x,4,0xffdf);
+    }
+  }
+  if (f.role==inner_circle::Archetype::Stealth && beat>=650 && beat<950) {
+    const int dy=worldY-(f.chiefFeet-30);
+    if (abs(dy)<15) {
+      const int x=f.chiefX+33+abs(dy)/2;
+      span(row,x,3,0xbcbf);
+      span(row,x-7,2,0x809f);
     }
   }
   monster(row,worldY,f.foeX,f.foeFeet,3,f.tick%10,f.combat.skulls);
@@ -136,11 +171,14 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
   // The identifiable leader is deliberately the foreground layer. A larger
   // resting-silhouette scale and golden marker distinguish them from scouts.
   const int targetHeight=f.group?42:64;
-  chiefVisual::Sprite sprite(chief,artW,artH,idleHeight,idleFeet,centerX,
-                            f.chiefX,f.chiefFeet,targetHeight,equipment);
-  sprite.paint(row,worldY);
+  if (lieutenant) scoutLeader(row,worldY,scout,f.chiefX,f.chiefFeet,targetHeight);
+  else {
+    chiefVisual::Sprite sprite(chief,artW,artH,idleHeight,idleFeet,centerX,
+                              f.chiefX,f.chiefFeet,targetHeight,equipment);
+    sprite.paint(row,worldY);
+  }
   // Original marker remains for early tiers; the crown itself marks higher tiers.
-  if(equipment<chieftain::Equipment::Crown) {
+  if(lieutenant || equipment<chieftain::Equipment::Crown) {
     const int marker=f.chiefFeet-targetHeight-12;
     if (worldY>=marker && worldY<marker+5) {
       const int half=5-(worldY-marker);
@@ -151,14 +189,15 @@ inline void arena(uint16_t *row,int y,const Frame &f,const dungeonParty::Formati
 }
 inline void paint(uint16_t *row,int y,const Frame &f,const dungeonParty::Formation &party,
                   const uint16_t *chief,int artW,int artH,int idleHeight,int idleFeet,int centerX,
-                  const char *name, chieftain::Equipment equipment=chieftain::Equipment::Original) {
+                  const char *name, chieftain::Equipment equipment=chieftain::Equipment::Original,
+                  const uint16_t *scout=nullptr,bool lieutenant=false) {
   if (y>=arenaTop && y<arenaBottom) {
-    arena(row,y,f,party,chief,artW,artH,idleHeight,idleFeet,centerX,equipment);
+    arena(row,y,f,party,chief,artW,artH,idleHeight,idleFeet,centerX,equipment,scout,lieutenant);
     return;
   }
   for (int x=0;x<width;++x) row[x]=panelColor;
   if (y<arenaTop) {
-    text(row,y,68,4,f.group?"YOUR TRIBE":name,white,2);
+    text(row,y,68,4,f.group?"YOUR TRIBE":name,white,lieutenant && !f.group ? 1 : 2);
     text(row,y,252,4,f.group?"ENEMIES":"FOE",white,2);
     const auto hp=chieftain::health(f.combat,f.progress);
     healthBar(row,y,8,hp.player,0x56ab);
