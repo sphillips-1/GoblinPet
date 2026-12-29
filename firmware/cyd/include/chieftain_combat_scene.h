@@ -3,8 +3,6 @@
 // native-resolution host previews. The sprite data is supplied by the existing
 // art cache; the enemy and arena are original, compact pixel primitives.
 #include "chieftain_combat.h"
-#include <cstdio>
-#include <cstring>
 
 namespace chiefScene {
 constexpr int width = 320, height = 240, arenaTop = 36, arenaBottom = 196;
