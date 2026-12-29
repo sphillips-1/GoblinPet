@@ -3,8 +3,8 @@
 #include "combat_foreground.h"
 
 int main() {
-  uint16_t first[320], second[320];
-  for (int i = 0; i < 320; ++i) first[i] = second[i] = uint16_t(i + 1);
+  uint16_t first[320], second[320], original[320];
+  for (int i = 0; i < 320; ++i) original[i] = first[i] = second[i] = uint16_t(i + 1);
   CombatForeground mask;
   mask.protect(0);
   mask.protect(7);
