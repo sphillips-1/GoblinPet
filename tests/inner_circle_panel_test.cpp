@@ -9,11 +9,6 @@ using std::min;
 using std::max;
 #include "inner_circle_panel.h"
 
-// This fixture exercises the panel renderer only. The shared drawing helpers
-// include combat scene functions, which gcov builds may emit even when unused.
-void dungeonParty::Formation::draw(uint16_t *,int,int,bool,bool) const {}
-void dungeonParty::Formation::strikes(uint16_t *,int,uint32_t,int) const {}
-
 int main(int argc, char **argv) {
   using namespace inner_circle_panel;
   using A=Archetype;

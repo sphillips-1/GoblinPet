@@ -5,10 +5,7 @@
 #include "chieftain_training.h"
 
 namespace chiefPanel {
-struct Rect {
-  int x,y,w,h;
-  bool contains(int px,int py) const { return px>=x && px<x+w && py>=y && py<y+h; }
-};
+using Rect = pixelUi::Rect;
 inline Rect action(int index,int count) {
   if(index==count-1) return {4,3,72,34}; // Back
   if(count==6 && index==4) return {240,3,76,34}; // Inner Circle
