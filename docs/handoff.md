@@ -6,6 +6,8 @@ The owner approved the desktop layout direction after the rigid eight-scout layo
 
 The public renderer regression covers bounds, depth ordering, role selection and positioning. Private desktop previews remain outside Git. Physical Cat and Ant acceptance requires a separately approved release and hands-on review.
 
+The focused host regression passed. Isolated private PlatformIO builds passed for Ant and Cat, using 127,316 bytes of static RAM each and 1,225,389 / 1,228,753 bytes of flash respectively. No OTA or device contact occurred. The PR checks and the main-branch private release build remain separate gates.
+
 ## 2026-12-28 · Spaced dungeon combat
 
 Cat's physical check found that the leader still looked covered after PR #16. Normal combat now shows up to eight spaced scouts while preserving the full party count and save. Travel and rescue layouts remain unchanged. Synthetic renderer tests and private desktop comparisons cover the revision. Physical acceptance and release remain pending.
