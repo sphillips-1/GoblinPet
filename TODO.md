@@ -55,7 +55,7 @@
   - [x] [Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401111) passed with 96.99% C++ line coverage; [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52623401130) passed.
   - [x] [PR #33](https://github.com/sphillips-1/GoblinPet/pull/33) merged; [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52623769550) passed both images with approval and deploy jobs skipped.
   - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
-- [ ] Epic 4 — A Living World: standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies.
+- [ ] Epic 4 — [A Living World](docs/epic-4-living-world.md): standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies. Track implementation tasks in Beads epic `gp-ji8`.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
 - [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).
 See [approved design](docs/tribal-redesign.md) and [source-based art inventory](docs/art-inventory.md).

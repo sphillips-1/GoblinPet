@@ -1,5 +1,11 @@
 # Session handoff
 
+## 2026-12-29 · Epic 4 planning and Beads pilot
+
+Initialized Beads 1.4.1 and created epic `gp-ji8` with dependency-linked tasks and acceptance criteria. See [Living World scope](epic-4-living-world.md). Verified a fresh clone from the Dolt Git ref, a full backup restore in a scratch repository, and dependency unblocking. The pilot leaves agent hooks untouched and preserves the existing release gates.
+
+Next, define the versioned state and migration contract. Physical Epic 3 acceptance remains open. No Epic 4 firmware changes or deployments were made.
+
 ## 2026-12-29 · Epic 3 signed OTA
 
 [Release run 52625409848](https://github.com/sphillips-1/GoblinPet/actions/runs/52625409848)

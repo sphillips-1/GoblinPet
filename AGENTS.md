@@ -26,6 +26,10 @@ Keep rebuildable source, build configuration and deployment logic in Git. Keep p
 
 Consult the [Homelab network inventory](https://github.com/sphillips-1/homelab-m920/blob/main/docs/network-inventory.md) and the [GoblinPet runbook](docs/deployment.md) for known host/device addresses before asking the user or using addresses from older examples. Coordinate inventory updates with Homelab when an address changes; verify device identity before relying on a LAN address. Keep OTA secrets in the scoped GitHub environment.
 
+## Epic 4 Beads pilot
+
+Run `bd prime` and `bd ready` at session start when working on Epic 4. Use `bd show <id>` for acceptance criteria, `bd update <id> --claim` to claim work, and close only verified tasks. Follow the [pilot and sync guide](docs/epic-4-living-world.md#beads-trial). Keep the existing release and hardware rules in force. Do not install hooks or regenerate this guide through Beads.
+
 ## Shared session context
 
 At startup read [context](docs/context.md), [handoff](docs/handoff.md) and [current state](docs/current-state.md). Check the branch and recent changes before relying on the snapshot.
