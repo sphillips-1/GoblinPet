@@ -51,6 +51,34 @@ int main(int argc, char **argv) {
     }
   }
   f.count=5; paint(buf+1,100,f); paint(nullptr,0,f);
+  // Crop transparent padding once, then sample the fitted portrait safely.
+  uint16_t sprite[36*38];
+  std::fill_n(sprite,36*38,uint16_t(0xf81f));
+  sprite[10*36+12]=0x1234;
+  sprite[20*36+21]=0x5678;
+  const Portrait fitted(sprite);
+  assert(fitted.sx==12 && fitted.sy==10 && fitted.sw==10 && fitted.sh==11);
+  assert(fitted.height==52 && fitted.width>0 && fitted.width<=52);
+  for (int y=59;y<=122;++y) {
+    std::fill_n(buf,322,uint16_t(0xdead));
+    fitted.paint(buf+1,y);
+    assert(buf[0]==0xdead && buf[321]==0xdead);
+    if (y<60 || y>=122) assert(buf[1]==0xdead);
+    if (y==80) assert(buf[1+74]!=0xdead && buf[1+41]==0xdead);
+  }
+  std::fill_n(buf,322,uint16_t(0xdead));
+  Portrait(nullptr).paint(buf+1,80);
+  assert(buf[1+74]==pixelUi::background);
+  Portrait(nullptr).paint(nullptr,80);
+  std::fill_n(sprite,36*38,uint16_t(0xf81f));
+  const Portrait empty(sprite);
+  assert(!empty.width && !empty.height);
+  empty.paint(buf+1,80);
+  std::fill_n(sprite,36*38,uint16_t(0x1234));
+  const Portrait full(sprite);
+  assert(full.sw==36 && full.sh==38 && full.height==52);
+  full.paint(buf+1,80);
+  assert(buf[1+74]==0x1234);
   // Optional native-resolution previews. The same paint() runs on LCD.
   // Pass a private output prefix as argv[1]; no files are created by default.
   if (argc>1) {

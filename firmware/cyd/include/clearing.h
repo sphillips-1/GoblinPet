@@ -2,6 +2,7 @@
 #include "camp_life.h"
 #include "camp_motion.h"
 #include "camp_care.h"
+#include "inner_circle_camp.h"
 namespace clearing {
 constexpr int walkW=36, walkH=38;
 struct Clip { const uint16_t (*frames)[walkH * walkW]; int count; };
@@ -25,10 +26,10 @@ uint32_t lastFrame;
 bool live;
 campMotion::Position positions[66];
 campMotion::Clock clock;
-int stride,rotation,departing,exitX,lastTotal;
+int stride,rotation,departing,exitX,lastTotal,lastCapacity;
 bool moving[capacity];
 void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAway=false,
-             bool (*available)(int)=nullptr){
+             bool (*available)(int)=nullptr,bool circleActive=false,unsigned appointed=0){
   using namespace life;
   lastFrame=now; count=0;
   live=!localCamp::blocked && localCamp::game.phase==tribe::Home;
@@ -38,10 +39,12 @@ void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAwa
     const auto id=localCamp::game.scouts[slot-1];
     if(id && !(id&tribe::lost) && (!available || available(slot))) ++total;
   }
+  const int visible= circleCamp::scoutCapacity(circleActive,appointed);
   update(now,total+1);
   stride=clock.advance(now,hold);
-  if(total!=lastTotal || total<=capacity){
+  if(total!=lastTotal || visible!=lastCapacity || total<=visible){
     lastTotal=total;
+    lastCapacity=visible;
     rotation=departing=0;
     clock.age=0;
   }
@@ -50,7 +53,7 @@ void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAwa
   bool entering=false;
   if(departing && !hold && clock.age>=8000 && positions[departing].x==exitX){
     positions[departing].known=false;
-    rotation=(rotation+1)%(total*capacity);
+    rotation=(rotation+1)%(total*visible);
     departing=0;
     clock.age=0;
     entering=true;
@@ -60,28 +63,29 @@ void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAwa
     ++slot;
     if(!id||(id&tribe::lost)||(available && !available(slot)))continue;
     int offset=(rank++ + total-rotation%max(1,total))%total;
-    if(offset>=capacity)continue;
-    int lane=(rotation+offset)%capacity;
+    if(offset>=visible)continue;
+    int lane=circleCamp::scoutLane(circleActive,appointed,visible,(rotation+offset)%visible);
     if(offset==0 && clock.age>=6400 && !hold && !departing){
       departing=slot;
       exitX=positions[slot].x<displayWidth/2-halfScout?-scoutWidth:displayWidth;
     }
-    if(entering && offset==capacity-1){
+    if(entering && offset==visible-1){
       positions[slot].x=exitX;
-      positions[slot].y=lane<2?150:188;
+      positions[slot].y=lane==4?142:lane<2?150:188;
       positions[slot].known=true;
     }
     Activity a=routine(slot);
     auto &clip=clips[id-40];
     int step=a==Sleep||a==Rest?0:frame+slot;
-    int x=62+shift(a,slot);
+    int x=(lane==4?215:62)+shift(a,slot);
     if(lane&1)x=320-x;
-    if(a==Eat)x=58+(lane%2)*54;
+    if(a==Eat) x=circleActive && appointed ? (lane==4 ? 210 : lane==3 ? 252 : 58+(lane%2)*54)
+                                          : 58+(lane%2)*54;
     if(a==Inspect)x+=(px[focus]-x)/3;
     if(x<halfScout)x=halfScout;
     if(x>displayWidth-halfScout)x=displayWidth-halfScout;
     walkers[count++]={clip.frames[step%clip.count],x-halfScout,
-      (lane<2?150:188)+bounce(a),x>160,slot,a,0};
+      (lane==4?142:lane<2?150:188)+bounce(a),x>160,slot,a,0};
   }
   // Pick a visible companion, favouring past friends but occasionally meeting others.
   source=-1; pal=partner=0;
