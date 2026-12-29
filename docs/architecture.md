@@ -12,6 +12,6 @@ During combat, opaque leader and boss pixels are protected when the scout layer 
 
 Normal dungeon combat displays up to 24 scouts in a moving, depth-sorted swarm. Melee presses the boss, ranged and caster scouts stay behind the front line, and the Swordsman visual candidate approaches the rear and faces back toward the boss. Existing class IDs determine these visual roles. When the party exceeds the display limit, the visible selection includes each present role where possible. The full roster and party count remain intact. Travel and rescue retain their existing formation behavior.
 
-Leader and boss pixels are restored after normal-combat attack effects as well as scouts. The role mapping is visual and does not assign permanent archetypes or change saves or combat outcomes.
+Leader and boss pixels are restored after normal-combat attack effects as well as scouts. The leader also stays in the foreground during outbound, return and rescue travel. Each scanline is restored while the other still holds its original protected pixels. The role mapping is visual and does not assign permanent archetypes or change saves or combat outcomes.
 
 The M920 has two roles only: it hosts the **separate** private GitHub Actions runner used for builds and serves the local LAN route for authenticated OTA transfer. It does not host gameplay, adventures or saves.
