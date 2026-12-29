@@ -1,5 +1,11 @@
 # Session handoff
 
+## 2026-12-28 · Role-aware dungeon combat
+
+The owner approved the desktop layout direction after the rigid eight-scout layout proved visually unsatisfactory on Cat. Normal combat now uses up to 24 moving scouts, depth sorted and positioned by visual role. Swordsmen flank and face the boss; ranged and casters stay behind melee. Leader and boss pixels are restored after attack effects. Large-party selection preserves representation of present roles where possible. Travel, rescue, save data and outcomes are unchanged.
+
+The public renderer regression covers bounds, depth ordering, role selection and positioning. Private desktop previews remain outside Git. Physical Cat and Ant acceptance requires a separately approved release and hands-on review.
+
 ## 2026-12-28 · Spaced dungeon combat
 
 Cat's physical check found that the leader still looked covered after PR #16. Normal combat now shows up to eight spaced scouts while preserving the full party count and save. Travel and rescue layouts remain unchanged. Synthetic renderer tests and private desktop comparisons cover the revision. Physical acceptance and release remain pending.

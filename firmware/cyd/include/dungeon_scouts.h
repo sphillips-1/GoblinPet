@@ -63,18 +63,36 @@ inline int approach(int from, int to, int speed) {
 inline void Formation::advance(bool battle, int target) {
   ++motionTick;
   if (battle && spacedCombat) {
-    // Keep a representative group clear of the leader and boss. The full
-    // roster remains in count and in the save, and still appears in travel.
-    constexpr int xs[] = {8, 65, 126, 188, 246, 130, 250, 0};
-    constexpr int feet[] = {76, 76, 76, 76, 76, 168, 168, 168};
     for (int i=0; i<visibleCount(); ++i) {
-      const auto s=scouts[i];
+      const auto s=scouts[visibleScout(i)];
       auto &pos=poses[s.slot-1];
-      pos=s;
-      pos.x=uint8_t(constrain(xs[i]+swarmWave(int(motionTick%100000)+i*7,37)/25-2,
-                             0, 320-width));
-      pos.feet=uint8_t(feet[i]+swarmWave(int(motionTick%100000)+i*5,31)/50-1);
-      order[i]=i;
+      const uint32_t seed=uint32_t(s.slot)*2654435761u;
+      const int wave=swarmWave(int(motionTick%100000)+s.slot*11,31+s.slot%13);
+      const int bob=swarmWave(int(motionTick%100000)+s.slot*7,37+s.slot%11);
+      int x, feet;
+      if (combatRole(s.id)==CombatRole::Stealth) {
+        x=target+20+int((seed>>8)%10)+wave/20;
+        feet=110+int((seed>>16)%48)+bob/20;
+      } else if (combatRole(s.id)==CombatRole::Ranged) {
+        x=8+int((seed>>8)%55)+wave/8;
+        feet=104+int((seed>>16)%48)+bob/12;
+      } else if (combatRole(s.id)==CombatRole::Caster) {
+        x=15+int((seed>>8)%58)+wave/10;
+        feet=100+int((seed>>16)%50)+bob/12;
+      } else { // Melee presses the enemy, with staggered approaches.
+        x=target-104+int((seed>>8)%36)+wave/9;
+        feet=102+int((seed>>16)%54)+bob/12;
+      }
+      x=constrain(x,0,320-width);
+      feet=constrain(feet,65,166);
+      if(pos.id!=s.id || pos.slot!=s.slot) pos=s;
+      pos.x=uint16_t(approach(pos.x,x,3+s.slot%3));
+      pos.feet=uint8_t(approach(pos.feet,feet,1+s.slot%2));
+      int j=i;
+      while(j>0 && poses[scouts[visibleScout(order[j-1])].slot-1].feet>pos.feet) {
+        order[j]=order[j-1]; --j;
+      }
+      order[j]=i;
     }
     return;
   }
@@ -94,7 +112,7 @@ inline void Formation::advance(bool battle, int target) {
       if(abs(int(other.feet)-feet)<9 && abs(int(other.x)-x)<width/2)
         feet += feet>=other.feet ? 9 : -9;
     }
-    pos.x=uint8_t(approach(pos.x,constrain(x,0,320-width),2+s.slot%3));
+    pos.x=uint16_t(approach(pos.x,constrain(x,0,320-width),2+s.slot%3));
     pos.feet=uint8_t(approach(pos.feet,constrain(feet,55,158),1+s.slot%2));
     int j=i;
     while(j>0 && poses[scouts[order[j-1]].slot-1].feet>pos.feet) {
@@ -111,7 +129,8 @@ void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
     if (t < 400) continue;
     // Alternate the source within a group on each volley.
     int cycle = (ms + 400 * group) / 1200;
-    const auto &original = scouts[group + 3 * (cycle % (1 + (count-1-group)/3))];
+    const int rank = group + 3 * (cycle % (1 + (count-1-group)/3));
+    const auto &original = scouts[visibleScout(rank)];
     const int spriteWidth = width;
     const auto s = poses[original.slot-1];
     int start = s.x + spriteWidth;
@@ -122,7 +141,6 @@ void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
     if (release >= 0) {
       int age = t - release;
       if (age < 0) continue;
-      int rank = &original - scouts;
       int hurt = anim1::age((ms-age)/100, rank, count);
       if (hurt >= 0 && hurt < 4) continue;
       anim5::draw(row, y, age, start, height, target, end, s.id, alternate);
@@ -131,7 +149,7 @@ void Formation::strikes(uint16_t *row, int y, uint32_t ms, int target) const {
     if (t >= 950) continue;
     if (t < 750) {
       int p = t - 400;
-      int x = start + (target-start)*p/350;
+    int x = start + (target-start)*p/350;
       int h = height + (end-height)*p/350 - p*(350-p)/1600;
       int d = y > h ? y-h : h-y;
       if (d <= 2)
@@ -155,7 +173,12 @@ void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, 
   const int count = battle ? visibleCount() : this->count;
   for (int n=0; n<count; ++n) {
     const int i=order[n];
-    const auto &s = poses[scouts[i].slot-1];
+    const auto &s = poses[scouts[visibleScout(i)].slot-1];
+    const bool flank = spacedCombat && !returning && combatRole(s.id)==CombatRole::Stealth;
+    auto put = [&](int x, uint16_t pixel) {
+      int out = returning ? 319-x : flank ? 2*(s.x+width/2)-1-x : x;
+      if (out >= 0 && out < 320) row[out] = pixel;
+    };
     int dy = s.feet - 1 - y;
     int specialFrame;
     const auto *special = anim4::selectClip(s.id, battle, returning, entering, tick, i, count, specialFrame);
@@ -180,7 +203,7 @@ void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, 
           int sx = 50 + dx*walkW/width - alt->left;
           int x = center + dx;
           if (sx<0 || sx>=alt->w || x<0 || x>=320 || pixels[sx]==petTransparent) continue;
-          row[returning ? 319-x : x] = pixels[sx];
+          put(x, pixels[sx]);
         }
         continue;
       }
@@ -199,7 +222,7 @@ void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, 
         int x = center + dx;
         if (sx < first || sx >= last || x < 0 || x >= 320) continue;
         auto pixel = line[1+sx-first];
-        if (pixel != petTransparent) row[returning ? 319-x : x] = pixel;
+        if (pixel != petTransparent) put(x, pixel);
       }
       continue;
     }
@@ -210,7 +233,7 @@ void dungeonParty::Formation::draw(uint16_t *row, int y, int tick, bool battle, 
     for (int x = 0; x < width; ++x) {
       auto pixel = frame[sy * walkW + (x * walkW + walkW / 2) / width];
       if (pixel != petTransparent && s.x+x < 320)
-        row[returning ? 319 - s.x - x : s.x + x] = pixel;
+        put(s.x+x, pixel);
     }
   }
 }
