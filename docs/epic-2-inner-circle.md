@@ -136,6 +136,11 @@ lieutenants' combat snapshots while retaining the same save key.
   activity indicators, and animated individual portraits. The chief retains
   equipped art and care gestures. The camp bounds visible ordinary scouts to
   keep leaders readable. No save or protocol format changes.
-- [ ] 2.4 hosted checks, merge and main private build. The owner authorized
-  merging the next PR after its tests pass. No deployment was authorized.
+- [x] 2.4 source and host checks on [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31).
+  Code revision `119132c` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52613731400)
+  with 96.81% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52613730731).
+  Both local synthetic builds and focused host regressions also passed.
+- [ ] 2.4 merge and main private build. The owner authorized merging
+  [PR #31](https://github.com/sphillips-1/GoblinPet/pull/31) after tests pass.
+  No deployment was authorized.
 - [ ] Integrated physical acceptance and separately authorized releases.

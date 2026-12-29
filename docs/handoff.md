@@ -12,10 +12,14 @@ stable slots and are excluded from ordinary scout rotation. Existing chief
 care gestures and equipped artwork remain available. No save or protocol
 format changes were needed.
 
-Both local synthetic firmware builds and focused host regressions passed.
+[PR #31](https://github.com/sphillips-1/GoblinPet/pull/31) code revision
+`119132c` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52613731400)
+with 96.81% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52613730731).
+Both local synthetic builds and focused host regressions also passed.
 Private native 320x240 previews were inspected outside Git. Physical display,
 touch, save and OTA acceptance remain outstanding. The owner authorized
-merging the next PR after its tests pass. No release was authorized.
+merging this PR after tests pass. Verify the main private build after merge.
+No release was authorized.
 
 ## 2026-12-29 · Epic 2.3 archetype combat
 
