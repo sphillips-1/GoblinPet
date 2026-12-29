@@ -125,6 +125,9 @@ lieutenants' combat snapshots while retaining the same save key.
 - [x] 2.2 owner merge and [main private build](https://github.com/sphillips-1/GoblinPet/actions/runs/52600423426).
   Main `4a4a708` contains [PR #29](https://github.com/sphillips-1/GoblinPet/pull/29).
   Approval and OTA jobs skipped. No release was authorized.
-- [ ] 2.3 implementation, review, checks, PR and verified merge.
+- [x] 2.3 implementation, review and checks on [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30).
+  Code revision `d89449f` passed [host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153162)
+  with 96.54% C++ line coverage and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52603153285).
+- [ ] 2.3 owner merge and verified main private build.
 - [ ] 2.4 implementation, review, checks, PR and verified merge.
 - [ ] Integrated physical acceptance and separately authorized releases.
