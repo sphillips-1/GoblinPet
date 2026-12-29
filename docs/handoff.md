@@ -1,5 +1,11 @@
 # Session handoff
 
+## 2026-12-29 · Epic 4 workflow POC queued
+
+Added a [Beads evaluation](epic-4-beads-poc.md) to the [Epic 4 backlog](../TODO.md). The trial is queued until the Epic 3 foundation is ready and Epic 4 work is authorized. Use a disposable local repository to test task dependencies, session recovery and backup/restore. Keep the existing backlog and agent instructions authoritative until an adoption decision.
+
+This is planning only. No Beads installation or initialization, firmware build, OTA or device validation was performed.
+
 ## 2026-12-29 · Epic 2.4 camp integration
 
 [PR #30](https://github.com/sphillips-1/GoblinPet/pull/30) merged at
