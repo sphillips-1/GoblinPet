@@ -129,7 +129,7 @@ int main() {
   assert(late.synchronize(120, 5040) == Outcome::Saved);
   assert(late.current().remaining == 80);
   assert(late.synchronize(121, 5041) == Outcome::Rejected);
-  assert(late.remainingAt(130) == 70);
+  assert(late.checkpoint(130, 5050) == Outcome::Saved && late.current().remaining == 70);
   assert(late.checkpoint(200, 5120) == Outcome::Completed && late.current().practice == 1);
   Memory reverse = fixture(2); Session beforeReverse(reverse);
   assert(beforeReverse.open(2, true, 0, 0, true));
