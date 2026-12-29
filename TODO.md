@@ -38,7 +38,7 @@
   - [ ] Milestone 2 acceptance: authorized physical NVS/power-loss, clock, touch, save/roster, migration and OTA during activity checks on both devices before release.
   - [x] Milestone 3 source: mentoring, automatic passive growth, progress bars/stars.
   - [ ] Milestone 3 acceptance: authorized physical UI/touch, occupancy, v1-to-v2 NVS recovery, exact-once rewards, power loss and OTA mid-mentoring on both Ant and Cat.
-  - [x] Milestone 4 source: solo duels and group warleading with chaotic combat, fixed enemy power, player die, skull choices and recovery.
+  - [x] Milestone 4 source: solo duels and group warleading with chaotic combat, fixed enemy power, player die, skull choices and recovery ([PR #26](https://github.com/sphillips-1/GoblinPet/pull/26), in review).
   - [ ] Milestone 4 acceptance: authorized physical UI/art/touch, GVC2-to-GVC3 NVS recovery, battle-to-recovery exactly-once rewards, clock/power loss and OTA mid-battle/recovery on both devices.
   - [ ] Milestone 5: visual equipment/headgear milestones and single-player device acceptance.
 - [ ] Epic 2 — Inner Circle: four permanent martial archetypes and elite specialists; verify legacy eligibility.

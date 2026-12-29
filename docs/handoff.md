@@ -15,7 +15,7 @@ for [PR #23](https://github.com/sphillips-1/GoblinPet/pull/23) passed the
 approval, private build and both signed deployment jobs. This is not actual
 running-image SHA or hands-on activity continuity evidence.
 
-Isolated source branch `epic1/duel-warleading`: Chief > Duel/Battle >
+Isolated source branch `epic1/duel-warleading`, [PR #26](https://github.com/sphillips-1/GoblinPet/pull/26): Chief > Duel/Battle >
 Easy/Hard/Deadly skulls. A durable GVC3 snapshot freezes one player d6 and
 power scores versus fixed enemy strength. Old GVC1/GVC2 practice, mentoring
 and in-flight timers survive atomic upgrade. Same exclusive chief/cohort
@@ -38,8 +38,11 @@ checks passed: 52 Python tests, 16 C++ host executables, Node console
 simulation, three renderer regressions and compile-time clock. Unchanged
 coverage gate: C++ 96.78% (1173/1212), training 204/204, combat 29/29,
 activation 101/102; deployment 91.33% / 70.59%, console 85.07% / 84.78%.
-Local PlatformIO 6.1.19 synthetic Ant/Cat build is running; final build
-status will be recorded before the PR is marked ready. No private images.
+Local PlatformIO 6.1.19 synthetic builds passed: Ant 128,740 RAM /
+1,248,513 flash; Cat 128,740 RAM / 1,252,017 flash (bytes). The first
+compile caught nested standard-library includes in the renderer; removed
+those includes and reran both clean targets with the pinned public libs.
+No private images or deployment; hosted checks on the final head are separate.
 
 Physical acceptance remains outstanding for both devices: visual/touch
 including five direct actions and skull cards, original art/foreground,
