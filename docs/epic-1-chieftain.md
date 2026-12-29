@@ -45,7 +45,7 @@ character progression. Each device retains its already-selected chief.
 | 4. Duel and warleading | Solo and group combat with fixed enemy power, player-side stats/dice, passives, recovery without permanent losses, skull choice and aggregate health bars. | Deterministic host outcomes and restart/reward tests, existing leader/boss foreground regressions, chaotic native-screen previews. |
 | 5. Visual milestones and acceptance | Finite equipment/headgear visuals, permanent automatic growth beyond final visual tier, child-friendly touch and idle behavior. | Preserve recognized chief appearance and stable catalog IDs; owner-approved previews and authorized physical acceptance for both. |
 
-Milestones 1–4 are implemented in source; milestone 5 remains planned.
+Milestones 1–5 are implemented in source; owner visual approval and physical acceptance remain open.
 Milestone 2 introduced the explicit, one-way activation and training screen
 on Ant and Cat only. See the milestone 3 baseline below for verified release
 evidence; physical migration and UI acceptance remain separate.
@@ -303,4 +303,90 @@ layout/touch (including skull cards and Back), art, contrast and smoothness,
 victory/defeat and recovery, full/missing/empty cohort occupancy, real
 NVS upgrade and power interruption, delayed clock trust and approved OTA in
 both battle and recovery. No downgrade after GVC3; no merge or release
-authorized by implementation. Next: milestone 5 only.
+authorized by implementation. Next: milestone 5 visual milestones and acceptance (below).
+
+## Milestone 5 — visual milestones and acceptance
+
+Verified main `7d3ef4a223ba09af84f1ed50ecfbd8649d8ca7c5` after
+[PR #26](https://github.com/sphillips-1/GoblinPet/pull/26), merged.
+[Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52567605566)
+and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52567605588)
+passed; main [private build 52568355283](https://github.com/sphillips-1/GoblinPet/actions/runs/52568355283)
+built both devices, skipping approval and OTA. No dispatch release for
+this main SHA was found; last verified signed release remains
+[52555899955](https://github.com/sphillips-1/GoblinPet/actions/runs/52555899955).
+No running-image attestation or physical acceptance implied.
+
+### Automatic equipment
+
+Cosmetic gear is derived on demand from `State::leaderPractice()` (all
+four earned activity counters, including accumulated combat quarter-credit),
+never a separate save, inventory, purchased item or active ability.
+Provisional thresholds for visual review:
+
+| Whole earned practice-equivalents | Cosmetic milestone |
+| ---: | --- |
+| 0 | Original camp gear and identity |
+| 1 | Bronze clasp |
+| 4 | Iron shoulder armor |
+| 9 | Silver headpiece/crown with blue jewel |
+| 25+ | Gold regalia with gold armor, clasp and crown |
+
+Thresholds are deliberately independent of the existing five colored star
+tiers (legendary starts at 625 practice-equivalents). No change to training
+speed, combat power, rewards, cohort growth, timer durations, or permanent
+progression. Earned progression can continue after the final cosmetic and
+star tiers, with unchanged diminishing returns and representational limits.
+There is no manual equipment selection, claim, reroll, or new archetype.
+Existing Pipmere and Iriwick sprite sheets, coloring, weapons and names
+remain the source of identity. The original modular pixel accents sit on
+the opaque torso and above the current frame's head; no replacement sprite
+or private art is checked in. Cat uses its established torso anchor.
+
+The same native sprite compositor is used in idle camp (including care
+rotation), the animated Chief panel for idle, personal training, mentoring
+and recovery, and active solo/group combat. The chief stays foreground in
+combat after scout/foe/strike layers. Occupied chiefs remain absent from
+camp; the existing away label and cohort exclusion still apply. Bedtime
+sleeper remains the original resting sprite. The activated Chief panel
+uses a shared scanline renderer and touch rectangles, a 72×34 Back at
+upper left, and up to four 152×40 controls. During practice the large Cancel
+is available and Back continues activity; combat and recovery have no
+Cancel. Separate five-star bars, current equipment label, countdown,
+and outcome/automatic growth message preserve child-friendly feedback.
+No changes to the legacy activation confirmation or skull-choice flow.
+
+### Integration audit and owner approval
+
+| Area | Verified in host/source | Still needs physical acceptance |
+| --- | --- | --- |
+| Save activation / identity | Existing journal, migration, wrong-seat, old-version, interrupted-write and immutable archive tests; no save format change | Both seats, NVS free space, interruption and backup/identity review |
+| Training and mentoring | Cancel/no credit, exclusive occupancy, safe missing/full/empty cohorts, timer checkpoints, delayed clock and automatic rewards; milestone crossings from earned practice | Real touch, sleep/clock, unplug/reboot, retained participant state |
+| Duel / warleading | Fixed opponent and saved player die; atomic victory/defeat, non-skippable recovery, repeated reopen, exact cohort credit and foreground checks | Actual LCD animation, full crowd readability and recovery |
+| Equipment | 0/1/4/9/25 thresholds, all activity credit sources, interrupted final-tier award, no extra writes, further growth; native raster bounds, fixture face/silhouette preservation and touch layout fixtures | Approved private-art fit for every animation pose / LCD color and contrast |
+| OTA | Existing signed phase-agnostic checkpoint, activity recovery and independent release tests, workflow unchanged | Explicitly authorized signed OTA while busy on both devices; verify actual saved timers, existing identity and artwork |
+
+Public native preview command (no hardware or private inputs):
+
+```sh
+mkdir -p /tmp/chief-preview-frames
+g++ -std=c++17 -I firmware/cyd/include tests/chieftain_combat_scene_test.cpp -o /tmp/chief-preview
+/tmp/chief-preview /tmp/chief-preview-frames
+```
+
+32 full 320×240 fixture frames: per seat five equipment tiers plus training,
+mentoring and recovery; camp day/night; and three moments each for duel
+and group combat. The shared Chief and combat surfaces are the actual
+firmware renderer, and camp uses the actual landscape, scout, sprite and
+footer compositors with original geometric fixture tiles (not the full
+hardware-dependent care/SD pipeline). All input character/tile art is
+synthetic in public scratch. Actual private cache sprites, color order,
+touch, timing and performance still require private runner/device review.
+Do not mistake synthetic previews for approval of production art. Images
+remain outside Git.
+
+No physical tests, private build of this new branch, merge or release
+authorized. Keep Epic 2 and multiplayer deferred. Review owner previews,
+hosted PR checks and the private build separately before any approved
+release. The success of source and synthetic compilation is not Epic 1
+physical acceptance.

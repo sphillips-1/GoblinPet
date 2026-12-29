@@ -62,3 +62,17 @@ The owner confirmed ownership and authorized modification and embedding of owned
 * Check untrained, mentoring and recovery poses, and camp huts, palisades and watchtowers against the existing library before commissioning additions.
 * Check event props, wildlife, distinctive legendary enemies and trophies when their epics need them. Existing enemy variants and camp props cover the baseline.
 * Verify license documents separately. No new pack purchase is recommended from this audit alone.
+
+## Epic 1.5 source addition
+
+Original lightweight pixel accessories (clasp, shoulder armor, jeweled
+crown and gold accents) now layer over the existing leader art using the
+resting feet and torso anchor, plus a bounded search for the current
+frame's head. No proprietary art files, replaced leader sheets or asset-ID
+changes. The shared native render tests cover moving original fixture
+sprites at multiple scales, edge clipping, and representative scenes for
+both seats. The private production cache is not available in public
+scratch: check actual fit on both leaders, across full idle/attack poses,
+normal and night camp, before final visual acceptance. If real poses expose
+incorrect crown/armor alignment, tune the anchor or commission only the
+missing modular piece. No new purchase implied.

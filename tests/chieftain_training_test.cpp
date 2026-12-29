@@ -1,4 +1,5 @@
 #include "chieftain_training.h"
+#include "chieftain_equipment.h"
 #include <assert.h>
 #include <map>
 #include <string>
@@ -372,7 +373,53 @@ void combatTests() {
   encode(forged,1,origin(check),valid.data());
   assert(!decode(valid.data(),valid.size(),1,origin(check),decoded));
 }
+void equipmentIntegration() {
+  for(uint8_t seat:{1,2}) {
+    Memory m=fixture(seat); auto original=m.data;
+    Session s(m); assert(s.open(seat,true,0,1000,true));
+    uint64_t mono=0;
+    auto tier=[&]{ return equipment(s.current().leaderPractice()); };
+    assert(tier()==Equipment::Original);
+    assert(s.start(60,true,mono,1000)==Outcome::Saved);
+    assert(s.cancel(++mono)==Outcome::Saved && tier()==Equipment::Original);
+    auto practice=[&](Activity activity){
+      assert(s.start(1,true,mono,1000+mono,activity)==Outcome::Saved);
+      ++mono;
+      assert(s.checkpoint(mono,1000+mono)==Outcome::Completed);
+    };
+    practice(Activity::Training);
+    assert(tier()==Equipment::Bronze);
+    practice(Activity::Mentoring);
+    for(bool group:{false,true}) {
+      assert(s.startCombat(group,1,6,true,mono,1000+mono)==Outcome::Saved);
+      assert(s.current().combat.won());
+      mono+=s.current().duration;
+      assert(s.checkpoint(mono,1000+mono)==Outcome::Completed);
+    }
+    assert(s.current().leaderPractice()==4 && tier()==Equipment::Iron);
+    for(int i=4;i<9;++i) practice(Activity::Training);
+    assert(tier()==Equipment::Crown);
+    for(int i=9;i<24;++i) practice(Activity::Training);
+    assert(tier()==Equipment::Crown);
+    assert(s.start(1,true,mono,1000+mono)==Outcome::Saved);
+    m.cut=true;
+    ++mono;
+    try { s.checkpoint(mono,1000+mono); assert(false); } catch(const PowerLoss &) {}
+    m.cut=false;
+    Session reboot(m);
+    assert(reboot.open(seat,true,0,1000+mono));
+    assert(reboot.current().leaderPractice()==25 && !reboot.current().busy());
+    const int writes=m.writes;
+    assert(equipment(reboot.current().leaderPractice())==Equipment::Gold);
+    assert(m.writes==writes); // presentation itself writes nothing
+    assert(reboot.start(1,true,0,1000+mono)==Outcome::Saved);
+    assert(reboot.checkpoint(1,1001+mono)==Outcome::Completed);
+    assert(reboot.current().leaderPractice()==26 && equipment(reboot.current().leaderPractice())==Equipment::Gold);
+    untouched(m,original);
+  }
+}
 int main() {
+  equipmentIntegration();
   mentoringTests();
   combatTests();
   for (uint8_t seat : {1, 2}) {

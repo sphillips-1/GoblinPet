@@ -53,6 +53,11 @@ Merchant merchant;
 unsigned winnings = 0;
 int active = -1;
 bool blocked = false, roster = false;
+chieftain::Equipment chiefEquipment() {
+  return saveMode == chief_activation::Mode::Active && !blocked
+    ? chieftain::equipment(activation.training.current().leaderPractice())
+    : chieftain::Equipment::Original;
+}
 bool combatView() {
   return chiefScreen && !blocked && trainingBusy() && activation.training.current().battling();
 }
