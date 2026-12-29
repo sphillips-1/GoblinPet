@@ -24,5 +24,8 @@ until a safe Home handoff is explicitly chosen; post-activation old mutable
 dungeon/shop/danger/nearby systems are paused. The sole gameplay loop owns
 all writes. A raw NVS adapter distinguishes missing keys from storage errors.
 Training relies on monotonic elapsed time and only trusted SNTP-based offline
-credit. Signed maintenance remains available but OTA is unsafe during activity
-or activation recovery. No new provisioning, King or server gameplay.
+credit. Authenticated application OTA is permitted regardless of healthy
+gameplay activity, with synchronous checkpoint and verified restore. Incomplete
+activation or unhealthy storage remains unsafe. Legacy phase checkpoints
+are separate from immutable migration provenance; transient peer sessions
+reconnect after reboot. No new provisioning, King or server gameplay.

@@ -1,5 +1,46 @@
 # Session handoff
 
+## 2026-12-29 · Activity-tolerant OTA
+
+Source baseline: verified main `9fd8833077af173787c70c07719017cd44d8ab41`
+([PR #22](https://github.com/sphillips-1/GoblinPet/pull/22) merged).
+[Main build-only run 52549569761](https://github.com/sphillips-1/GoblinPet/actions/runs/52549569761)
+successfully built both private images; approval and device jobs skipped.
+Sean reported both devices in rescue events and requested release
+independent of gameplay activity. Last verified live deployment remains
+[PR #19](https://github.com/sphillips-1/GoblinPet/pull/19); running image
+attestation is not available.
+
+Changed the runner preflight to validate signed phase/captive/roster telemetry
+rather than require idle. Retained identity, save health, OTA readiness,
+artwork, minimum uptime, approved bundle, freshness, and reboot checks.
+Authenticated app OTA now checkpoints training or legacy elapsed phase time
+into the relevant durable record, preserves the existing rescue deadline,
+flushes pending writable care/friendship, and aborts if checkpointing fails.
+After reboot a legacy timer record is reused only for the matching seat,
+revision, roster digest and danger record. No phase is canceled or reward
+fabricated. Prior firmware lacks this elapsed record, so the first upgrade
+cannot recover previously unrecorded phase elapsed; rescue UTC deadlines
+still work when time is available. Nearby sessions reconnect after reboot.
+If prior milestone 2 firmware is already installed its existing busy guard
+still applies until the first eligible upgrade. Do not bypass it.
+
+Public tests passed: 52 Python (38 deployment/release, 9 console, 5 coverage
+policy), 15 C++ host executables, Node simulation, two renderer regressions
+and compile-time clock. Unchanged gate passed with C++ 96.74%, OTA checkpoint
+37/37 lines, deployment 91.33% / 70.59%, console 85.07% / 84.78%.
+Both PlatformIO 6.1.19 synthetic images compiled (Ant 127,484 RAM /
+1,236,725 flash; Cat 127,484 RAM / 1,240,213 flash, bytes). Private build,
+actual OTA checkpoint/abort behavior and physical timer/captive preservation
+remain unverified for this revision. No device contact or deployment.
+
+Branch `fix/activity-safe-ota`; review its pull request before merging.
+After approved merge and private build, obtain explicit release authorization
+and verify independent signed reboot and active-event continuity on both
+devices, then continue Epic 1.3. The gameplay-independent deployment rule
+is recorded in AGENTS.md and the deployment runbook.
+
+
 ## 2026-12-29 · Epic 1 milestone 2 — safe activation and personal training UI
 
 Verified main `44069026dfe387ca1be1eacb0889df431e7c707e`, [PR #20](https://github.com/sphillips-1/GoblinPet/pull/20) merged.

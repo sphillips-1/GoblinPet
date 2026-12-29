@@ -25,7 +25,7 @@ inline bool loadLegacy(Store &store, uint8_t seat, tribe::Save &game, int &bank,
   }
   if (r != Result::NoLegacy || !fresh) return false;
   // A missing roster alongside existing gameplay state is not a fresh install.
-  for (auto key : {"danger1", "care1", "friends1", "badges-v1"}) {
+  for (auto key : {"danger1", "care1", "friends1", "badges-v1", "ota-time1"}) {
     uint8_t byte; size_t n = 0;
     if (store.read(key, &byte, 0, n) != Read::Missing) return false;
   }

@@ -6,8 +6,8 @@
 - [x] Verify the existing private art input bundle and Docker/PlatformIO access under the new runner account.
 - [x] Run full private firmware build from GoblinPet and confirm both Cat and Ant binaries are valid.
 - [x] Implement split release jobs, immutable private artifacts and mocked per-device retry/isolation checks in Epic 0 draft.
-- [x] Verify M920 private release build/storage, gate routing and authorized live release (PR #19, [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339)).
-- [x] Deploy PR #19 to both devices with authenticated upload and signed reboot verification.
+- [x] Verify M920 private release build/storage, gate routing and authorized live release ([PR #19](https://github.com/sphillips-1/GoblinPet/pull/19), [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339)).
+- [x] Deploy [PR #19](https://github.com/sphillips-1/GoblinPet/pull/19) to both devices with authenticated upload and signed reboot verification.
 - [ ] Complete physical visual, touch, save/power-loss and performance acceptance on both devices; signed OTA checks are not hands-on acceptance.
 - [ ] Disable the old M920 manual Goblin Village OTA workflow **after** the new route is proven. Keep its deployment history.
 - [ ] Preserve or migrate relevant filtered Git history from CYD, if desired; source snapshot and provenance are already retained.
@@ -17,7 +17,9 @@
 - [ ] Add firmware build identity reporting (Git main SHA) in signed status for verified idempotent/skipped OTA deployments.
 - [ ] Add automatic attested resume/skip logic; independent per-device jobs and frozen-artifact retries implemented in draft; live acceptance pending.
 - [ ] Improve stage-specific, sanitized deployment errors and private runner diagnostics.
-- [ ] Add bounded OTA transfer retry strategy that never flashes without full preflight, correct device identity and idle/safe state.
+- [ ] Add bounded OTA transfer retry strategy that never flashes without full preflight, correct device identity, safe storage and checkpoint.
+- [x] Remove activity-only OTA gates; checkpoint active training and legacy phase time before upload (source only).
+- [ ] Verify authenticated OTA during rescue and personal training, and actual resumed timers/captives on both devices.
 - [ ] Evaluate Cat's weak Wi-Fi signal during OTA (previously roughly -82 dBm).
 - [ ] Document/test deliberate rollback to a pinned known-good source revision.
 
@@ -31,9 +33,9 @@
 - [ ] Verify the existing `checks` job is required on `main`; extend measured host-test scope as new game logic is added.
 - [ ] Epic 0 — [foundation](docs/epic-0-foundation.md): cloud build/test, artwork inventory, migration contract and independent release jobs.
 - [ ] Epic 1 — [Rise of a Chieftain](docs/epic-1-chieftain.md):
-  - [x] Milestone 1: inactive personal-training persistence core, exclusive occupancy, cancel, timer/reward and host fixtures (PR #20 merged; not deployed).
-  - [x] Milestone 2 source: explicit activation/handoff, NVS/clock adapter and personal training UI (PR; not deployed).
-  - [ ] Milestone 2 acceptance: authorized physical NVS/power-loss, clock, touch, save/roster, migration and OTA busy checks on both devices before release.
+  - [x] Milestone 1: inactive personal-training persistence core, exclusive occupancy, cancel, timer/reward and host fixtures ([PR #20](https://github.com/sphillips-1/GoblinPet/pull/20) merged; not deployed).
+  - [x] Milestone 2 source: explicit activation/handoff, NVS/clock adapter and personal training UI ([PR #22](https://github.com/sphillips-1/GoblinPet/pull/22) merged; not verified deployed).
+  - [ ] Milestone 2 acceptance: authorized physical NVS/power-loss, clock, touch, save/roster, migration and OTA during activity checks on both devices before release.
   - [ ] Milestone 3: mentoring, automatic passive growth, progress bars/stars.
   - [ ] Milestone 4: solo duels and group warleading with chaotic combat and recovery.
   - [ ] Milestone 5: visual equipment/headgear milestones and single-player device acceptance.

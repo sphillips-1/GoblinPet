@@ -1,13 +1,13 @@
 # Epic 1 — Rise of a Chieftain
 
 Scope: Ant and Cat LCD-2 only. Started 2026-12-28 from verified main
-`d64498acb9fb1fafd3c45b92334d7919b4a17566` (PR #19).
+`d64498acb9fb1fafd3c45b92334d7919b4a17566` ([PR #19](https://github.com/sphillips-1/GoblinPet/pull/19)).
 Use the [approved tribal design](tribal-redesign.md), not the historical CYD
 character progression. Each device retains its already-selected chief.
 
 ## Readiness audit
 
-* PR #19 is merged and no PRs were open at audit time. Main push
+* [PR #19](https://github.com/sphillips-1/GoblinPet/pull/19) is merged and no PRs were open at audit time. Main push
   [52418223118](https://github.com/sphillips-1/GoblinPet/actions/runs/52418223118)
   built both private images successfully; approval and device jobs were skipped.
   Manual release [52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339)
@@ -23,7 +23,7 @@ character progression. Each device retains its already-selected chief.
   use legacy gameplay. Journey/battle/return timers use millis since phase
   entry; rescue has a wall-clock deadline. Reboot-safe independent activities
   and reliable clock trust are not yet implemented.
-* PR #19 protects leader pixels during combat and travel; subsequent activity
+* [PR #19](https://github.com/sphillips-1/GoblinPet/pull/19) protects leader pixels during combat and travel; subsequent activity
   integration must keep the free-moving swarm and foreground regression.
   Do not change King, browser, legacy networking or OTA provisioning.
 * Remaining foundation checks: physical visual/touch/save and power-loss
@@ -90,7 +90,7 @@ and current UTC pair. Missing or backward time never creates offline credit;
 unsigned elapsed cannot wrap. Time while powered off may be uncredited when
 trust is unavailable. The milestone 2 clock adapter uses the ESP32 64-bit monotonic timer, checks UTC
 continuity, and checkpoints at a bounded wear-aware interval and before
-entering the bedtime display. OTA is unavailable while training.
+entering the bedtime display or accepting authenticated OTA.
 This milestone does not claim the physical RTC/NTP or Preferences behavior
 has been verified.
 
@@ -121,7 +121,7 @@ Merging and release still require separate explicit authorization.
 
 ## Milestone 2 — live activation boundary and personal training
 
-* Start on verified main `44069026dfe387ca1be1eacb0889df431e7c707e` (PR #20).
+* Start on verified main `44069026dfe387ca1be1eacb0889df431e7c707e` ([PR #20](https://github.com/sphillips-1/GoblinPet/pull/20)).
   Prior public [checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255542)
   and [synthetic compile](https://github.com/sphillips-1/GoblinPet/actions/runs/52439255583)
   passed; [main build 52440344323](https://github.com/sphillips-1/GoblinPet/actions/runs/52440344323)
@@ -160,12 +160,12 @@ Merging and release still require separate explicit authorization.
   Display sleep is not deep sleep. There is no automatic repeat or negative
   consequence for time offline.
 * Signed maintenance reports busy phase 4 during training, activation recovery
-  or nearby occupancy. The existing idle preflight rejects this phase, and
-  the device declines OTA handling while unsafe; identity, secret storage and
-  signed status remain available. A completed or canceled session is already
-  durable before OTA becomes available.
+  or nearby occupancy. The revised activity-tolerant preflight accepts healthy
+  gameplay; authenticated OTA first checkpoints active training. Identity,
+  secret storage and signed status remain available; incomplete activation or
+  storage errors still refuse updates. See [deployment](deployment.md).
 
 Pre-release acceptance remains mandatory: physical touch/progress and existing
 art for both devices, backup review, NVS storage capacity and actual power
-loss at each journal step, offline/SNTP continuity and reboot, signed busy
+loss at each journal step, offline/SNTP continuity and reboot, signed active-gameplay
 preflight, and no downgrade. This PR is not deployment authorization.

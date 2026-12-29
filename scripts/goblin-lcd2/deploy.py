@@ -171,17 +171,36 @@ def status(console, target):
     return result, route["prefsrc"]
 
 
-def idle(info):
-    check(info.get("phase") == 0, "Idle game phase")
-    check(info.get("captives") == 0, "No captive rescue pending")
-    check(info.get("danger", 99) <= 1, "Safe danger level")
+def activity_status(info):
+    # Validate signed telemetry, but no healthy activity is a deployment gate.
+    # Phase 4 is training/nearby (or an opening journal, which reports ota=0).
+    phase, danger, captives = (info.get(k) for k in ("phase", "danger", "captives"))
+    check(type(phase) is int and 0 <= phase <= 4, "Known game phase")
+    check(type(danger) is int and 0 <= danger <= 4, "Known danger phase")
+    check(type(captives) is int and 0 <= captives <= 3 and
+          (danger >= 2) == (captives > 0), "Valid captive status")
+    count = info.get("tribe")
+    check(type(count) is int and 1 <= count <= 66, "Valid saved tribe count")
+
+
+def ready_for_upload(info):
+    activity_status(info)
     check(info.get("artPending") == 0, "No pending art activation")
     check(info.get("uptimeMs", 0) >= 120000, "Minimum two-minute uptime")
 
 
 def check_reboot(before, after):
     require(0 <= after.get("uptimeMs", -1) < min(before["uptimeMs"], 120000), "New boot not observed")
-    for field in ("tribe", "card", "artRunning", "artSelected", "animationLoaded"):
+    activity_status(after)
+    # A legacy dungeon can legitimately rescue or lose one scout as a phase
+    # advances around reboot. Rescue events do not modify the roster count.
+    # Keep the old strict count check for Home/training/danger, and still
+    # reject a reset or larger unexplained population change.
+    before_count, after_count = before["tribe"], after["tribe"]
+    dungeon = before["phase"] in (1, 2, 3) or after["phase"] in (1, 2, 3)
+    require(before_count == after_count or (dungeon and abs(before_count-after_count) == 1),
+            "Post-update saved tribe status differs beyond one dungeon outcome")
+    for field in ("card", "artRunning", "artSelected", "animationLoaded"):
         require(before.get(field) == after.get(field), "Post-update saved tribe/art status differs")
     require(after.get("artPending") == 0, "Pending artwork after update")
 
@@ -228,7 +247,7 @@ def deploy(source, private_root, pet, *, before_upload, espota):
         before, local_ip = status(console, device)
         record["devices"][pet]["before"] = before
         persist()
-        idle(before)
+        ready_for_upload(before)
         # A retry or a slow preflight must never upload an old main SHA.
         stage = "release freshness"
         before_upload()

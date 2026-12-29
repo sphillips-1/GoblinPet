@@ -20,7 +20,7 @@ Keep rebuildable source, build configuration and deployment logic in Git. Keep p
 - Prefer idempotent scripts and make them safe to run more than once where practical. Do not claim OTA is idempotent until supported by verified device evidence.
 - Document architectural changes, avoid hard-coding secrets, and preserve existing deployment conventions unless there is a documented reason to change them.
 - Run affected builds and tests for each milestone. Distinguish source review, public PR checks, private firmware compilation, signed OTA verification, and physical display/touch/save validation. A successful CI or OTA run alone is not hands-on acceptance. Follow the [host coverage quality gate](docs/coverage.md); add host-test coverage for new testable gameplay/deployment modules and update required scope explicitly. Do not weaken thresholds to bypass a failing check.
-- Preserve device saves, Wi-Fi credentials and OTA identity. Require authenticated per-device preflight and safe idle state before uploads; do not treat the pair as an atomic transaction.
+- Preserve device saves, Wi-Fi credentials and OTA identity. Require authenticated per-device preflight, healthy storage and a safe checkpoint before uploads. **Do not gate deployment on a gameplay activity or pending rescue.** Preserve/resume activity state across reboot, and fail closed on unsafe storage or conflicting maintenance; do not treat the pair as an atomic transaction.
 
 ## Network addresses
 

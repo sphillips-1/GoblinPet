@@ -7,13 +7,13 @@ This is the **device-side** GoblinPet project. Ant and Cat run their own game an
 - **Trunk based:** PRs target `main`; every push to main queues a shared private build. Manual workflow dispatch can select both, Ant or Cat, never an arbitrary SHA or external source checkout.
 - **One release approval:** by default, a main push builds only. An authorized maintainer selects `main` in Actions, checks `approve_release`, and runs the workflow; the already validated same-SHA bundle is reused. On plans supporting required reviewers for private repositories, opt into the native single approval gate below to queue approval automatically after every main build.
 - After approval, `Deploy Ant` and `Deploy Cat` have the same prerequisites and no dependency on one another. With one M920 runner they queue serially; additional identically labelled trusted runners with shared private storage can run them simultaneously.
-- Each job receives only its own device credentials and independently authenticates identity, idle game state, healthy saves/OTA and LAN MAC before upload. One failure never cancels the other. Retry only the failed job with its original approved image.
+- Each job receives only its own device credentials and independently authenticates identity, valid game telemetry (any activity), healthy saves/OTA and LAN MAC before upload. One failure never cancels the other. Retry only the failed job with its original approved image.
 - No canary rollout, automatic rollback, running-image attestation or atomic pair update is implemented. Private artwork, firmware, credentials and receipts remain on the M920; never upload them to GitHub artifacts.
-- PR #12 merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. The first main run built both images and skipped approval and device jobs. Both environments now have exact main branch rules, and repository release mode is `manual`. See the [cutover evidence](epic-0-deployment-verification.md).
+- [PR #12](https://github.com/sphillips-1/GoblinPet/pull/12) merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. The first main run built both images and skipped approval and device jobs. Both environments now have exact main branch rules, and repository release mode is `manual`. See the [cutover evidence](epic-0-deployment-verification.md).
 
 ## One-time migration setup (manual repository/account configuration)
 
-See the [2026-12-28 verification](epic-0-deployment-verification.md) for observed GitHub settings, M920 input checks, outstanding build evidence and the ordered cutover checklist. The initial audit found the credential environment was not main-only; the subsequent cutover configured exact main-only rules for both environments. PR #19 later completed a manual approved release with independent signed reboot verification.
+See the [2026-12-28 verification](epic-0-deployment-verification.md) for observed GitHub settings, M920 input checks, outstanding build evidence and the ordered cutover checklist. The initial audit found the credential environment was not main-only; the subsequent cutover configured exact main-only rules for both environments. [PR #19](https://github.com/sphillips-1/GoblinPet/pull/19) later completed a manual approved release with independent signed reboot verification.
 
 ### 1. Register a separate self-hosted runner
 
@@ -56,7 +56,7 @@ The release workflow has four named jobs:
 
 1. **Build and validate both images:** `run.sh build` checks exact main, runs deployment tests, archives the triggering commit, and compiles/validates both LCD-2 images through the existing isolated Docker builder. No OTA credentials or device access. If a valid immutable bundle for this SHA already exists, reuse it; an invalid existing bundle fails instead of silently replacing it.
 2. **Approve release once:** accepts only explicit approved manual dispatch or recorded native environment review, verifies current main, and outputs the approved SHA and manifest fingerprint. No private inputs or device credentials on the hosted gate runner.
-3. **Deploy Ant** and **Deploy Cat:** both depend on build and approval only. Each invokes `run.sh deploy` with its own target, validates the selected image and frozen shared uploader/console against the approved manifest fingerprint, verifies current main and performs existing signed idle/identity/save/art checks, app-only upload, signed reboot and preservation verification. The other device is never contacted. A freshness check also runs immediately before upload. A newer push after an upload begins cannot safely retract that in-flight OTA.
+3. **Deploy Ant** and **Deploy Cat:** both depend on build and approval only. Each invokes `run.sh deploy` with its own target, validates the selected image and frozen shared uploader/console against the approved manifest fingerprint, verifies current main and performs existing signed activity/identity/save/art checks, app-only upload, signed reboot and preservation verification. The other device is never contacted. A freshness check also runs immediately before upload. A newer push after an upload begins cannot safely retract that in-flight OTA.
 
 In Actions, use **Re-run failed jobs** or **Re-run job** from the failed device's job to retry that device alone. Successful build/approval are reused. The retry will fail closed if main changed, approval output is missing, or the original bundle is expired, removed or corrupted; it never rebuilds, silently uses a different artifact, or changes the successful peer. If you deliberately want a new release, select the current main and explicit target using the normal approved workflow. No arbitrary older SHA deployment. A retry of an upload that succeeded but lacked reboot verification may re-upload because running-image identity is not yet attested; it still requires fresh full preflight.
 
@@ -88,10 +88,51 @@ Installing the firmware alone does not activate a save. Chief > Begin is
 offered only after legacy Home/danger/nearby handoff. Once activated do not
 deploy earlier mutable legacy gameplay or restore older banks; the legacy
 firmware cannot interpret the activation marker. A migration-aware recovery
-must be reviewed separately. Signed phase 4 means busy training, pending
-activation recovery or nearby occupancy, so existing phase-0 preflight
-refuses upload. Device OTA service also declines requests while occupied,
-keeping authenticated maintenance/status available. Before any authorized
+must be reviewed separately. Signed phase 4 means training, pending activation recovery or nearby
+occupancy. It is telemetry, not an activity exclusion. The revised preflight
+permits all known gameplay phases and valid captive counts; incomplete save
+activation reports OTA unavailable until recovery finishes. Before any authorized
 release confirm physical storage capacity, backup integrity, NVS interruption
 behavior and the on-screen activation/touch flow; source/CI checks cannot
 establish these. See [save migration](save-migration.md).
+
+
+### OTA during gameplay (owner requirement)
+
+Deploy during healthy journeys, battles, returns, warnings, attacks,
+missing-scout and rescue events, and personal training. Do not require
+children to finish or cancel activities before an approved release. Keep
+the single release approval, exact current-main bundle/freshness check,
+authenticated device seat/MAC, healthy save, signed OTA readiness, known
+telemetry, artwork activation and minimum uptime checks unchanged in purpose.
+
+The LCD-2's synchronous authenticated application OTA start callback now
+checkpoints the game before accepting image data. It refuses non-app updates,
+pending/conflicting artwork maintenance, unhealthy storage or incomplete save
+activation. A failed checkpoint aborts the Update operation. Training uses
+its existing verified chief1 checkpoint; legacy timed phases use a separate
+32-byte GVO1 `ota-time1` record bound to seat, legacy revision, legacy digest and
+danger CRC. Elapsed travel/battle/return and attack/rescue are bounded to their
+phase durations. No gameplay phase or reward is advanced for OTA. Boot restores
+elapsed time only when the source still matches, retaining the original legacy
+rescue deadline and captive slots. Old firmware does not write this record;
+on the first upgrade from it, a legacy phase lacking persisted elapsed time
+may restart. A rescue with a saved UTC deadline resumes against that deadline
+when the clock is available. The record is optional and never alters the
+migration archive; unknown/corrupt checkpoint data for a timed legacy save
+fails closed. Training uses existing conservative UTC trust/monotonic rules.
+Care and friendship writes pending at OTA are flushed when writable. Nearby
+sessions are transient peer connections and must be reopened after a reboot;
+already durable badges are retained. Reboot verification still checks signed
+health, new uptime, and unchanged art. It permits only a one-scout difference
+when a known legacy dungeon phase might have naturally resolved, and unchanged
+population otherwise; this is not exact roster digest or running-image
+attestation.
+
+If a device already runs the prior milestone 2 image, its old firmware-side
+busy guard cannot be removed remotely mid-activity; that device must first
+reach an eligible state. Do not bypass the release route. The revised image
+does not have that restriction. Confirm actual version/behavior separately.
+Test recovery and a signed authorized update during both devices' real rescue
+events before declaring physical acceptance. No release is implied by the
+source change.
