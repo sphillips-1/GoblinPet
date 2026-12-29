@@ -1,5 +1,21 @@
 # Session handoff
 
+## 2026-12-29 · Epic 2.2 specialist training and mentoring
+
+The verified 2.1 main build passed after [PR #28](https://github.com/sphillips-1/GoblinPet/pull/28).
+GVC5 preserves existing activity snapshots and converts verified cohort
+credit into per-slot progress. Four independent leader timers share one
+verified save record. Five matching mentoring sessions unlock a permanent
+follower role after confirmation. See the [save contract](save-migration.md)
+and [Epic 2 tracker](epic-2-inner-circle.md).
+
+Host regression binaries passed locally. Synthetic firmware compilation
+passed for Ant and Cat before the final appointment-menu filtering fix.
+The final source is being rebuilt and hosted coverage remains to be checked.
+Private firmware, signed OTA and physical acceptance remain separate gates.
+The larger GVC5 record needs NVS capacity and wear checks on both devices.
+Do not downgrade after GVC5 is written. No deployment was authorized.
+
 ## 2026-12-29 · Epic 2.1 leader appointments
 
 The owner confirmed 25 earned whole practice-equivalents for lieutenant

@@ -112,13 +112,7 @@ public:
       if (r != Result::Migrated && r != Result::AlreadyMigrated) return false;
       // A prepared marker can only contain an absent or pristine chief record:
       // no player action is published until the Active marker is verified.
-      uint8_t chief[chieftain::recordSize]; size_t n = 0;
-      Read read = store.read(chieftain::key, chief, sizeof chief, n);
-      chieftain::State state;
-      if (read == Read::Error || (read == Read::Found &&
-          (!chieftain::decode(chief, n, seat, origin, state) ||
-           !state.pristine()))) return false;
-      if (!training.open(seat, true, mono, utc, true)) return false;
+      if (!training.open(seat, true, mono, utc, true, true)) return false;
       encodeActivation(expected, Mode::Active, seat, origin, digest, present);
       if (!verifiedWrite(store, activationKey, expected, sizeof expected)) return false;
     } else if (!training.open(seat, true, mono, utc)) return false;

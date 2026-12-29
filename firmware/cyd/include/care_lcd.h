@@ -85,7 +85,7 @@ void poll(uint32_t now,bool active){
   if(!readReg(0x35,6)){imu=0;motion=Motion{};return;}
   int x=axis(),y=axis(),z=axis();
   Event e=motion.landscape(x,y,z,now);
-  if(e!=None&&!down&&!menu && (e!=Tilt||now-lastTalk>3000)){
+  if(e!=None&&!down&&!menu && localCamp::chiefAvailable() && (e!=Tilt||now-lastTalk>3000)){
     selected=0;
     react(e,now);
   }
@@ -93,7 +93,7 @@ void poll(uint32_t now,bool active){
 int contact(int x,int y,uint32_t now){
   if(!down){
     if(!menu){
-      int hit=abs(x-cx)<=23 && abs(y-cy+21)<=25?0:-1;
+      int hit=localCamp::chiefAvailable() && abs(x-cx)<=23 && abs(y-cy+21)<=25?0:-1;
       for(int i=0;i<clearing::count;i++){
         auto &w=clearing::walkers[i];
         if(abs(x-w.left-clearing::halfScout)<21&&abs(y-w.feet+20)<24){
@@ -149,6 +149,10 @@ const char *speech(Friend &f,bool asleep,uint32_t now){
   return f.favoriteSoup(selected,campSeat)?"Soup, please?":"Berries, please?";
 }
 void prepare(uint32_t now){
+  if ((selected && !localCamp::scoutAvailable(selected)) ||
+      (!selected && !localCamp::chiefAvailable())) {
+    selected=0; menu=down=dragging=false;
+  }
   motion.step();
   life::leader=friends[0].behavior(life::leader,now);
   cx=160+life::shift(life::leader,0)+motion.side*19;
@@ -171,6 +175,7 @@ void prepare(uint32_t now){
     }
   }
   if(!visible&&!menu&&!down){selected=0;asleep=life::leader==life::Sleep;}
+  if (!selected && !localCamp::chiefAvailable()) { show=false; return; }
   auto &f=friends[selected];
   auto line=speech(f,asleep,now);
   show=pixels&&(menu||line);
