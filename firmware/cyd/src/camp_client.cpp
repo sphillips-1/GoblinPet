@@ -38,6 +38,7 @@ extern "C" {
 
 #include "local_tribe.h"
 #include "chieftain_nvs.h"
+#include "warband.h"
 #include "chieftain_sprite.h"
 #include <esp_timer.h>
 #include <esp_sntp.h>

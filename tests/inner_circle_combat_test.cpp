@@ -130,7 +130,8 @@ void parallelCombatTest() {
   mixedRoles(m);
   Session s(m); assert(s.open(1,true,0,1000));
   CombatSupport support{}; support.ranged=1; support.magic=1; support.stealth=1;
-  const auto expected=rollCombat(true,3,1,s.leaderPractice(0),s.groupPractice(0),3,
+  const unsigned followers=3+warband::recruitment(s.leaderPractice(0));
+  const auto expected=rollCombat(true,3,1,s.leaderPractice(0),s.groupPractice(0),followers,
                                  Archetype::Melee,support);
   assert(s.startCombat(4,false,1,1,true,0,1000)==Outcome::Rejected);
   assert(s.startCombat(0,true,3,1,true,0,1000)==Outcome::Saved);
