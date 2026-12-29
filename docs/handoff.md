@@ -15,9 +15,12 @@ checkpoints govern elapsed time. See [Epic 1](epic-1-chieftain.md) and
 [migration](save-migration.md).
 
 Windows local firmware compilation encountered an illegal system DLL relocation
-in the ESP toolchain. Linux PR checks provide the independent synthetic builds
-and coverage evidence. Physical NVS, power-loss, clock, display, touch and OTA
-acceptance remain pending. Do not merge or release without authorization.
+in the ESP toolchain. Linux [host checks and coverage](https://github.com/sphillips-1/GoblinPet/actions/runs/52442773066)
+passed, including the activation and training fixtures. [Synthetic builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52442773060)
+passed for Ant (127,556 bytes RAM, 1,235,329 flash) and Cat (127,556 RAM,
+1,238,873 flash). These runs cover `d5e6efb`. Physical NVS, power-loss, clock,
+display, touch and OTA acceptance remain pending. Do not merge or release
+without authorization.
 
 ## 2026-12-28 · Epic 1 milestone 1 — persistent Chieftain training core
 
