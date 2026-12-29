@@ -279,7 +279,9 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   t[0]=uint8_t(s.tribal.phase); t[1]=uint8_t(s.tribal.result);
   put32(t+2,s.tribal.fight.power); put16(t+6,s.tribal.fight.enemy);
   t[8]=s.tribal.fight.skulls; t[9]=s.tribal.fight.die;
-  put32(t+10,s.tribal.remaining); put64(t+12,s.tribalAnchor);
+  // The maximum tribal duration is 360 seconds. Keep the timer in its
+  // reserved two bytes so it cannot overlap the following UTC anchor.
+  put16(t+10,uint16_t(s.tribal.remaining)); put64(t+12,s.tribalAnchor);
   for (unsigned i=0;i<3;++i) {
     uint8_t *p=out+recruitAt+i*circleMemberSize;
     const auto &m=s.recruits[i];
@@ -331,7 +333,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     const uint8_t *t=p+tribalAt;
     s.tribal.phase=tribal_combat::Phase(t[0]); s.tribal.result=tribal_combat::Result(t[1]);
     s.tribal.fight={get32(t+2),get16(t+6),t[8],t[9]};
-    s.tribal.remaining=get32(t+10); s.tribalAnchor=get64(t+12);
+    s.tribal.remaining=get16(t+10); s.tribalAnchor=get64(t+12);
     if (!tribal_combat::valid(s.tribal) || (!s.tribalBusy() && s.tribalAnchor)) return false;
   }
   for (unsigned i=0;i<3;++i) {
