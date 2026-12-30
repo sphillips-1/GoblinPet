@@ -1,5 +1,14 @@
 # Session handoff
 
+## Epic 5 · Read-only Rival snapshots
+
+The LCD-2 runtime now connects owner-certified discovery, mutual authentication
+and read-only warband snapshots over the shared ESP-NOW radio. Snapshot
+revisions reserve identity-bound blocks in separate NVS storage. Host tests
+cover loss, spoofing, replay and revision recovery. Physical radio, power-loss,
+memory and OTA acceptance remain open. No gameplay UI or co-op is enabled.
+See [runtime](epic-5-runtime.md) and [revision storage](epic-5-revisions.md).
+
 ## Epic 5 · Mutual authentication
 
 The handshake binds both certified identities and ephemeral keys, verifies
