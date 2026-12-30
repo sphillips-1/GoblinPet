@@ -15,6 +15,9 @@ peer values with `bind` before sending Commit. Commit and Ack retries use
 the same two serials and frozen values. A matching `commit` never restarts
 the timer. A bound preparation cannot be casually cancelled while a Commit
 may be in flight. Persist an authenticated rejection before clearing it.
+Confirm and ConfirmAck establish that both devices durably committed. A
+completed journal remains locked until acknowledged. Lost final replies need
+an idempotent response even after the responder has cleared its journal.
 
 Each device resolves the same fixed catalog enemy against the sum of the
 two frozen powers and dice. On victory each tribe receives eight quarters of

@@ -20,6 +20,7 @@ struct State {
   uint8_t localDie = 0, peerDie = 0;
   Phase phase = Phase::Idle;
   bool originator = false;
+  bool acknowledged = false;
   uint16_t remaining = 0;
 };
 inline bool powerValid(uint16_t p) { return p >= 40 && p <= 216; }
@@ -31,14 +32,15 @@ inline bool won(const State &s) {
 inline bool valid(const State &s) {
   if (s.phase == Phase::Idle)
     return !s.localSerial && !s.peerId && !s.peerSerial && s.enemy == Enemy::None &&
-      !s.localPower && !s.peerPower && !s.localDie && !s.peerDie && !s.originator && !s.remaining;
+      !s.localPower && !s.peerPower && !s.localDie && !s.peerDie && !s.originator &&
+      !s.acknowledged && !s.remaining;
   if (!s.localSerial || s.localSerial != s.counter || !s.peerId ||
       !living_legendary::find(s.enemy) || !powerValid(s.localPower) || !dieValid(s.localDie)) return false;
   const bool unbound = !s.peerSerial && !s.peerPower && !s.peerDie;
   const bool bound = s.peerSerial && powerValid(s.peerPower) && dieValid(s.peerDie);
   if ((!unbound && !bound) || (unbound && (!s.originator || s.phase != Phase::Prepared))) return false;
   switch (s.phase) {
-    case Phase::Prepared: return !s.remaining;
+    case Phase::Prepared: return !s.remaining && !s.acknowledged;
     case Phase::Fighting: return bound && s.remaining && s.remaining <= fightSeconds;
     case Phase::Recovering: return bound && !won(s) && s.remaining && s.remaining <= recoverySeconds;
     case Phase::Complete: return bound && !s.remaining;
@@ -97,6 +99,13 @@ inline bool commit(State &s, uint64_t peerId, uint64_t localSerial, uint64_t pee
   if (s.phase != Phase::Prepared) return true;
   s.phase=Phase::Fighting; s.remaining=fightSeconds; return true;
 }
+// Acknowledge only after the live protocol establishes that the peer has
+// durably committed. Retries are harmless and never change the timer.
+inline bool markAcknowledged(State &s,uint64_t peerId,uint64_t localSerial,uint64_t peerSerial) {
+  if (!valid(s) || (s.phase!=Phase::Fighting && s.phase!=Phase::Recovering && s.phase!=Phase::Complete) ||
+      s.peerId!=peerId || s.localSerial!=localSerial || s.peerSerial!=peerSerial) return false;
+  s.acknowledged=true; return true;
+}
 struct Award {
   bool settled = false, victory = false;
   Enemy enemy = Enemy::None;
@@ -134,7 +143,7 @@ inline living_legendary::TrophyId record(living_legendary::Records &records, con
 // transaction may already have a Commit in flight and cannot be abandoned
 // safely without an authenticated rejection from the peer.
 inline bool clear(State &s) {
-  if (!valid(s) || (s.phase != Phase::Complete &&
+  if (!valid(s) || (!(s.phase == Phase::Complete && s.acknowledged) &&
       !(s.phase == Phase::Prepared && s.originator && !s.peerSerial))) return false;
   const uint64_t counter=s.counter;
   s=State{}; s.counter=counter; return true;
@@ -165,15 +174,16 @@ inline bool encode(const State &s,uint8_t *p,size_t n) {
   put(p,s.counter,8); put(p+8,s.localSerial,8); put(p+16,s.peerId,8); put(p+24,s.peerSerial,8);
   put(p+32,uint16_t(s.enemy),2); put(p+34,s.localPower,2); put(p+36,s.peerPower,2);
   p[38]=s.localDie; p[39]=s.peerDie; p[40]=uint8_t(s.phase); p[41]=s.originator ? 1 : 0;
-  put(p+42,s.remaining,2); return true;
+  put(p+42,s.remaining,2); p[44]=s.acknowledged ? 1 : 0; return true;
 }
 inline bool decode(const uint8_t *p,size_t n,State &out) {
-  if (!p || n!=saveSize || p[41]>1 || p[44] || p[45] || p[46] || p[47]) return false;
+  if (!p || n!=saveSize || p[41]>1 || p[44]>1 || p[45] || p[46] || p[47]) return false;
   State s;
   s.counter=get(p,8); s.localSerial=get(p+8,8); s.peerId=get(p+16,8); s.peerSerial=get(p+24,8);
   s.enemy=Enemy(get(p+32,2)); s.localPower=uint16_t(get(p+34,2)); s.peerPower=uint16_t(get(p+36,2));
   s.localDie=p[38]; s.peerDie=p[39]; s.phase=Phase(p[40]); s.originator=p[41]!=0;
   s.remaining=uint16_t(get(p+42,2));
+  s.acknowledged=p[44]!=0;
   if (!valid(s)) return false;
   out=s; return true;
 }

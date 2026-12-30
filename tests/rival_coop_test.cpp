@@ -63,6 +63,12 @@ int main() {
   assert(record(unlocked,wa)==Trophy::AshScale);
   assert(record(locked,wb)==Trophy::AshScale && living_legendary::owns(locked,Trophy::AshScale));
   a=reboot(a); b=reboot(b);
+  assert(!clear(a) && !clear(b)); // A lost final acknowledgment remains recoverable.
+  assert(!markAcknowledged(a,23,a.localSerial,b.localSerial));
+  assert(markAcknowledged(a,22,a.localSerial,b.localSerial));
+  assert(markAcknowledged(b,11,b.localSerial,a.localSerial));
+  assert(markAcknowledged(a,22,a.localSerial,b.localSerial));
+  a=reboot(a); b=reboot(b);
   assert(!advance(a,UINT64_MAX).settled && !advance(b,UINT64_MAX).settled);
   assert(commit(a,22,a.localSerial,b.localSerial,ash,80,3));
   assert(!advance(a,1).settled);
@@ -86,6 +92,7 @@ int main() {
   assert(a.remaining==recoverySeconds-5 && blocksActivities(a) && !clear(a));
   assert(record(unlocked,loss)==Trophy::None);
   a=reboot(a);
+  assert(markAcknowledged(a,22,a.localSerial,b.localSerial));
   assert(!advance(a,recoverySeconds).settled && a.phase==Phase::Complete && clear(a));
   auto longLoss=advance(b,UINT64_MAX);
   assert(longLoss.settled && !longLoss.victory && b.phase==Phase::Complete);
@@ -95,9 +102,10 @@ int main() {
   assert(!encode(b,bytes,saveSize-1) && encode(b,bytes,saveSize));
   State unchanged;
   assert(!decode(bytes,saveSize-1,unchanged));
-  for (unsigned i=44;i<48;++i) {
+  for (unsigned i=45;i<48;++i) {
     bytes[i]=1; assert(!decode(bytes,saveSize,unchanged)); bytes[i]=0;
   }
+  bytes[44]=2; assert(!decode(bytes,saveSize,unchanged)); bytes[44]=0;
   bytes[41]=2; assert(!decode(bytes,saveSize,unchanged)); bytes[41]=0;
   bytes[40]=255; assert(!decode(bytes,saveSize,unchanged));
   State exhausted; exhausted.counter=UINT64_MAX;
