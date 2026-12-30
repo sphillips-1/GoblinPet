@@ -20,6 +20,19 @@ injuries. The interaction layer must retain the frozen result through reconnect.
 
 ## Remaining work
 
+The [discovery coordinator](epic-5-discovery.md) manages bounded candidate
+slots, retries and authenticated snapshots. A device runtime must service it
+over the shared radio and invalidate sessions after network changes.
+
+The [LCD-2 runtime](epic-5-runtime.md) services authenticated read-only
+snapshots for activated, provisioned Ant and Cat devices on the same Wi-Fi
+channel. It invalidates sessions on radio and maintenance changes. Physical
+radio, storage and OTA coexistence acceptance remain open.
+
+The [revision allocator](epic-5-revisions.md) reserves identity-bound blocks
+before publishing revisions, preventing rollback after a reboot without writing
+NVS for every snapshot.
+
 The [authenticated envelope](epic-5-auth-envelope.md) binds snapshots to a
 sender, recipient and session using directional HMAC keys. The
 [handshake](epic-5-handshake.md) verifies owner-certified identities and
@@ -43,8 +56,7 @@ device retains its own private identity key. The offline
 signing key stays outside firmware, source control and devices. Game trust
 remains independent of OTA credentials.
 
-* Implement provisioned peer authentication and discovery, then connect the
-  session policy to the radio.
+* Verify authenticated discovery and snapshot exchange on physical devices.
 * Add live invitations and challenge screens, and connect the rally policy to
   durable local activity suspension and resumption.
 * Add co-op encounters with actual strength, normal recovery and exclusive
@@ -55,4 +67,4 @@ remains independent of OTA credentials.
   foundation.
 
 The launch design excludes stealing followers, relationship levels and Tribal
-Bonds. No new multiplayer UI or live transport is available in this foundation.
+Bonds. No multiplayer interaction UI or co-op gameplay is available yet.

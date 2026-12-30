@@ -47,6 +47,9 @@ extern "C" {
 #include "game_identity_usb.h"
 #ifdef LOCAL_CAMP
 #include "rival_crypto_device.h"
+#include "rival_discovery.h"
+#include "rival_projection.h"
+#include "rival_runtime_policy.h"
 #ifdef GOBLIN_SYNTHETIC_BUILD
 // Force the adapter's virtual methods to link in the synthetic firmware build.
 // Construction does not access NVS, generate keys or start a radio.
@@ -524,6 +527,9 @@ void paintRaid() {
 #include "nearby_radio.h"
 #include "nearby_view.h"
 #include "local_camp.h"
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+#include "rival_runtime.h"
+#endif
 #include "clearing.h"
 #include "inner_circle_camp.h"
 #include "warband_camp.h"
@@ -2254,6 +2260,9 @@ void setup() {
   if(!localCamp::blocked && localCamp::legacy()) localCamp::blocked=!localCamp::loadEvent();
   if(!localCamp::blocked) care::begin();
   ArduinoOTA.onStart([]() {
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+    rival_runtime::invalidate();
+#endif
     // ArduinoOTA onStart executes after authentication and Update.begin(),
     // before image data. Abort leaves no bootable new image if storage
     // cannot be safely checkpointed, or an SD/non-app update is requested.
@@ -2313,6 +2322,10 @@ void loop() {
                      );
 #ifdef LOCAL_CAMP
   maintenance::poll();
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+  rival_runtime::service(wifi.getConfigPortalActive() || Update.isRunning() ||
+                         maintenance::authorized || artPack::pending, millis());
+#endif
 #endif
   static uint32_t bootPressed = 0;
   if (digitalRead(bootPin) == LOW) {

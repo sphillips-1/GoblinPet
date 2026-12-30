@@ -70,6 +70,12 @@ inline bool addPeer(const uint8_t *mac) {
   peer.channel = 0;
   return esp_now_add_peer(&peer) == ESP_OK;
 }
+// Runtime consumers may release only their own peers. The legacy Nearby peer
+// remains owned by this transport until stop().
+inline void removePeer(const uint8_t *mac) {
+  if (!started || !mac || (hasLegacyPeer && !memcmp(mac, legacyPeer, sizeof legacyPeer))) return;
+  if (esp_now_is_peer_exist(mac)) esp_now_del_peer(mac);
+}
 inline bool send(const uint8_t *mac, const uint8_t *data, size_t size) {
   return started && mac && data && size && size <= radio_wire::maxPayload &&
          esp_now_send(mac, data, size) == ESP_OK;

@@ -59,9 +59,11 @@ processing. The responder can sign a fresh response to a replayed hello,
 but a replayed finish cannot confirm a new transcript.
 
 Call `expire` regularly for abandoned pending exchanges and `reset` when
-ending a ready session. A pending exchange aborts on invalid input or after
-15 seconds. Retries start a fresh exchange with new ephemeral keys and
-nonces. A lost acknowledgment requires a fresh exchange. Export keys only
+ending a ready session. Invalid packets leave pending state intact and do
+not extend the 15-second deadline. Expensive cryptographic attempts are
+limited to four per second per exchange. A fatal local key-derivation
+failure clears the exchange. A lost acknowledgment requires a fresh
+exchange with new ephemeral keys and nonces. Export keys only
 after `session` succeeds, then bind them to the certified peer and pass
 verified envelopes through the separate session policy. The adapter must
 erase exported keys when the session ends and must never log them.
