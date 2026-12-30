@@ -48,6 +48,7 @@ extern "C" {
 #ifdef LOCAL_CAMP
 #include "rival_crypto_device.h"
 #include "rival_discovery.h"
+#include "rival_live.h"
 #include "rival_projection.h"
 #include "rival_runtime_policy.h"
 #ifdef GOBLIN_SYNTHETIC_BUILD

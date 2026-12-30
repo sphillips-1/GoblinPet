@@ -83,3 +83,4 @@ inline void serviceLive(uint32_t now) {
   }
   live().tick(now);
 }
+} // namespace rival_runtime

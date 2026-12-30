@@ -1,6 +1,5 @@
 #pragma once
 #include "rival_revision_nvs.h"
-#include "rival_live.h"
 // Included by camp_client after localCamp and Nearby declarations. All calls
 // run on the game loop. The radio callback only copies into bounded queues.
 namespace rival_runtime {
