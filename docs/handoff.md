@@ -1,5 +1,12 @@
 # Session handoff
 
+## King refresh performance
+
+King now coalesces pending drawing, caches calibrated scanline mappings and
+transfers larger DMA stripes. Host mapping equivalence tests and benchmarks
+cover the optimized path. Physical frame rate and touch response remain open
+for a later authorized King canary release. See [King canary](king-canary.md).
+
 ## Goblin leveling
 
 The source adds base Orc rescues, four training outcomes and a one-time
