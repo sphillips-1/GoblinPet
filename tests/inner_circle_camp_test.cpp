@@ -91,6 +91,7 @@ void checks() {
     circleCamp::trophy(row+1,y,20,135,i,2,true);
     circleCamp::trophy(row+1,y,60,135,i,2,false);
     circleCamp::campTrophies(row+1,y,7);
+    circleCamp::campShield(row+1,y,75);
     assert(row[0]==0xabcd && row[321]==0xabcd);
   }
   leaders[1].patrol=true;

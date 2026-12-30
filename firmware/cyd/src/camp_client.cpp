@@ -1144,6 +1144,7 @@ void drawScene(int availableHeight, bool fullScene) {
 #ifdef LOCAL_CAMP
     if (circleVisible) circleCamp::campTrophies(row,y,
       living_legendary::trophies(localCamp::activation.training.legendRecords()));
+    if (circleVisible && !attack) circleCamp::campShield(row,y,localCamp::activation.training.world().readiness);
     if (circleVisible && !tribalAway) warbandScene.paint(row,y,warbandSprites);
     clearing::paint(row,y,anim6::scout);
     if (circleVisible && !tribalAway) circleScene.paint(row,y,circleSprites);
@@ -2014,6 +2015,8 @@ int touchTarget() {
       pixelUi::Rect{84,202,152,35}.contains(x,y) ? 0 : noActionTarget;
   }
   if (clearing::live && !localCamp::chiefScreen && !dimmed.load() && !wifi.getConfigPortalActive()) {
+    if (localCamp::saveMode==chief_activation::Mode::Active &&
+        pixelUi::Rect{166,90,23,34}.contains(x,y)) return 24;
     if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
@@ -2085,6 +2088,14 @@ void touchAction(int target) {
   if (snapshot.status != Status::Online || pending) return;
   const auto &player = snapshot.player;
 #ifdef LOCAL_CAMP
+  if (target==24) {
+    Command command{};
+    command.seat=campSeat; command.revision=player.revision;
+    strcpy(command.action,"worldopen");
+    pending=xQueueOverwrite(commands,&command)==pdTRUE;
+    if (pending) actionStartedAt=millis();
+    return;
+  }
   if (target>=20 && target<24) {
     Command command{};
     command.seat=campSeat; command.revision=player.revision;
@@ -2382,7 +2393,7 @@ void loop() {
       life::tap(pressed-10,millis());
 #endif
 #ifndef KING_146
-    if ((pressed < noActionTarget || (pressed>=20 && pressed<24)) && touches >= 2 &&
+    if ((pressed < noActionTarget || (pressed>=20 && pressed<=24)) && touches >= 2 &&
         !wifi.getConfigPortalActive()) touchAction(pressed);
 #endif
     pressed = -1;

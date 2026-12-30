@@ -113,6 +113,13 @@ inline void campTrophies(uint16_t *row,int y,uint8_t mask) {
   for (unsigned i=0;i<3;++i) if (mask & (1u<<i))
     trophy(row,y,135+int(i)*17,138,i,1,true);
 }
+inline void campShield(uint16_t *row,int y,unsigned readiness) {
+  if (!row || y<94 || y>=112) return;
+  const int half=y<105 ? 8 : (112-y)*8/7;
+  pixelUi::span(row,177-half,half*2,gold);
+  if (half>2) pixelUi::span(row,179-half,half*2-4,
+    y>=110-int(readiness>100 ? 100 : readiness)*14/100 ? green : panel);
+}
 // The chief keeps the original pet artwork. A small weapon at the hand
 // identifies the chosen role even when the original art carries a sword.
 inline void chiefWeapon(uint16_t *row,int y,int x,int feet,inner_circle::Archetype role) {
