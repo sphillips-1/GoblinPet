@@ -58,7 +58,11 @@ static std::deque<Packet> queue;
 struct Node {
   uint8_t id; Mock a,b; rival_handshake::Crypto *crypto[2];
   rival_discovery::Coordinator<2> coordinator;
-  uint8_t cert[142]{}; unsigned received=0;
+  uint8_t cert[142]{}; unsigned received=0, events=0;
+  static void event(void *ctx,uint64_t peer,const rival_live::Event &e,uint32_t) {
+    auto *self=static_cast<Node *>(ctx);
+    assert(peer && e.transaction==42); ++self->events;
+  }
   static bool send(void *ctx,const rival_discovery::Address &to,const uint8_t *p,size_t n) {
     auto *self=static_cast<Node *>(ctx);
     queue.push_back({self->id,to.bytes[0],std::vector<uint8_t>(p,p+n)}); return true;
@@ -67,6 +71,7 @@ struct Node {
     memcpy(cert,"GVC1",4); cert[11]=i; cert[12]=i<=2?i:0;
     cert[13]=4; cert[14]=i; cert[78]=0xa5;
     assert(coordinator.begin(cert));
+    coordinator.setEventReceiver(event,this);
   }
   static rival_discovery::Address address(uint8_t i) { return {{i,0,0,0,0,0}}; }
   rival_snapshot::Snapshot snapshot() const {
@@ -110,6 +115,17 @@ int main() {
     }
   }
   assert(a.received && b.received && !stale.empty());
+  // Live events share the authenticated snapshot sequence and session.
+  rival_live::Event offer;
+  offer.transaction=42; offer.firstPower=80; offer.firstDie=3;
+  assert(a.coordinator.sendEvent(2,offer,7,12000));
+  assert(!queue.empty());
+  Packet live=queue.front(); queue.pop_front();
+  assert(live.from==1 && live.to==2);
+  auto forged=live.data; forged.back()^=1;
+  b.receive(1,forged,12000); b.receive(3,live.data,12000); assert(!b.events);
+  b.receive(1,live.data,12000); assert(b.events==1);
+  b.receive(1,live.data,12000); assert(b.events==1);
   unsigned count=b.received;
   b.receive(1,stale,12000); assert(b.received==count); // replay
   for(size_t i=0;i<stale.size();++i) {

@@ -13,7 +13,7 @@ int main() {
   assert(classify(peer, nullptr, bytes, 20) == Route::Drop);
   bytes[16] = 2;
   assert(classify(peer, peer, bytes, 20) == Route::Drop);
-  for (const char *magic : {"GVAD", "GVHS", "GVAE"}) {
+  for (const char *magic : {"GVAD", "GVHS", "GVAE", "GVLE"}) {
     memcpy(bytes, magic, 4);
     assert(classify(stranger, peer, bytes, 7) == Route::Drop);
     assert(classify(stranger, peer, bytes, 8) == Route::Rival);

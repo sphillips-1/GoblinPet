@@ -10,6 +10,7 @@
 #include "living_encounters.h"
 #include "living_defense.h"
 #include "warband_recruitment.h"
+#include "rival_coop.h"
 
 namespace chieftain {
 using save_migration::Store;
@@ -180,7 +181,10 @@ constexpr size_t circleV8RecordSize = circleV7RecordSize + 3 * circleMemberSize;
 constexpr size_t livingWorldAt = circleV8RecordSize - 4, livingWorldBytes = 36;
 constexpr size_t circleV9RecordSize = circleV8RecordSize + livingWorldBytes;
 constexpr size_t livingEventsAt = circleV9RecordSize - 4, livingEventsBytes = 72;
-constexpr size_t circleRecordSize = circleV9RecordSize + livingEventsBytes;
+constexpr size_t circleV10RecordSize = circleV9RecordSize + livingEventsBytes;
+constexpr size_t rivalRallyAt = circleV10RecordSize - 4, rivalRallyBytes = 16;
+constexpr size_t rivalCoopAt = rivalRallyAt + rivalRallyBytes;
+constexpr size_t circleRecordSize = circleV10RecordSize + rivalRallyBytes + rival_coop::saveSize;
 constexpr unsigned roleSessions = 5;
 
 struct Member {
@@ -236,6 +240,8 @@ struct CircleState {
   uint32_t interceptions=0, defenses=0, tribalWins=0;
   uint16_t sceneRemaining=0;
   uint16_t worldRecovery[4]{};
+  uint64_t rivalRally = 0, lastRivalRelease = 0;
+  rival_coop::State coop{};
   bool tribalBusy() const { return tribal.phase != tribal_combat::Phase::Idle; }
   bool has(unsigned leader, int slot) const {
     return leader < 4 && slot >= 0 && slot < tribe::slots &&
@@ -247,7 +253,8 @@ struct CircleState {
     return leader == 0 ? chief.busy() : leader < 4 && work[leader-1].busy();
   }
   bool pristine() const {
-    if (!chief.pristine()) return false;
+    if (!chief.pristine() || rivalRally || lastRivalRelease || coop.counter ||
+        coop.phase!=rival_coop::Phase::Idle) return false;
     for (const auto &m : members) {
       if (m.whole || m.quarter || m.role != inner_circle::Archetype::Unchosen) return false;
       for (auto n : m.matching) if (n) return false;
@@ -270,7 +277,7 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   using namespace save_migration;
   uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
   memcpy(out, prefix, circleMembersAt);
-  memcpy(out, "GVCX", 4); put16(out+4, 10);
+  memcpy(out, "GVCY", 4); put16(out+4, 11);
   for (int i=0;i<tribe::slots;++i) {
     uint8_t *p=out+circleMembersAt+i*circleMemberSize;
     const auto &m=s.members[i];
@@ -322,6 +329,9 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   put32(e+49,s.interceptions); put32(e+53,s.defenses); put32(e+57,s.tribalWins);
   e[61]=e[62]=e[63]=0;
   for (unsigned l=0;l<4;++l) put16(e+64+2*l,s.worldRecovery[l]);
+  put64(out+rivalRallyAt,s.rivalRally);
+  put64(out+rivalRallyAt+8,s.lastRivalRelease);
+  rival_coop::encode(s.coop,out+rivalCoopAt,rival_coop::saveSize);
   seal(out,circleRecordSize);
 }
 
@@ -335,8 +345,9 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   const bool v7=n==circleV7RecordSize && !memcmp(p,"GVC7",4) && get16(p+4)==7;
   const bool v8=n==circleV8RecordSize && !memcmp(p,"GVC8",4) && get16(p+4)==8;
   const bool v9=n==circleV9RecordSize && !memcmp(p,"GVC9",4) && get16(p+4)==9;
-  const bool v10=n==circleRecordSize && !memcmp(p,"GVCX",4) && get16(p+4)==10;
-  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10) ||
+  const bool v10=n==circleV10RecordSize && !memcmp(p,"GVCX",4) && get16(p+4)==10;
+  const bool v11=n==circleRecordSize && !memcmp(p,"GVCY",4) && get16(p+4)==11;
+  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && !v11) ||
       !sealed(p,n) || p[circleFlagsAt]>1) return false;
   uint8_t prefix[recordSize];
   memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
@@ -355,7 +366,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     const uint8_t *q=p+circleWorkAt+i*circleWorkSize; auto &w=s.work[i];
     w.anchor=get64(q); w.duration=get32(q+8); w.remaining=get32(q+12); w.activity=Activity(q[16]);
     w.combat=Combat{}; w.lastResult=CombatResult::None;
-    if (v6 || v7 || v8 || v9 || v10) {
+    if (v6 || v7 || v8 || v9 || v10 || v11) {
       const uint8_t *c=p+circleCombatAt+i*circleCombatSize;
       w.combat={get16(c),get16(c+2),c[4],c[5]}; w.lastResult=CombatResult(c[6]);
       if (c[7] || c[8]) return false;
@@ -365,7 +376,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   memcpy(s.masks,p+circleMasksAt,sizeof s.masks); s.legacyGroup=p[circleFlagsAt]!=0;
   s.tribal=tribal_combat::State{}; s.tribalAnchor=0;
-  if (v7 || v8 || v9 || v10) {
+  if (v7 || v8 || v9 || v10 || v11) {
     const uint8_t *t=p+tribalAt;
     s.tribal.phase=tribal_combat::Phase(t[0]); s.tribal.result=tribal_combat::Result(t[1]);
     s.tribal.fight={get32(t+2),get16(t+6),t[8],t[9]};
@@ -374,7 +385,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   for (unsigned i=0;i<3;++i) {
     auto &m=s.recruits[i]; m=Member{};
-    if (!v8 && !v9 && !v10) continue;
+    if (!v8 && !v9 && !v10 && !v11) continue;
     const uint8_t *q=p+recruitAt+i*circleMemberSize;
     m.whole=get64(q); m.quarter=q[8]; m.role=inner_circle::Archetype(q[9]);
     if (m.quarter>3 || (m.whole==UINT64_MAX && m.quarter) ||
@@ -384,7 +395,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     }
   }
   s.world=living_world::State{};
-  if (v9 || v10) {
+  if (v9 || v10 || v11) {
     const uint8_t *world=p+livingWorldAt;
     s.world.leader=world[0]; s.world.readiness=world[1]; s.world.remainder=world[2];
     if (world[3]) return false;
@@ -395,7 +406,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   s.defense=living_defense::State{}; s.legends=living_legendary::Records{};
   s.interceptions=s.defenses=s.tribalWins=0; s.sceneRemaining=0;
   for (auto &r:s.worldRecovery) r=0;
-  if (v10) {
+  if (v10 || v11) {
     const uint8_t *e=p+livingEventsAt;
     s.encounters.random=get32(e); s.encounters.delay=get32(e+4);
     s.encounters.serial=get32(e+8); s.encounters.id=living_encounters::Id(get16(e+12));
@@ -417,6 +428,12 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     if (hostile != (d.phase==living_defense::Phase::Intercept || d.phase==living_defense::Phase::Camp) ||
         ((hostile || welcome) != bool(s.sceneRemaining)) ||
         (!hostile && d.phase!=living_defense::Phase::Idle)) return false;
+  }
+  s.rivalRally=s.lastRivalRelease=0; s.coop=rival_coop::State{};
+  if (v11) {
+    s.rivalRally=get64(p+rivalRallyAt); s.lastRivalRelease=get64(p+rivalRallyAt+8);
+    if (s.rivalRally && s.rivalRally==s.lastRivalRelease) return false;
+    if (!rival_coop::decode(p+rivalCoopAt,rival_coop::saveSize,s.coop)) return false;
   }
   return true;
 }
@@ -480,7 +497,8 @@ class Session {
   static uint64_t anchorFor(uint64_t previous,uint64_t now) {
     return now && now>=previous ? now : 0;
   }
-  Outcome persist(uint64_t mono,bool completed=false,bool force=false) {
+  Outcome persist(uint64_t mono,bool completed=false,bool force=false,bool releaseRally=false) {
+    if (state.rivalRally && !releaseRally) return Outcome::Rejected;
     encodeCircle(next,seat,origin,encoded);
     bool changed=force;
     if (!changed) {
@@ -498,7 +516,24 @@ class Session {
     state=next; observed=mono;
     return completed ? Outcome::Completed : changed ? Outcome::Saved : Outcome::Unchanged;
   }
+  bool rallyEligible(const CircleState &s) const {
+    if (s.tribalBusy() || s.encounters.phase!=living_encounters::Phase::Idle) return false;
+    for (unsigned l=0;l<4;++l) {
+      if (!inner_circle::validArchetype(s.chief.circle.roles[l]) ||
+          (l && s.chief.circle.followers[l-1]==inner_circle::vacant) || s.worldRecovery[l])
+        return false;
+      const auto a=activity(s,l);
+      if (a!=Activity::Idle && a!=Activity::Training && a!=Activity::Mentoring) return false;
+    }
+    return true;
+  }
   bool validateMembers(const CircleState &s) const {
+    if (!rival_coop::valid(s.coop) ||
+        (s.coop.phase!=rival_coop::Phase::Idle && !s.rivalRally)) return false;
+    if (s.rivalRally) {
+      if (!rallyEligible(s)) return false;
+      for (unsigned l=0;l<4;++l) if (anchor(s,l)) return false;
+    }
     if (!living_world::valid(s.world)) return false;
     if (!living_encounters::valid(s.encounters) || !living_defense::valid(s.defense) ||
         !living_legendary::valid(s.legends)) return false;
@@ -780,6 +815,7 @@ class Session {
     state.encounters=living_encounters::initialize(origin ^ (uint32_t(seat)*0x9e3779b9u));
     state.defense=living_defense::State{}; state.legends=living_legendary::Records{};
     state.interceptions=state.defenses=state.tribalWins=0; state.sceneRemaining=0;
+    state.rivalRally=state.lastRivalRelease=0; state.coop=rival_coop::State{};
   }
   void anchorActive(uint64_t utc,uint64_t mono) {
     for (unsigned l=0;l<4;++l) if (next.busy(l)) {
@@ -858,6 +894,7 @@ public:
   }
   uint32_t encounterDelayAt(uint64_t mono) const {
     const auto &e=state.encounters;
+    if (state.rivalRally) return e.delay;
     return mono>=observed && mono-observed>=e.delay ? 0 :
       e.delay-uint32_t(mono>=observed ? mono-observed : 0);
   }
@@ -891,7 +928,8 @@ public:
   }
   uint32_t leaderRemainingAt(unsigned l,uint64_t mono) const {
     uint32_t left=leaderRemaining(l);
-    return mono>=observed ? (mono-observed>=left ? 0 : left-uint32_t(mono-observed)) : left;
+    return state.rivalRally ? left :
+      mono>=observed ? (mono-observed>=left ? 0 : left-uint32_t(mono-observed)) : left;
   }
   unsigned leaderProgressAt(unsigned l,uint64_t mono) const {
     uint32_t d=leaderDuration(l), left=leaderRemainingAt(l,mono);
@@ -958,7 +996,7 @@ public:
     if (r==Read::Missing) {
       if (!allowInitialize) return false;
       upgrade=true;
-    } else if (n==circleRecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
+    } else if (n==circleRecordSize || n==circleV10RecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
       if (!decodeCircle(encoded,n,seat,origin,state)) return false;
       upgrade=n!=circleRecordSize;
     } else {
@@ -973,7 +1011,7 @@ public:
     next=state; observed=mono;
     if (upgrade && persist(mono,false,true)==Outcome::StorageError) return false;
     ready_=true;
-    if (!anyBusy()) return true;
+    if (state.rivalRally || !anyBusy()) return true;
     uint64_t elapsed[4]={};
     for (unsigned l=0;l<4;++l) if (state.busy(l)) {
       uint64_t a=anchor(state,l);
@@ -992,6 +1030,94 @@ public:
     return persist(mono,done)!=Outcome::StorageError;
   }
 
+  uint64_t rivalRallyId() const { return ready_ ? state.rivalRally : 0; }
+  bool rivalRallyReady() const {
+    if (!ready_ || state.rivalRally || state.coop.phase!=rival_coop::Phase::Idle || !rallyEligible(state))
+      return false;
+    for (unsigned l=0;l<4;++l) if (pendingAnchor[l]) return false;
+    return true;
+  }
+  Outcome beginRivalRally(uint64_t id,uint64_t mono,uint64_t utc=0) {
+    if (!id || !rivalRallyReady() || id==state.lastRivalRelease || mono<observed)
+      return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!rallyEligible(next)) return Outcome::Rejected;
+    next.rivalRally=id;
+    next.chief.anchor=0;
+    for (auto &w:next.work) w.anchor=0;
+    for (unsigned l=0;l<4;++l) pendingAnchor[l]=0;
+    return persist(mono);
+  }
+  Outcome endRivalRally(uint64_t id,uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || !id || mono<observed) return Outcome::Rejected;
+    if (!state.rivalRally && state.lastRivalRelease==id) return Outcome::Unchanged;
+    if (state.rivalRally!=id || !rallyEligible(state)) return Outcome::Rejected;
+    if (state.coop.phase!=rival_coop::Phase::Idle && state.coop.phase!=rival_coop::Phase::Complete)
+      return Outcome::Rejected;
+    next=state;
+    if (next.coop.phase==rival_coop::Phase::Complete && !rival_coop::clear(next.coop)) return Outcome::Rejected;
+    next.rivalRally=0; next.lastRivalRelease=id;
+    anchorActive(utc,mono);
+    return persist(mono,false,false,true);
+  }
+
+  const rival_coop::State &rivalCoop() const { return state.coop; }
+  Outcome prepareCoopOffer(uint64_t id,uint64_t peer,rival_coop::Enemy enemy,uint16_t power,
+                           uint8_t die,uint64_t mono,uint64_t utc=0) {
+    if (!rivalRallyReady() || !id || id==state.lastRivalRelease || mono<observed)
+      return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!rallyEligible(next) || !rival_coop::prepareOffer(next.coop,peer,enemy,power,die,next.legends))
+      return Outcome::Rejected;
+    next.rivalRally=id; next.chief.anchor=0;
+    for (auto &w:next.work) w.anchor=0;
+    for (unsigned l=0;l<4;++l) pendingAnchor[l]=0;
+    return persist(mono);
+  }
+  Outcome prepareCoopAccept(uint64_t id,uint64_t peer,uint64_t serial,rival_coop::Enemy enemy,
+                            uint16_t peerPower,uint8_t peerDie,bool unlocked,uint16_t power,
+                            uint8_t die,uint64_t mono,uint64_t utc=0) {
+    if (!rivalRallyReady() || !id || id==state.lastRivalRelease || mono<observed)
+      return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!rallyEligible(next) || !rival_coop::prepareAccept(next.coop,peer,serial,enemy,
+          peerPower,peerDie,unlocked,power,die)) return Outcome::Rejected;
+    next.rivalRally=id; next.chief.anchor=0;
+    for (auto &w:next.work) w.anchor=0;
+    for (unsigned l=0;l<4;++l) pendingAnchor[l]=0;
+    return persist(mono);
+  }
+  Outcome bindCoop(uint64_t id,uint64_t peer,uint64_t localSerial,uint64_t peerSerial,
+                   rival_coop::Enemy enemy,uint16_t power,uint8_t die,uint64_t mono,bool commit=false) {
+    if (!ready_ || !id || state.rivalRally!=id || mono<observed) return Outcome::Rejected;
+    next=state;
+    bool ok=commit ? rival_coop::commit(next.coop,peer,localSerial,peerSerial,enemy,power,die)
+                   : rival_coop::bind(next.coop,peer,localSerial,peerSerial,enemy,power,die);
+    if (!ok) return Outcome::Rejected;
+    return persist(commit && state.coop.phase==rival_coop::Phase::Prepared ? mono : observed,false,false,true);
+  }
+  Outcome markCoopAcknowledged(uint64_t id,uint64_t peer,uint64_t localSerial,uint64_t peerSerial) {
+    if (!ready_ || !id || state.rivalRally!=id) return Outcome::Rejected;
+    next=state;
+    if (!rival_coop::markAcknowledged(next.coop,peer,localSerial,peerSerial)) return Outcome::Rejected;
+    return persist(observed,false,false,true);
+  }
+  Outcome cancelCoopOffer(uint64_t id,uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || !id || state.rivalRally!=id || mono<observed ||
+        !state.coop.originator || state.coop.peerSerial) return Outcome::Rejected;
+    next=state;
+    if (!rival_coop::clear(next.coop)) return Outcome::Rejected;
+    next.rivalRally=0; next.lastRivalRelease=id; anchorActive(utc,mono);
+    return persist(mono,false,false,true);
+  }
+  Outcome rejectCoop(uint64_t id,uint64_t peer,uint64_t localSerial,uint64_t peerSerial,
+                     uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || !id || state.rivalRally!=id || mono<observed) return Outcome::Rejected;
+    next=state;
+    if (!rival_coop::rejected(next.coop,peer,localSerial,peerSerial)) return Outcome::Rejected;
+    next.rivalRally=0; next.lastRivalRelease=id; anchorActive(utc,mono);
+    return persist(mono,false,false,true);
+  }
   Outcome chooseChief(inner_circle::Archetype role,bool confirmed) {
     if (!ready_ || !confirmed || anyBusy() || state.world.leader!=living_world::noPatrol ||
         state.chief.circle.roles[0]!=inner_circle::Archetype::Unchosen ||
@@ -1149,7 +1275,20 @@ public:
     return persist(mono);
   }
   Outcome checkpoint(uint64_t mono,uint64_t utc=0,bool displayBusy=false,bool runningWorld=false) {
-    if (!ready_ || mono<observed || (!runningWorld && !anyBusy() && !patrolActive()))
+    if (!ready_ || mono<observed) return Outcome::Rejected;
+    if (state.rivalRally) {
+      using P=rival_coop::Phase;
+      if (state.coop.phase!=P::Fighting && state.coop.phase!=P::Recovering)
+        return Outcome::Rejected;
+      next=state;
+      auto award=rival_coop::advance(next.coop,mono-observed);
+      if (award.settled) {
+        for (unsigned l=0;l<4;++l) creditGroup(next,l,award.quarters);
+        if (award.victory) rival_coop::record(next.legends,award);
+      }
+      return persist(mono,award.settled,false,true);
+    }
+    if ((!runningWorld && !anyBusy() && !patrolActive()))
       return Outcome::Rejected;
     next=state;
     anchorActive(utc,mono);
@@ -1158,7 +1297,7 @@ public:
     return persist(mono,done);
   }
   Outcome synchronize(uint64_t mono,uint64_t utc) {
-    if (!anyBusy() || !utc || mono<observed || mono<bootMono) return Outcome::Rejected;
+    if (state.rivalRally || !anyBusy() || !utc || mono<observed || mono<bootMono) return Outcome::Rejected;
     bool pending=false; uint64_t elapsed[4];
     for (unsigned l=0;l<4;++l) {
       elapsed[l]=mono-observed;
