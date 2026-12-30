@@ -1,6 +1,6 @@
 # GoblinPet Agent Guide
 
-This repository manages Goblin Village firmware for the Waveshare LCD-2 Ant and Cat. Follow the development rules in the Homelab M920Q project, adapted to this device-only repository.
+This repository manages Goblin Village firmware for the Waveshare LCD-2 Ant and Cat and the separate Waveshare King 1.46 canary. Follow the development rules in the Homelab M920Q project, adapted to this device-only repository.
 
 ## Source of truth
 

@@ -1,5 +1,14 @@
 # Session handoff
 
+## Waveshare King canary
+
+The separate King game target uses Rowanvale as leader and the round SPD2010
+display driver. King-only release evidence gates Ant/Cat promotion for the
+same source revision. Host checks and firmware compilation are recorded in
+the source review. The initial King installation, credential setup and
+physical acceptance remain open in Beads `gp-nlp.1`. No device was flashed
+by this source change. Follow the [King canary runbook](king-canary.md).
+
 ## Epic 5 · Read-only Rival snapshots
 
 The LCD-2 runtime now connects owner-certified discovery, mutual authentication

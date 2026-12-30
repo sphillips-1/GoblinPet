@@ -1,5 +1,11 @@
 # GoblinPet system map
 
+**King canary source:** The Waveshare 1.46 King has a separate round-screen
+game profile and a King-only release workflow. LCD-2 promotion requires signed
+King evidence for the same source revision. First installation, scoped
+credential setup and physical acceptance remain open in Beads `gp-nlp.1`.
+See [King canary releases](king-canary.md).
+
 **Epic 4 source integration:** [PR #41](https://github.com/sphillips-1/GoblinPet/pull/41)
 merged at `c4fd0e2870954a3b10ca3b5e8152d41928b3accb`. GVCX version 10 adds
 durable encounters, defense snapshots, recovery and trophy records to GVC9
@@ -38,7 +44,7 @@ Repository baseline audited on 2026-12-29 at `7d3ef4a223ba09af84f1ed50ecfbd8649d
 | Public validation | [PR checks](../.github/workflows/ci.yml): public helper tests, console simulation, deployment isolation, and [enforced host-code coverage](coverage.md) with per-file/job summaries. No private artwork or device credentials. |
 | Release | [Deploy workflow](../.github/workflows/deploy.yml) builds both images on main and requires explicit manual approval for independent Ant/Cat jobs using `goblin-lcd2-ota`. [Build-only cutover](epic-0-deployment-verification.md) passed; both live device jobs completed signed reboot verification on [run 52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339). See [runbook](deployment.md). |
 | Private data | Artwork, firmware images, device secrets, local receipts and the runner cache remain outside Git. The M920 private build directory is documented in the runbook. |
-| Historical references | [Legacy Goblin Camp](legacy-goblin-camp/README.md); no server is needed for GoblinPet gameplay. King and browser Camp are out of scope. |
+| Historical references | [Legacy Goblin Camp](legacy-goblin-camp/README.md); no server is needed for GoblinPet gameplay. Browser Camp remains out of scope. |
 | Epic 1 | [Chieftain training core and milestones](epic-1-chieftain.md). Milestones 1 and 2 merged; activity-tolerant OTA release verified for both devices. Newer durable recovery merged; Milestone 3 mentoring merged and private build passed, not verified deployed. Milestone 4 merged ([PR #26](https://github.com/sphillips-1/GoblinPet/pull/26)) and private build passed, not verified deployed. Milestone 5 source in review; preview approval and physical acceptance pending. |
 
 **Previous release:** main build-only [52418223118](https://github.com/sphillips-1/GoblinPet/actions/runs/52418223118) and approved release [52418416339](https://github.com/sphillips-1/GoblinPet/actions/runs/52418416339) succeeded for the [PR #19](https://github.com/sphillips-1/GoblinPet/pull/19) merge SHA. Both device logs report authenticated upload and signed post-reboot checks. Running-image digest attestation and hands-on display/touch/save acceptance remain separate.
