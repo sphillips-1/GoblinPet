@@ -8,6 +8,8 @@
 namespace cydOta {
 static bool otaProvisioned = false;
 static bool otaActive = false;
+// Optional radio owner cleanup before the Wi-Fi interface is restarted.
+static void (*beforeRadioRestart)() = nullptr;
 
 inline bool validOtaKey(const String &key) {
   return key.length() == 64 && strspn(key.c_str(), "0123456789abcdef") == 64;
@@ -106,6 +108,7 @@ inline void recoverNetwork(bool portalActive) {
       ArduinoOTA.end();
       otaActive = false;
     }
+    if (beforeRadioRestart) beforeRadioRestart();
     WiFi.mode(WIFI_OFF);
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
