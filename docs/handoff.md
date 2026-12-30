@@ -1,5 +1,13 @@
 # Session handoff
 
+## Epic 5 · Mutual authentication
+
+The handshake binds both certified identities and ephemeral keys, verifies
+role-separated signatures and confirms directional keys. The ESP32 adapter
+uses mbedTLS and the separately provisioned game identity. Host handshake tests
+use mock cryptography. Radio transport, physical validation and live gameplay
+remain open. No devices were provisioned or deployed.
+
 ## Epic 5 · Owner-certified device identities
 
 Physical USB enrollment creates a separate game identity on each device and
