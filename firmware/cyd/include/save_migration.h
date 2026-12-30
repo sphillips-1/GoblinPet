@@ -135,7 +135,7 @@ inline void encodeJournal(uint8_t state, uint8_t seat, const uint8_t *a,
 
 // Read-only selection used by the live activation gate as well as migration.
 inline Result selectLegacy(Store &s, uint8_t seat, Bank (&banks)[2], int &selected) {
-  if (seat != 1 && seat != 2) return Result::Conflict;
+  if (seat != 1 && seat != 2 && seat != 3) return Result::Conflict;
   Legacy status[2];
   for (int i = 0; i < 2; ++i) {
     if (!readBank(s, legacyKeys[i], banks[i])) return Result::IoError;

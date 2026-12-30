@@ -7,7 +7,13 @@
 #include <WiFiManager.h>
 #include <atomic>
 
-#ifdef CYD_CAMP_KING
+#if defined(KING_GAME_146)
+#include <Wire.h>
+#include <SD.h> // Shared scene types. The King never mounts a card.
+#include "king146.h"
+#include "../.pio/king_leader.h"
+#include "../.pio/king_scout_still.h"
+#elif defined(CYD_CAMP_KING)
 #include <Wire.h>
 #include "camp_king_art.h"
 #ifdef KING_146
@@ -67,7 +73,7 @@ namespace {
 
 constexpr char endpoint[] = "https://goblin.shelfgoblin.dev/api/v1/camp?dungeon=true";
 constexpr char configNamespace[] = "cyd-camp";
-#ifdef CYD_CAMP_KING
+#if defined(CYD_CAMP_KING) || defined(KING_GAME_146)
 constexpr char setupNetwork[] = "Shelf-King-Setup";
 constexpr char petLabel[] = "King";
 constexpr unsigned campSeat = 3;
@@ -87,7 +93,7 @@ constexpr unsigned campSeat = 1;
 #endif
 // Fits Back, 52 dungeon artifact choices, and the five legacy artifacts.
 constexpr int maxOptions = 58, actionCapacity = 65;
-#if defined(KING_146)
+#if defined(KING_146) && !defined(KING_GAME_146)
 constexpr int visibleOptions = 2;
 constexpr int buttonLeft = 41, buttonWidth = 76, buttonPitch = 82, buttonHeight = 30;
 constexpr int actionTop = 177, navTop = 199, infoTop = navTop;
@@ -102,7 +108,9 @@ constexpr int actionTop = 174, navTop = 134, infoTop = navTop;
 constexpr int textColumns = 30, statusBottom = 130;
 constexpr int displayWidth = 240, displayHeight = 240, petTop = 38;
 #else
+#ifndef KING_GAME_146
 constexpr int bootPin = 0;
+#endif
 constexpr int visibleOptions = 2;
 #ifdef LOCAL_CAMP
 constexpr int buttonLeft = 4, buttonWidth = 152, buttonPitch = 160, buttonHeight = 40;
@@ -528,6 +536,9 @@ void paintRaid() {
 #include "nearby_radio.h"
 #include "nearby_view.h"
 #include "local_camp.h"
+#ifdef KING_GAME_146
+#include "king_management.h"
+#endif
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
 #include "rival_runtime.h"
 #include "rival_live_bridge.h"
@@ -776,7 +787,7 @@ void provision() {
       continue;
     }
 #endif
-#ifdef KING_146
+#if defined(KING_146) && !defined(KING_GAME_146)
     int a, b;
     char tail;
     if (!overflow && sscanf(input.c_str(), "CODEX1 %3d %3d%c", &a, &b, &tail) == 2 &&
@@ -1075,7 +1086,7 @@ void drawScene(int availableHeight, bool fullScene) {
   const int groundInset = (11 * baseIdleHeight + 18) / 19 + 1;
   const int groundLine = min(groundY, petTop + availableHeight - groundInset);
 #endif
-#if defined(KING_146)
+#if defined(KING_146) && !defined(KING_GAME_146)
   // The backdrop transitions to grass below the tents. Anchor every frame there.
   const int top = kingFeet - (petIdleFeet * height + petArtHeight - 1) / petArtHeight;
 #elif defined(CYD_CAMP_KING)
@@ -1647,7 +1658,7 @@ void drawChiefCombat(uint32_t now, bool entry) {
       const auto &clip=clearing::clips[id-40];
       if (clip.frames && clip.count>0) scout=clip.frames[(now/100)%clip.count];
     }
-  } else snprintf(leaderName,sizeof leaderName,"%s",campSeat==1?"PIPMERE":"IRIWICK");
+  } else snprintf(leaderName,sizeof leaderName,"%s",campSeat==3?"ROWANVALE":campSeat==1?"PIPMERE":"IRIWICK");
   const auto *sprite=petArt[(now/100)%15];
   uint16_t row[320];
   screen.startWrite();
@@ -2028,7 +2039,10 @@ void render() {
 }
 
 int touchTarget() {
-#ifdef CYD_CAMP_KING
+#ifdef KING_GAME_146
+  int portraitX, portraitY;
+  if (!readRoundTouch(portraitX, portraitY)) return -1;
+#elif defined(CYD_CAMP_KING)
   int portraitX, portraitY;
   if (!readRoundTouch(portraitX, portraitY)) return -1;
 #else
@@ -2177,6 +2191,9 @@ void setup() {
 #endif
   Serial.begin(115200);
 #ifdef LOCAL_CAMP
+#ifdef KING_GAME_146
+  Serial.println("Goblin-King-Game-v1");
+#endif
   Serial.printf("Standalone Camp %s\n", petLabel);
 #elif defined(KING_146)
   Serial.println("Rowanvale Codex monitor");
@@ -2194,6 +2211,9 @@ void setup() {
   cydOta::configureOta(true);
 #ifdef KING_146
   king146::begin();
+#ifdef KING_GAME_146
+  dungeonParty::bindAnimation();
+#endif
 #else
 #ifdef WAVESHARE_LCD_2
   pinMode(41, OUTPUT);
@@ -2315,6 +2335,7 @@ void setup() {
 void loop() {
 #ifdef KING_146
   king146::servicePower();
+#ifndef KING_GAME_146
   pollUsage();
   if ((fiveHourLeft >= 0 || weeklyLeft >= 0) && millis() - usageReceived >= 90000) {
     fiveHourLeft = weeklyLeft = -1;
@@ -2332,7 +2353,11 @@ void loop() {
 #endif
                      );
 #ifdef LOCAL_CAMP
+#ifndef KING_GAME_146
   maintenance::poll();
+#else
+  kingManagement::poll();
+#endif
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
   rival_runtime::service(wifi.getConfigPortalActive() || Update.isRunning() ||
                          maintenance::authorized || artPack::pending, millis());
@@ -2392,7 +2417,12 @@ void loop() {
     if (pressed >= 0) pressed = noActionTarget;
     raidFooterValid = false;
     redraw = true;
-    if (sleeping) bedtimeScreen::draw();
+    if (sleeping) {
+      bedtimeScreen::draw();
+#ifdef KING_GAME_146
+      king146::present();
+#endif
+    }
     else {
       screen.fillScreen(panel);
       wakeBacklight();
@@ -2436,7 +2466,7 @@ void loop() {
     if (pressed>=10 && pressed<15 && touches>=2 && clearing::live && !wifi.getConfigPortalActive())
       life::tap(pressed-10,millis());
 #endif
-#ifndef KING_146
+#if !defined(KING_146) || defined(KING_GAME_146)
     if ((pressed < noActionTarget || (pressed>=20 && pressed<=24)) && touches >= 2 &&
         !wifi.getConfigPortalActive()) touchAction(pressed);
 #endif
@@ -2463,6 +2493,7 @@ void loop() {
     return;
   }
   if(nearby::visible && !dimmed.load() && !wifi.getConfigPortalActive()) nearby::animate();
+#endif
   if(pressed==16 && care::down && millis()-clearing::lastFrame>=60)
     drawScene(portraitHeight,false);
 #endif
@@ -2549,5 +2580,13 @@ void loop() {
     }
 #endif
   }
+#ifdef KING_GAME_146
+  // All game drawing targets the logical sprite. Flush animation changes too.
+  static uint32_t lastPresent = 0;
+  if (!dimmed.load() && millis() - lastPresent >= 125) {
+    king146::present();
+    lastPresent = millis();
+  }
+#endif
   delay(10);
 }

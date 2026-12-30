@@ -979,7 +979,7 @@ public:
     using namespace save_migration;
     ready_=false; memset(pendingAnchor,0,sizeof pendingAnchor);
     bootMono=mono;
-    if (!handoffReady || (deviceSeat!=1 && deviceSeat!=2)) return false;
+    if (!handoffReady || (deviceSeat!=1 && deviceSeat!=2 && deviceSeat!=3)) return false;
     ReadOnly readonly(storage);
     if (run(readonly,deviceSeat)!=Result::AlreadyMigrated) return false;
     uint8_t archive[envelopeSize]; size_t n=0;

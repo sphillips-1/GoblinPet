@@ -1,5 +1,8 @@
 #pragma once
 #include <driver/spi_master.h>
+#ifdef KING_GAME_146
+#include "king_game_view.h"
+#endif
 
 // Keep the round King UI in its original coordinates. TFT_eSPI only draws
 // into the PSRAM sprite. The physical display uses a separate QSPI bus.
@@ -66,7 +69,11 @@ void begin() {
   delay(30);
   expander(1, 0xff);
   delay(150);
+#ifdef KING_GAME_146
+  pixels = static_cast<uint16_t *>(canvas.createSprite(320, 240));
+#else
   pixels = static_cast<uint16_t *>(canvas.createSprite(240, 240));
+#endif
   ESP_ERROR_CHECK(pixels ? ESP_OK : ESP_ERR_NO_MEM);
   spi_bus_config_t bus{};
   bus.sclk_io_num = 40;
@@ -120,7 +127,10 @@ void present() {
   for (int y = 0; y < size; y += rows) {
     for (int i = 0; i < rows; ++i) {
       for (int x = 0; x < size; ++x) {
-        const int index = source(x,y+i);
+        int index = source(x,y+i);
+#ifdef KING_GAME_146
+        if (index >= 0) index = kingGameView::index(index % 240, index / 240);
+#endif
         stripe[i*size+x] = index < 0 ? 0 : pixels[index];
       }
     }
@@ -168,11 +178,20 @@ bool touch(int &x, int &y) {
           int py = packet[6] | (packet[7] & 15) << 8;
           if (px < size && py < size) {
             int index = source(px,py);
+#ifdef KING_GAME_146
+            if (index >= 0) index = kingGameView::index(index % 240, index / 240);
+            if (index >= 0) {
+              lastX = index % 320;
+              lastY = index / 320;
+              at = millis();
+            }
+#else
             if (index >= 0) {
               lastX = index % 240;
               lastY = index / 240;
               at = millis();
             }
+#endif
           }
         }
         for (int i=0; i<4 && read(0x2fc, tail, 8) && !tail[5]; ++i) {

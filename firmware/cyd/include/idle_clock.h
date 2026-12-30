@@ -64,6 +64,7 @@ void digit(int x, int n) {
 
 bool update(uint32_t now, bool sleeping, bool busy = false) {
   auto &charge=chargeEstimate();
+#ifndef KING_GAME_146
   static uint32_t sampled, sum;
   static unsigned count;
   if (now - sampled >= 250) {
@@ -75,6 +76,8 @@ bool update(uint32_t now, bool sleeping, bool busy = false) {
       count = sum = 0;
     }
   }
+#endif
+  // GPIO5 drives the King backlight. The LCD-2 battery divider is absent.
   const time_t utc = time(nullptr);
   tm local{};
   const bool idle = dimmed.load();
