@@ -7,6 +7,10 @@ namespace clearing {
 constexpr int walkW=36, walkH=38;
 struct Clip { const uint16_t (*frames)[walkH * walkW]; int count; };
 static Clip clips[18];
+int (*artForSlot)(int)=nullptr;
+int scoutArt(int slot) {
+  return artForSlot ? artForSlot(slot) : tribe::artClass(localCamp::game.scouts[slot]&~tribe::lost);
+}
 constexpr int capacity=4;
 // Most clips have 19 visible rows. Keep whole source pixels and foot anchors.
 constexpr int scoutWidth = 2 * walkW, scoutHeight = 2 * walkH;
@@ -29,8 +33,10 @@ campMotion::Clock clock;
 int stride,rotation,departing,exitX,lastTotal,lastCapacity;
 bool moving[capacity];
 void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAway=false,
-             bool (*available)(int)=nullptr,bool circleActive=false,unsigned appointed=0){
+             bool (*available)(int)=nullptr,bool circleActive=false,unsigned appointed=0,
+             int (*art)(int)=nullptr){
   using namespace life;
+  artForSlot=art;
   lastFrame=now; count=0;
   live=!localCamp::blocked && localCamp::game.phase==tribe::Home;
   if(!live || followersAway){live=false;source=-1;pal=partner=0;return;}
@@ -75,7 +81,7 @@ void prepare(uint32_t now,bool hold=false,bool chiefAway=false,bool followersAwa
       positions[slot].known=true;
     }
     Activity a=routine(slot);
-    auto &clip=clips[localCamp::scoutArt(slot-1)-40];
+    auto &clip=clips[scoutArt(slot-1)-40];
     int step=a==Sleep||a==Rest?0:frame+slot;
     int x=(lane==4?215:62)+shift(a,slot);
     if(lane&1)x=320-x;
@@ -138,7 +144,7 @@ void walk(int &cx,int &cy,int dragged,bool falling){
     moving[i]=pos.approach(w.left,w.feet,stride,dragged==w.slot || falling) || leaving;
     if(moving[i]){
       if(w.left!=before)w.mirrored=w.left<before;
-      auto &clip=clips[localCamp::scoutArt(w.slot-1)-40];
+      auto &clip=clips[scoutArt(w.slot-1)-40];
       w.pixels=clip.frames[(life::frame+w.slot)%clip.count];
     }
   }

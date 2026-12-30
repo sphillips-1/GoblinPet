@@ -1093,7 +1093,7 @@ void drawScene(int availableHeight, bool fullScene) {
     for (auto slot : localCamp::activation.training.current().circle.followers)
       if (slot!=inner_circle::vacant) ++appointed;
   clearing::prepare(millis(),attack || care::holdScouts(),chiefAway,false,localCamp::scoutAvailable,
-                    circleActive,appointed);
+                    circleActive,appointed,localCamp::scoutArt);
   clearing::live = clearing::live && !localCamp::roster &&
     !localCamp::chiefScreen && !localCamp::openingChief && snapshot.status == Status::Online;
   if (attack) clearing::live=false;
