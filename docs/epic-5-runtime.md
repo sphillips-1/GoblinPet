@@ -1,9 +1,22 @@
 # LCD-2 Rival runtime
 
+Multiplayer is disabled by default with `GOBLIN_MULTIPLAYER_ENABLED=0`.
+Rivals and legacy Nearby are hidden, and new sessions are rejected. Local
+combat, patrols and records remain available. To test multiplayer, explicitly
+set `-DGOBLIN_MULTIPLAYER_ENABLED=1` in the intended firmware build profile.
+
+Existing cooperative journals and serial counters are preserved. Rival radio
+can run for authenticated recovery or late confirmations when a saved rally
+or prior cooperative counter exists. New invitations remain unavailable while
+the flag is off. A bound recovery may require the original peer to return or
+multiplayer to be re-enabled. No save migration or credential reset is needed.
+
+## Enabled runtime
+
 The Ant/Cat loop starts Rival discovery only when the local tribe is activated,
 the owner-certified identity and its revision reserve are valid, and the STA
-is connected. King and the legacy game do not start Rival discovery. There is
-no gameplay menu or save mutation in this milestone. The runtime caches only
+is connected. King and the legacy game do not start Rival discovery. When
+enabled, the Rival menu uses authenticated peer projections. The runtime caches
 fresh authenticated projections in RAM for future consumers.
 
 The existing radio owner handles ESP-NOW for both Nearby and Rival. Rival

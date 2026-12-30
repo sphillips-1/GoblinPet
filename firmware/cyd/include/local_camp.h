@@ -1,3 +1,4 @@
+#include "multiplayer_features.h"
 #include "rescue.h"
 #include "activity_ota.h"
 #include "warband.h"
@@ -299,7 +300,10 @@ void openLeader(unsigned position) {
 }
 void circleCommand(const char *action, uint64_t mono) {
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
-  if (circleMenu==CircleMenu::Rivals) { rivalUiCommand(action,mono); return; }
+  if (circleMenu==CircleMenu::Rivals) {
+    if (multiplayer::enabled) rivalUiCommand(action,mono);
+    return;
+  }
 #endif
   using inner_circle::Archetype;
   const auto &roster=activation.training.current().circle;
@@ -340,7 +344,7 @@ void circleCommand(const char *action, uint64_t mono) {
   }
   if (circleMenu==CircleMenu::World) {
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
-    if (!strcmp(action,"worldrivals")) { circleMenu=CircleMenu::Rivals; rivalUiOpen(); return; }
+    if (multiplayer::enabled && !strcmp(action,"worldrivals")) { circleMenu=CircleMenu::Rivals; rivalUiOpen(); return; }
 #endif
     if (!strcmp(action,"worldrecords")) circleMenu=CircleMenu::Records;
     else if (!strcmp(action,"worldpatrol")) {
@@ -668,14 +672,14 @@ void describe(Player &p, unsigned seconds) {
       };
       if (circleMenu == CircleMenu::Rivals) {
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
-        rivalUiDescribe(p);
+        if (multiplayer::enabled) rivalUiDescribe(p);
 #endif
         return;
       }
       if (circleMenu == CircleMenu::World) {
         add("worldpatrol","PATROL"); add("worldrecords","RECORDS");
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
-        add("worldrivals","RIVALS");
+        if (multiplayer::enabled) add("worldrivals","RIVALS");
 #endif
       } else if (circleMenu == CircleMenu::Records) {
         add("worldtrophies","TROPHIES");
@@ -806,7 +810,7 @@ void describe(Player &p, unsigned seconds) {
       strlcpy(p.lines, lines.c_str(), sizeof(p.lines));
       p.options[p.count++] = Option{"back", "Back"};
       #ifndef KING_GAME_146
-      if (legacy()) p.options[p.count++] = Option{"near","Nearby"};
+      if (multiplayer::enabled && legacy()) p.options[p.count++] = Option{"near","Nearby"};
 #endif
       if (canActivate()) p.options[p.count++] = Option{"chief","Chief"};
       return;
@@ -956,7 +960,7 @@ void tick() {
       if (!strcmp(cmd.action,"shop") && merchant.present) merchant.open = true;
       if (!strcmp(cmd.action,"close")) merchant.open = false;
       if (!strcmp(cmd.action,"buy") && !warning() && !occupied()) changed = merchant.buy(candidate,esp_random());
-      if (roster && game.phase==Home) nearby::action(cmd.action,storage);
+      if (multiplayer::enabled && roster && game.phase==Home) nearby::action(cmd.action,storage);
       if(!strcmp(cmd.action,"danger") && warning() && !roster){
         auto next=event;
         next.start(game,esp_random);
@@ -996,7 +1000,7 @@ void tick() {
     lastSecond=UINT32_MAX;
   }
   if (wifi.getConfigPortalActive()) radio_transport::stop();
-  if (!wifi.getConfigPortalActive() && legacy() && nearby::service(storage)) lastSecond=UINT32_MAX;
+  if (multiplayer::enabled && !wifi.getConfigPortalActive() && legacy() && nearby::service(storage)) lastSecond=UINT32_MAX;
   if (!received && !due && seconds == lastSecond) return;
   lastSecond = seconds;
   if (received && cmd.action[0]) ++result.completed;

@@ -27,6 +27,7 @@ bool rivalSaved(chieftain::Outcome result,uint64_t mono) {
          result==chieftain::Outcome::Completed;
 }
 void rivalUiOpen() {
+  if (!multiplayer::enabled) return;
   const auto status=rival_runtime::live().view().status;
   rivalPage=status==rival_live::Status::Idle ? RivalPage::List : RivalPage::Session;
   rivalSelected=0; lastSecond=UINT32_MAX;
@@ -62,7 +63,7 @@ void rivalUiTick() {
       training.rivalCoop().acknowledged && training.rivalRallyId()) {
     rivalSaved(training.endRivalRally(training.rivalRallyId(),mono,trustedUtc),mono);
   }
-  if (v.status==rival_live::Status::Incoming && !chiefScreen && !roster &&
+  if (multiplayer::enabled && v.status==rival_live::Status::Incoming && !chiefScreen && !roster &&
       !nearby::visible && !worldView() && !blocked && !openingChief) {
     chiefScreen=true; circleMenu=CircleMenu::Rivals; circleFromCamp=true; circleDirect=false;
     rivalPage=RivalPage::Session; lastSecond=UINT32_MAX;
@@ -146,6 +147,7 @@ void rivalUiDescribe(Player &p) {
   add("rvback","BACK");
 }
 void rivalUiCommand(const char *action,uint64_t mono) {
+  if (!multiplayer::enabled) return;
   using M=rival_live::Mode; using S=rival_live::Status;
   auto &training=activation.training;
   auto &live=rival_runtime::live();

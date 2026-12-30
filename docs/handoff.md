@@ -1,5 +1,9 @@
 # Session handoff
 
+Multiplayer is hidden behind the default-off `GOBLIN_MULTIPLAYER_ENABLED`
+flag. Rival and Nearby entry points are gated. Existing cooperative recovery
+and save data are preserved. See [Rival runtime](epic-5-runtime.md).
+
 King retains the configurable idle backlight timeout and touch wake. Scheduled bedtime and leader naps remain disabled. Physical acceptance remains open in gp-nlp.1.
 
 ## Waveshare King canary

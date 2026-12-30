@@ -62,13 +62,23 @@ inline void serviceLive(uint32_t now) {
   }
   uint64_t peer=0; rival_live::Event e;
   for (unsigned i=0;i<4 && instance().pollEvent(peer,e);++i) {
+    if (!multiplayer::enabled) {
+      const auto &s=localCamp::activation.training.rivalCoop();
+      const uint64_t transaction=s.originator ? s.localSerial : s.peerSerial;
+      const bool recovery=multiplayer::matchesRecovery(e.mode==rival_live::Mode::Cooperative,
+        peer,e.transaction,s.phase!=rival_coop::Phase::Idle,s.peerId,transaction);
+      const bool confirmation=e.mode==rival_live::Mode::Cooperative &&
+        multiplayer::canAcknowledge(e.kind==rival_live::Kind::Confirm,e.secondSerial,
+                                  s.counter,s.localSerial,s.originator,s.acknowledged);
+      if (!recovery && !confirmation) continue;
+    }
     // A lost ConfirmAck can arrive after the responder released an already
     // confirmed journal. A consumed serial cannot be reused. Echo only the
     // authenticated confirmation, with no save mutation or reward.
     if (e.mode==rival_live::Mode::Cooperative && e.kind==rival_live::Kind::Confirm) {
       const auto &s=localCamp::activation.training.rivalCoop();
-      if (e.secondSerial && e.secondSerial<=s.counter &&
-          (e.secondSerial!=s.localSerial || (!s.originator && s.acknowledged))) {
+      if (multiplayer::canAcknowledge(true,e.secondSerial,s.counter,s.localSerial,
+                                      s.originator,s.acknowledged)) {
         e.kind=rival_live::Kind::ConfirmAck; instance().sendEvent(peer,e,now); continue;
       }
     }

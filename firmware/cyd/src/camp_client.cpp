@@ -2361,7 +2361,10 @@ void loop() {
   kingManagement::poll();
 #endif
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
-  rival_runtime::service(wifi.getConfigPortalActive() || Update.isRunning() ||
+  const auto &rivalTraining=localCamp::activation.training;
+  const bool rivalRadio=multiplayer::rivalRadioNeeded(rivalTraining.rivalRallyId(),
+                                                     rivalTraining.rivalCoop().counter);
+  rival_runtime::service(!rivalRadio || wifi.getConfigPortalActive() || Update.isRunning() ||
                          maintenance::authorized || artPack::pending, millis());
   rival_runtime::serviceLive(millis());
 #endif
@@ -2492,7 +2495,7 @@ void loop() {
     delay(10);
     return;
   }
-  if(nearby::visible && !dimmed.load() && !wifi.getConfigPortalActive()) nearby::animate();
+  if(multiplayer::enabled && nearby::visible && !dimmed.load() && !wifi.getConfigPortalActive()) nearby::animate();
 #endif
   if(pressed==16 && care::down && millis()-clearing::lastFrame>=60)
     drawScene(portraitHeight,false);

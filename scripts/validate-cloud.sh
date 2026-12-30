@@ -46,6 +46,11 @@ for name in activity_ota anim5_projectiles art_animation_public art_pack camp_ca
   "$tmp/$name"
   echo "PASS: $name"
 done
+for flag in 0 1; do
+  g++ -std=c++17 "${cpp_flags[@]}" -DGOBLIN_MULTIPLAYER_ENABLED="$flag" -I firmware/cyd/include tests/multiplayer_features_test.cpp -o "$tmp/multiplayer-$flag"
+  "$tmp/multiplayer-$flag"
+  echo "PASS: multiplayer flag ($flag)"
+done
 for profile in standard king; do
   flags=()
   if [[ $profile == king ]]; then flags=(-DKING_GAME_146); fi
