@@ -6,6 +6,9 @@
 #include "inner_circle.h"
 #include "tribal_combat.h"
 #include "living_world.h"
+#include "patrol_policy.h"
+#include "living_encounters.h"
+#include "living_defense.h"
 #include "warband_recruitment.h"
 
 namespace chieftain {
@@ -175,7 +178,9 @@ constexpr size_t circleV7RecordSize = circleV6RecordSize + tribalBytes;
 constexpr size_t recruitAt = circleV7RecordSize - 4;
 constexpr size_t circleV8RecordSize = circleV7RecordSize + 3 * circleMemberSize;
 constexpr size_t livingWorldAt = circleV8RecordSize - 4, livingWorldBytes = 36;
-constexpr size_t circleRecordSize = circleV8RecordSize + livingWorldBytes;
+constexpr size_t circleV9RecordSize = circleV8RecordSize + livingWorldBytes;
+constexpr size_t livingEventsAt = circleV9RecordSize - 4, livingEventsBytes = 72;
+constexpr size_t circleRecordSize = circleV9RecordSize + livingEventsBytes;
 constexpr unsigned roleSessions = 5;
 
 struct Member {
@@ -225,6 +230,12 @@ struct CircleState {
   tribal_combat::State tribal{};
   uint64_t tribalAnchor = 0;
   living_world::State world{};
+  living_encounters::State encounters{};
+  living_defense::State defense{};
+  living_legendary::Records legends{};
+  uint32_t interceptions=0, defenses=0, tribalWins=0;
+  uint16_t sceneRemaining=0;
+  uint16_t worldRecovery[4]{};
   bool tribalBusy() const { return tribal.phase != tribal_combat::Phase::Idle; }
   bool has(unsigned leader, int slot) const {
     return leader < 4 && slot >= 0 && slot < tribe::slots &&
@@ -243,7 +254,8 @@ struct CircleState {
     }
     for (auto &w : work) if (w.busy()) return false;
     return !legacyGroup && tribal.result==tribal_combat::Result::None && !tribalBusy() &&
-      living_world::pristine(world);
+      living_world::pristine(world) && !encounters.serial && !interceptions &&
+      !defenses && !tribalWins && !legends.unlocked && !living_legendary::trophies(legends);
   }
 };
 
@@ -258,7 +270,7 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   using namespace save_migration;
   uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
   memcpy(out, prefix, circleMembersAt);
-  memcpy(out, "GVC9", 4); put16(out+4, 9);
+  memcpy(out, "GVCX", 4); put16(out+4, 10);
   for (int i=0;i<tribe::slots;++i) {
     uint8_t *p=out+circleMembersAt+i*circleMemberSize;
     const auto &m=s.members[i];
@@ -296,6 +308,20 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   uint8_t *world=out+livingWorldAt;
   world[0]=s.world.leader; world[1]=s.world.readiness; world[2]=s.world.remainder; world[3]=0;
   for (unsigned l=0;l<4;++l) put64(world+4+8*l,s.world.patrolSeconds[l]);
+  uint8_t *e=out+livingEventsAt;
+  put32(e,s.encounters.random); put32(e+4,s.encounters.delay);
+  put32(e+8,s.encounters.serial); put16(e+12,uint16_t(s.encounters.id));
+  e[14]=uint8_t(s.encounters.phase); e[15]=s.encounters.recipients;
+  const auto &d=s.defense;
+  e[16]=uint8_t(d.phase); put16(e+17,uint16_t(d.enemy)); put16(e+19,d.enemyPower);
+  for (unsigned l=0;l<4;++l) put16(e+21+2*l,d.power[l]);
+  e[29]=d.patrol; e[30]=d.readiness; e[31]=d.die; e[32]=d.participants; e[33]=d.fallen;
+  put16(e+34,s.sceneRemaining);
+  for (unsigned i=0;i<living_legendary::legendCount;++i) put32(e+36+4*i,s.legends.wins[i]);
+  e[48]=s.legends.unlocked;
+  put32(e+49,s.interceptions); put32(e+53,s.defenses); put32(e+57,s.tribalWins);
+  e[61]=e[62]=e[63]=0;
+  for (unsigned l=0;l<4;++l) put16(e+64+2*l,s.worldRecovery[l]);
   seal(out,circleRecordSize);
 }
 
@@ -308,8 +334,9 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   const bool v6=n==circleV6RecordSize && !memcmp(p,"GVC6",4) && get16(p+4)==6;
   const bool v7=n==circleV7RecordSize && !memcmp(p,"GVC7",4) && get16(p+4)==7;
   const bool v8=n==circleV8RecordSize && !memcmp(p,"GVC8",4) && get16(p+4)==8;
-  const bool v9=n==circleRecordSize && !memcmp(p,"GVC9",4) && get16(p+4)==9;
-  if ((!v5 && !v6 && !v7 && !v8 && !v9) ||
+  const bool v9=n==circleV9RecordSize && !memcmp(p,"GVC9",4) && get16(p+4)==9;
+  const bool v10=n==circleRecordSize && !memcmp(p,"GVCX",4) && get16(p+4)==10;
+  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10) ||
       !sealed(p,n) || p[circleFlagsAt]>1) return false;
   uint8_t prefix[recordSize];
   memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
@@ -328,7 +355,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     const uint8_t *q=p+circleWorkAt+i*circleWorkSize; auto &w=s.work[i];
     w.anchor=get64(q); w.duration=get32(q+8); w.remaining=get32(q+12); w.activity=Activity(q[16]);
     w.combat=Combat{}; w.lastResult=CombatResult::None;
-    if (v6 || v7 || v8 || v9) {
+    if (v6 || v7 || v8 || v9 || v10) {
       const uint8_t *c=p+circleCombatAt+i*circleCombatSize;
       w.combat={get16(c),get16(c+2),c[4],c[5]}; w.lastResult=CombatResult(c[6]);
       if (c[7] || c[8]) return false;
@@ -338,7 +365,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   memcpy(s.masks,p+circleMasksAt,sizeof s.masks); s.legacyGroup=p[circleFlagsAt]!=0;
   s.tribal=tribal_combat::State{}; s.tribalAnchor=0;
-  if (v7 || v8 || v9) {
+  if (v7 || v8 || v9 || v10) {
     const uint8_t *t=p+tribalAt;
     s.tribal.phase=tribal_combat::Phase(t[0]); s.tribal.result=tribal_combat::Result(t[1]);
     s.tribal.fight={get32(t+2),get16(t+6),t[8],t[9]};
@@ -347,7 +374,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   for (unsigned i=0;i<3;++i) {
     auto &m=s.recruits[i]; m=Member{};
-    if (!v8 && !v9) continue;
+    if (!v8 && !v9 && !v10) continue;
     const uint8_t *q=p+recruitAt+i*circleMemberSize;
     m.whole=get64(q); m.quarter=q[8]; m.role=inner_circle::Archetype(q[9]);
     if (m.quarter>3 || (m.whole==UINT64_MAX && m.quarter) ||
@@ -357,12 +384,39 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     }
   }
   s.world=living_world::State{};
-  if (v9) {
+  if (v9 || v10) {
     const uint8_t *world=p+livingWorldAt;
     s.world.leader=world[0]; s.world.readiness=world[1]; s.world.remainder=world[2];
     if (world[3]) return false;
     for (unsigned l=0;l<4;++l) s.world.patrolSeconds[l]=get64(world+4+8*l);
     if (!living_world::valid(s.world)) return false;
+  }
+  s.encounters=living_encounters::initialize(origin ^ (uint32_t(seat)*0x9e3779b9u));
+  s.defense=living_defense::State{}; s.legends=living_legendary::Records{};
+  s.interceptions=s.defenses=s.tribalWins=0; s.sceneRemaining=0;
+  for (auto &r:s.worldRecovery) r=0;
+  if (v10) {
+    const uint8_t *e=p+livingEventsAt;
+    s.encounters.random=get32(e); s.encounters.delay=get32(e+4);
+    s.encounters.serial=get32(e+8); s.encounters.id=living_encounters::Id(get16(e+12));
+    s.encounters.phase=living_encounters::Phase(e[14]); s.encounters.recipients=e[15];
+    auto &d=s.defense;
+    d.phase=living_defense::Phase(e[16]); d.enemy=living_legendary::EnemyId(get16(e+17));
+    d.enemyPower=get16(e+19);
+    for (unsigned l=0;l<4;++l) d.power[l]=get16(e+21+2*l);
+    d.patrol=e[29]; d.readiness=e[30]; d.die=e[31]; d.participants=e[32]; d.fallen=e[33];
+    s.sceneRemaining=get16(e+34);
+    for (unsigned i=0;i<living_legendary::legendCount;++i) s.legends.wins[i]=get32(e+36+4*i);
+    s.legends.unlocked=e[48]; s.interceptions=get32(e+49);
+    s.defenses=get32(e+53); s.tribalWins=get32(e+57);
+    for (unsigned l=0;l<4;++l) s.worldRecovery[l]=get16(e+64+2*l);
+    if (e[61] || e[62] || e[63] || !living_encounters::valid(s.encounters) ||
+        !living_defense::valid(d) || !living_legendary::valid(s.legends)) return false;
+    const bool hostile=s.encounters.phase==living_encounters::Phase::Hostile;
+    const bool welcome=s.encounters.phase==living_encounters::Phase::Welcome;
+    if (hostile != (d.phase==living_defense::Phase::Intercept || d.phase==living_defense::Phase::Camp) ||
+        ((hostile || welcome) != bool(s.sceneRemaining)) ||
+        (!hostile && d.phase!=living_defense::Phase::Idle)) return false;
   }
   return true;
 }
@@ -446,6 +500,26 @@ class Session {
   }
   bool validateMembers(const CircleState &s) const {
     if (!living_world::valid(s.world)) return false;
+    if (!living_encounters::valid(s.encounters) || !living_defense::valid(s.defense) ||
+        !living_legendary::valid(s.legends)) return false;
+    using EP=living_encounters::Phase;
+    using DP=living_defense::Phase;
+    const bool hostile=s.encounters.phase==EP::Hostile, welcome=s.encounters.phase==EP::Welcome;
+    if ((hostile || welcome)!=bool(s.sceneRemaining) ||
+        (welcome && s.sceneRemaining>8) ||
+        (hostile && (s.defense.enemy!=living_encounters::enemyId(s.encounters.id) ||
+         (s.defense.phase!=DP::Intercept && s.defense.phase!=DP::Camp) ||
+         s.sceneRemaining>(s.defense.phase==DP::Intercept ? 20 : 30) ||
+         (s.defense.patrol<4 && s.defense.patrol!=s.world.leader))) ||
+        (!hostile && s.defense.phase!=DP::Idle)) return false;
+    for (unsigned l=0;l<4;++l) {
+      const uint8_t bit=uint8_t(1u<<l);
+      if (s.worldRecovery[l]>120 || (s.worldRecovery[l] &&
+          (s.busy(l) || !(presentMask(s)&bit)))) return false;
+      if (((s.encounters.recipients | s.defense.participants) & bit) &&
+          ((l && s.chief.circle.followers[l-1]==inner_circle::vacant) ||
+           s.chief.circle.roles[l]==inner_circle::Archetype::Unchosen)) return false;
+    }
     if (s.world.leader!=living_world::noPatrol) {
       unsigned l=s.world.leader;
       if ((l && s.chief.circle.followers[l-1]==inner_circle::vacant) ||
@@ -577,6 +651,10 @@ class Session {
     if (next.tribalBusy()) {
       auto award=tribal_combat::advance(next.tribal,tribalElapsed);
       if (award.quarters) {
+        if (next.tribal.result==tribal_combat::Result::Won) {
+          if (next.tribalWins!=UINT32_MAX) ++next.tribalWins;
+          living_legendary::unlock(next.legends,{next.interceptions,next.defenses,next.tribalWins});
+        }
         next.chief.warCredit=sumPractice(next.chief.warCredit,award.quarters);
         for (int i=0;i<tribe::slots;++i) if (present(i)) next.members[i].credit(award.quarters);
         for (unsigned l=1;l<4;++l)
@@ -588,10 +666,105 @@ class Session {
     }
     return completed;
   }
-  bool advanceTo(uint64_t mono) {
-    uint64_t elapsed[4];
-    for (auto &e:elapsed) e=mono-observed;
-    bool done=advanceAll(elapsed,mono-observed);
+  patrol_policy::Context patrolContext(const CircleState &s) const {
+    uint8_t busy=0;
+    for (unsigned l=0;l<4;++l) if (s.busy(l)) busy|=uint8_t(1u<<l);
+    using P=living_encounters::Phase;
+    auto e=s.encounters.phase==P::Pending ? patrol_policy::Encounter::Pending :
+      s.encounters.phase==P::Hostile ? patrol_policy::Encounter::Hostile :
+      s.encounters.phase==P::Welcome ? patrol_policy::Encounter::Friendly : patrol_policy::Encounter::None;
+    return {s.chief.circle,busy,s.tribalBusy(),e};
+  }
+  uint8_t presentMask(const CircleState &s) const {
+    uint8_t mask=0;
+    for (unsigned l=0;l<4;++l)
+      if ((!l || s.chief.circle.followers[l-1]!=inner_circle::vacant) &&
+          inner_circle::validArchetype(s.chief.circle.roles[l])) mask|=uint8_t(1u<<l);
+    return mask;
+  }
+  uint8_t readyPower(const CircleState &s,uint16_t (&power)[4]) const {
+    uint8_t mask=presentMask(s);
+    for (unsigned l=0;l<4;++l) {
+      if (!(mask & (1u<<l)) || s.busy(l) || s.worldRecovery[l]) {
+        mask &= uint8_t(~(1u<<l)); continue;
+      }
+      unsigned count=warband::recruitment(leaderPracticeIn(s,l));
+      for (int i=0;i<tribe::slots;++i) count+=ownerIn(s,i)==int(l);
+      power[l]=uint16_t(playerPower(leaderPracticeIn(s,l),groupPracticeIn(s,l),count>1000 ? 1000 : count)
+        + living_world::patrolBonus(s.world,l));
+    }
+    return mask;
+  }
+  static living_legendary::EnemyId enemyFor(living_encounters::Id id) {
+    return living_encounters::enemyId(id);
+  }
+  void creditGroup(CircleState &s,unsigned l,uint8_t quarters) {
+    if (!quarters || l>=4) return;
+    if (!l) s.chief.warCredit=sumPractice(s.chief.warCredit,quarters);
+    else {
+      auto slot=s.chief.circle.followers[l-1];
+      if (slot!=inner_circle::vacant) memberAt(s,slot).credit(quarters);
+    }
+    for (int i=0;i<tribe::slots;++i) if (ownerIn(s,i)==int(l)) s.members[i].credit(quarters);
+  }
+  void settleDefense() {
+    auto &d=next.defense;
+    if (!living_defense::terminal(d)) return;
+    if (living_defense::won(d)) {
+      if (d.phase==living_defense::Phase::InterceptWon) {
+        if (next.interceptions!=UINT32_MAX) ++next.interceptions;
+      } else if (next.defenses!=UINT32_MAX) ++next.defenses;
+      living_legendary::recordVictory(next.legends,d.enemy);
+      living_legendary::unlock(next.legends,{next.interceptions,next.defenses,next.tribalWins});
+    }
+    for (unsigned l=0;l<4;++l) {
+      creditGroup(next,l,living_defense::rewardQuarters(d,l));
+      if (living_defense::needsRecovery(d,l)) next.worldRecovery[l]=120;
+    }
+    living_encounters::finishHostile(next.encounters,next.encounters.serial);
+    d=living_defense::State{}; next.sceneRemaining=0;
+  }
+  bool advanceTo(uint64_t mono,bool displayBusy=true) {
+    uint64_t left=mono-observed;
+    const auto initialPhase=next.encounters.phase;
+    const bool suspended=next.tribalBusy();
+    bool done=false;
+    do {
+      using P=living_encounters::Phase;
+      const bool scene=next.encounters.phase==P::Welcome || next.encounters.phase==P::Hostile;
+      uint64_t step=left;
+      if (scene && step>next.sceneRemaining) step=next.sceneRemaining;
+      if (next.world.leader>=4 || !next.worldRecovery[next.world.leader])
+        patrol_policy::advanceRunning(next.world,patrolContext(next),step);
+      for (auto &r:next.worldRecovery) r=step>=r ? 0 : uint16_t(r-step);
+      uint64_t elapsed[4]={step,step,step,step};
+      done=advanceAll(elapsed,step) || done;
+      if (next.encounters.phase==P::Hostile) {
+        uint16_t power[4]={}; uint8_t ready=readyPower(next,power);
+        living_defense::joinReady(next.defense,ready,power);
+      }
+      if (scene) {
+        next.sceneRemaining-=uint16_t(step);
+        if (!next.sceneRemaining) {
+          if (next.encounters.phase==P::Welcome) {
+            auto award=living_encounters::finishFriendly(next.encounters,next.encounters.serial);
+            for (unsigned l=0;l<4;++l) if (award.recipients & (1u<<l))
+              creditGroup(next,l,award.quarters);
+          } else {
+            uint16_t power[4]={}; uint8_t ready=readyPower(next,power);
+            living_defense::finishPhase(next.defense,ready,power);
+            if (living_defense::terminal(next.defense)) settleDefense();
+            else next.sceneRemaining=30;
+          }
+          done=true;
+        }
+      }
+      left-=step;
+      if (!step) break;
+    } while (left);
+    if (initialPhase==living_encounters::Phase::Idle)
+      done=living_encounters::advance(next.encounters,mono-observed,suspended,
+             displayBusy || !presentMask(next),next.legends.unlocked) || done;
     for (unsigned l=0;l<4;++l) if (!next.busy(l)) pendingAnchor[l]=0;
     return done;
   }
@@ -604,6 +777,9 @@ class Session {
     state.legacyGroup=false;
     state.tribal=tribal_combat::State{}; state.tribalAnchor=0;
     state.world=living_world::State{};
+    state.encounters=living_encounters::initialize(origin ^ (uint32_t(seat)*0x9e3779b9u));
+    state.defense=living_defense::State{}; state.legends=living_legendary::Records{};
+    state.interceptions=state.defenses=state.tribalWins=0; state.sceneRemaining=0;
   }
   void anchorActive(uint64_t utc,uint64_t mono) {
     for (unsigned l=0;l<4;++l) if (next.busy(l)) {
@@ -662,9 +838,29 @@ public:
     return ready_ && l<4 ? groupPracticeIn(state,l) : 0;
   }
   bool leaderBusy(unsigned l) const {
-    return ready_ && l<4 && (state.busy(l) || state.tribalBusy() || state.world.leader==l);
+    return ready_ && l<4 && (state.busy(l) || state.worldRecovery[l] ||
+      state.tribalBusy() || state.world.leader==l);
   }
   bool tribalBusy() const { return ready_ && state.tribalBusy(); }
+  const living_world::State &world() const { return state.world; }
+  bool patrolActive() const { return ready_ && state.world.leader!=living_world::noPatrol; }
+  bool worldLocked() const { return ready_ && living_encounters::blocksActions(state.encounters); }
+  const living_encounters::State &encounter() const { return state.encounters; }
+  const living_defense::State &defenseState() const { return state.defense; }
+  const living_legendary::Records &legendRecords() const { return state.legends; }
+  uint32_t interceptions() const { return state.interceptions; }
+  uint32_t defenses() const { return state.defenses; }
+  uint32_t tribalWins() const { return state.tribalWins; }
+  uint16_t worldRecovery(unsigned l) const { return l<4 ? state.worldRecovery[l] : 0; }
+  uint16_t sceneLeftAt(uint64_t mono) const {
+    return mono>=observed && mono-observed>=state.sceneRemaining ? 0 :
+      uint16_t(state.sceneRemaining-(mono>=observed ? mono-observed : 0));
+  }
+  uint32_t encounterDelayAt(uint64_t mono) const {
+    const auto &e=state.encounters;
+    return mono>=observed && mono-observed>=e.delay ? 0 :
+      e.delay-uint32_t(mono>=observed ? mono-observed : 0);
+  }
   const tribal_combat::State &tribalState() const { return state.tribal; }
   uint32_t tribalRemainingAt(uint64_t mono) const {
     uint32_t left=state.tribal.remaining;
@@ -676,6 +872,8 @@ public:
   bool anyBusy() const {
     if (!ready_) return false;
     if (state.tribalBusy()) return true;
+    if (worldLocked()) return true;
+    for (auto r:state.worldRecovery) if (r) return true;
     for (unsigned l=0;l<4;++l) if (state.busy(l)) return true;
     return false;
   }
@@ -706,6 +904,8 @@ public:
   bool occupiedSlot(int i) const {
     if (!ready_ || !present(i)) return false;
     if (state.tribalBusy()) return true;
+    for (unsigned l=0;l<4;++l) if (state.worldRecovery[l] &&
+        (appointed(state,i)==int(l) || ownerIn(state,i)==int(l))) return true;
     if (state.world.leader<4 && (appointed(state,i)==int(state.world.leader) ||
         ownerIn(state,i)==int(state.world.leader))) return true;
     int l=appointed(state,i);
@@ -758,7 +958,7 @@ public:
     if (r==Read::Missing) {
       if (!allowInitialize) return false;
       upgrade=true;
-    } else if (n==circleRecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
+    } else if (n==circleRecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
       if (!decodeCircle(encoded,n,seat,origin,state)) return false;
       upgrade=n!=circleRecordSize;
     } else {
@@ -811,7 +1011,7 @@ public:
     next.members[slot].role=role; return persist(observed);
   }
   Outcome confirmFollowerRole(int slot,inner_circle::Archetype role,bool confirmed) {
-    if (!ready_ || !confirmed || !present(slot) || appointed(state,slot)>=0 || occupiedSlot(slot) ||
+    if (!ready_ || worldLocked() || !confirmed || !present(slot) || appointed(state,slot)>=0 || occupiedSlot(slot) ||
         !inner_circle::validArchetype(role) || state.members[slot].role!=inner_circle::Archetype::Unchosen ||
         roleProgress(slot,role)<roleSessions) return Outcome::Rejected;
     next=state; next.members[slot].role=role; return persist(observed);
@@ -823,7 +1023,7 @@ public:
     return startWork(l,duration,available,mono,utc,true);
   }
   Outcome startWork(unsigned l,uint32_t duration,bool available,uint64_t mono,uint64_t utc,bool mentoring) {
-    if (!ready_ || state.tribalBusy() || state.world.leader==l || !available || !duration || mono<observed || !leaderExists(l) || state.busy(l) ||
+    if (!ready_ || worldLocked() || (l<4 && state.worldRecovery[l]) || state.tribalBusy() || state.world.leader==l || !available || !duration || mono<observed || !leaderExists(l) || state.busy(l) ||
         (l && state.chief.circle.roles[l]==inner_circle::Archetype::Unchosen) || !reserve(l))
       return Outcome::Rejected;
     bool hasGroup=mentoring && warband::recruitment(leaderPracticeIn(state,l));
@@ -850,7 +1050,7 @@ public:
     return startWork(0,duration,available,mono,utc,a==Activity::Mentoring);
   }
   Outcome startCombat(unsigned l,bool group,unsigned skulls,uint8_t die,bool available,uint64_t mono,uint64_t utc) {
-    if (!ready_ || state.tribalBusy() || state.world.leader==l || !available || !leaderExists(l) || state.busy(l) || !reserve(l) ||
+    if (!ready_ || worldLocked() || (l<4 && state.worldRecovery[l]) || state.tribalBusy() || state.world.leader==l || !available || !leaderExists(l) || state.busy(l) || !reserve(l) ||
         mono<observed || !skullChoice(skulls) || die<1 || die>6)
       return Outcome::Rejected;
     unsigned count=0;
@@ -870,6 +1070,7 @@ public:
     if (group) for (int i=0;i<tribe::slots;++i) if (next.has(l,i)) support.add(next.members[i].role);
     Combat combat=rollCombat(group,skulls,die,leaderPracticeIn(next,l),groupPracticeIn(next,l),count,
                              next.chief.circle.roles[l],support);
+    combat.player=uint16_t(combat.player+living_world::patrolBonus(next.world,l));
     Activity a=group ? Activity::Warleading : Activity::Duel;
     uint32_t seconds=fightSeconds(group,skulls);
     if (!l) {
@@ -893,16 +1094,66 @@ public:
     for (unsigned l=0;l<4;++l)
       if (leaderExists(l) && state.chief.circle.roles[l]!=inner_circle::Archetype::Unchosen)
         mask|=uint8_t(1u<<l);
-    next=state;
-    if (!tribal_combat::start(next.tribal,power,mask,skulls,die)) return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    uint16_t boosted[4];
+    for (unsigned l=0;l<4;++l) {
+      if (!power[l]) return Outcome::Rejected;
+      unsigned p=unsigned(power[l])+living_world::patrolBonus(next.world,l);
+      boosted[l]=uint16_t(p>UINT16_MAX ? UINT16_MAX : p);
+    }
+    if (!tribal_combat::start(next.tribal,boosted,mask,skulls,die)) return Outcome::Rejected;
     next.tribalAnchor=utc; pendingAnchor[4]=0;
     return persist(mono);
   }
-  Outcome checkpoint(uint64_t mono,uint64_t utc=0) {
-    if (!anyBusy() || mono<observed) return Outcome::Rejected;
+  Outcome assignPatrol(unsigned l,uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || worldLocked() || mono<observed || !leaderExists(l) || state.tribalBusy() ||
+        (l<4 && state.worldRecovery[l]) ||
+        state.busy(l) || state.chief.circle.roles[l]==inner_circle::Archetype::Unchosen ||
+        state.world.leader!=living_world::noPatrol) return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!patrol_policy::assign(next.world,patrolContext(next),l)) return Outcome::Rejected;
+    return persist(mono);
+  }
+  Outcome recallPatrol(uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || worldLocked() || mono<observed || state.tribalBusy() || state.world.leader==living_world::noPatrol)
+      return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!patrol_policy::recall(next.world,patrolContext(next))) return Outcome::Rejected;
+    return persist(mono);
+  }
+  Outcome rotatePatrol(unsigned l,uint64_t mono,uint64_t utc=0) {
+    if (!ready_ || mono<observed || l>=4 || state.worldRecovery[l]) return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!patrol_policy::rotate(next.world,patrolContext(next),l)) return Outcome::Rejected;
+    return persist(mono);
+  }
+  Outcome acknowledgeEncounter(uint64_t mono,uint64_t utc=0,bool displayBusy=false) {
+    using P=living_encounters::Phase;
+    if (!ready_ || mono<observed || displayBusy || state.encounters.phase!=P::Pending)
+      return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (!living_encounters::acknowledge(next.encounters,next.encounters.serial,presentMask(next),false))
+      return Outcome::Rejected;
+    if (next.encounters.phase==P::Welcome) next.sceneRemaining=8;
+    else {
+      uint16_t power[4]={}; uint8_t ready=readyPower(next,power);
+      uint8_t patrol=next.world.leader;
+      if (patrol>=4 || !(ready & (1u<<patrol))) patrol=living_world::noPatrol;
+      uint8_t readiness=living_world::consumeForHostile(next.world);
+      unsigned die=1+living_encounters::draw(next.encounters,6);
+      if (!living_defense::begin(next.defense,enemyFor(next.encounters.id),readiness,die,patrol,ready,power))
+        return Outcome::Rejected;
+      next.sceneRemaining=patrol<4 ? 20 : 30;
+      if (living_defense::terminal(next.defense)) settleDefense();
+    }
+    return persist(mono);
+  }
+  Outcome checkpoint(uint64_t mono,uint64_t utc=0,bool displayBusy=false,bool runningWorld=false) {
+    if (!ready_ || mono<observed || (!runningWorld && !anyBusy() && !patrolActive()))
+      return Outcome::Rejected;
     next=state;
     anchorActive(utc,mono);
-    bool done=advanceTo(mono);
+    bool done=advanceTo(mono,displayBusy);
     for (unsigned l=0;l<4;++l) if (!next.busy(l)) pendingAnchor[l]=0;
     return persist(mono,done);
   }
@@ -940,7 +1191,7 @@ public:
     bool done=advanceAll(elapsed,tribalElapsed); return persist(mono,done);
   }
   Outcome cancel(unsigned l,uint64_t mono,uint64_t utc=0) {
-    if (!ready_ || l>=4 || !state.busy(l) || mono<observed ||
+    if (!ready_ || worldLocked() || l>=4 || !state.busy(l) || mono<observed ||
         (activity(state,l)!=Activity::Training && activity(state,l)!=Activity::Mentoring))
       return Outcome::Rejected;
     next=state; anchorActive(utc,mono); bool done=advanceTo(mono);

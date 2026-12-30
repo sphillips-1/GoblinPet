@@ -57,7 +57,9 @@
   - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Epic 4 — [A Living World](docs/epic-4-living-world.md): standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies. Track implementation tasks in Beads epic `gp-ji8`.
   - [x] GVC9 Living World state and migration source with host regression fixtures.
-  - [ ] Runtime patrol assignment and Readiness integration, followed by encounter scheduling and resolution.
+  - [x] Patrol, Readiness, encounter, defense, trophy and device UI source integration with GVCX migration and native regressions.
+  - [ ] Verify integration PR checks and the main private Ant/Cat build.
+  - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
 - [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).
 See [approved design](docs/tribal-redesign.md) and [source-based art inventory](docs/art-inventory.md).

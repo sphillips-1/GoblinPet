@@ -52,6 +52,7 @@ int main() {
   c.encounter=pp::Encounter::Pending;
   assert(!pp::assign(s,c,0));
   c.encounter=pp::Encounter::None;
+  c.busyMask=0;
   assert(pp::assign(s,c,1));
   assert(pp::advanceRunning(s,c,UINT64_MAX) && s.readiness==100 && !s.remainder);
   assert(s.patrolSeconds[1]==UINT64_MAX);

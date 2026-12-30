@@ -1,5 +1,8 @@
 # Session handoff
 
+
+
+
 ## 2026-12-29 · Epic 4 state foundation
 
 Added the [Living World](epic-4-living-world.md) state contract and GVC9
@@ -478,3 +481,11 @@ Other Epic 0 work: owner confirmed both Zerie packs and MutterPixel camp; use Sw
 
 ## Updating this file
 Replace current entry when work changes hands. Include date, goal, revision or workflow run, completed checks, uncertainty and next action. Keep longer history in Git; no private logs or credentials.
+# Epic 4 handoff
+
+The Living World integration adds GVCX migration, standing patrol controls,
+running-time encounters, dynamic defense and permanent trophies. Use the
+[Epic 4 guide](epic-4-living-world.md) for timing and acceptance details.
+Verify the integration PR and main private build before recording build
+evidence. Signed OTA and hands-on Ant/Cat acceptance require separate
+authorization and remain open.

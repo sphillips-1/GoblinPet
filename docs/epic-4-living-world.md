@@ -1,5 +1,39 @@
 # Epic 4 — A Living World
 
+## Source integration
+
+The patrol, defense and encounter helpers landed in
+[PR #38](https://github.com/sphillips-1/GoblinPet/pull/38),
+[PR #39](https://github.com/sphillips-1/GoblinPet/pull/39) and
+[PR #40](https://github.com/sphillips-1/GoblinPet/pull/40). GVCX (save version
+10) extends GVC9 in the existing `chief1` key. The extension stores the
+deterministic encounter stream and selected event, active defense snapshot,
+scene timer, recovery timers and permanent records. Migration preserves the
+existing roster, activities, patrol history and Readiness.
+
+Only running time advances the encounter clock and patrol. Existing normal
+activities retain their established offline behavior. An alert and its selected
+identity survive restart. Acknowledgment freezes the event; the result and
+rewards commit together. Defense arrivals use stable leader positions and
+include work or recovery completed by the phase deadline.
+
+The starting balance uses 30–120 minute delays, 60% hostile rolls, and a
+one-in-twelve legendary gate on hostile rolls after an unlock. Patrol grants
+one Readiness per minute, up to 100. Permanent patrol mastery adds one power
+per 30 minutes, up to three. Readiness adds up to ten defense power and is
+consumed on hostile acknowledgment. Interception adds two power. A patrol
+victory awards eight quarter-practice units, camp victory four, and defeat one.
+Three interceptions, defenses or tribal wins unlock their respective legends.
+The deterministic balance regression exercises 100,000 encounters and the
+zero/full Readiness boundaries.
+
+Physical acceptance remains open. Check touch targets, artwork and animation,
+alert behavior on battery and estimated charging, power loss, NVS wear and
+capacity, restart, reinforcement timing and trophies on both boards after a
+separately authorized signed release. The board has no VBUS input, so charging
+behavior uses the existing battery-voltage estimate. Child-friendly playtest
+feedback and private-art visual review remain pending.
+
 Implement the [approved design](tribal-redesign.md#epic-4--a-living-world) for standalone Waveshare Ant and Cat. Epic 3 supplies collective warbands and tribal combat. King, browser Camp and multiplayer remain outside this scope.
 
 ## Implementation scope
