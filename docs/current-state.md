@@ -1,5 +1,11 @@
 # GoblinPet system map
 
+**Epic 4 source integration:** GVCX version 10 adds durable encounters, defense
+snapshots, recovery and trophy records to GVC9 patrol state. The Ant/Cat UI
+provides patrol controls, Readiness, records and mandatory encounter scenes.
+See [Living World](epic-4-living-world.md) for validation boundaries. Physical
+acceptance and signed release remain pending.
+
 **Epic 4 foundation:** [Living World](epic-4-living-world.md) adds the GVC9
 patrol and Readiness state contract and GVC8 migration. Runtime patrol controls,
 encounters and trophies remain planned. No Epic 4 device release is recorded.

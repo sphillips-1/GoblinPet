@@ -42,6 +42,10 @@ struct ChargeEstimate {
     }
   }
 };
+inline ChargeEstimate &chargeEstimate() {
+  static ChargeEstimate estimate;
+  return estimate;
+}
 
 #ifdef ARDUINO
 int displayed = -1, batteryMv = 0;
@@ -59,7 +63,7 @@ void digit(int x, int n) {
 }
 
 bool update(uint32_t now, bool sleeping, bool busy = false) {
-  static ChargeEstimate charge;
+  auto &charge=chargeEstimate();
   static uint32_t sampled, sum;
   static unsigned count;
   if (now - sampled >= 250) {

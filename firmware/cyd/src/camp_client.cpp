@@ -1020,6 +1020,7 @@ void drawScene(int availableHeight, bool fullScene) {
       leaders[i].slot=slot;
       leaders[i].role=roster.roles[i];
       leaders[i].activity=session.leaderActivity(i);
+      leaders[i].patrol=session.world().leader==i && !session.tribalBusy() && !session.worldRecovery(i);
       leaders[i].progress=session.leaderProgressAt(i,localCamp::monoSeconds());
       circleSprites[i]=nullptr;
       if (i && slot>0) {
@@ -1141,6 +1142,9 @@ void drawScene(int availableHeight, bool fullScene) {
       row[x - startX] = pixel;
     }
 #ifdef LOCAL_CAMP
+    if (circleVisible) circleCamp::campTrophies(row,y,
+      living_legendary::trophies(localCamp::activation.training.legendRecords()));
+    if (circleVisible && !attack) circleCamp::campShield(row,y,localCamp::activation.training.world().readiness);
     if (circleVisible && !tribalAway) warbandScene.paint(row,y,warbandSprites);
     clearing::paint(row,y,anim6::scout);
     if (circleVisible && !tribalAway) circleScene.paint(row,y,circleSprites);
@@ -1272,6 +1276,27 @@ void drawCirclePanel(const Player &player) {
   const char *help="CHOOSE A POSITION";
   auto role=inner_circle::Archetype::Unchosen;
   switch (localCamp::circleMenu) {
+    case CircleMenu::World: {
+      title="CAMP READINESS"; line="TRIBE SHIELD";
+      const auto &world=localCamp::activation.training.world();
+      help=world.leader<4 ? "PATROL ACTIVE" : "NO PATROL";
+      break;
+    }
+    case CircleMenu::Records: {
+      const auto &session=localCamp::activation.training;
+      title="TRIBE RECORDS";
+      snprintf(detail,sizeof detail,"INTERCEPTS %u",unsigned(session.interceptions())); line=detail;
+      snprintf(hint,sizeof hint,"DEFENSES %u",unsigned(session.defenses())); help=hint;
+      break;
+    }
+    case CircleMenu::Trophies: {
+      static constexpr const char *names[]={"ASH SCALE","IRON CREST","MOON ANTLER"};
+      const unsigned i=localCamp::trophyPosition;
+      const auto &r=localCamp::activation.training.legendRecords();
+      title="CAMP TROPHIES"; line=names[i];
+      snprintf(hint,sizeof hint,r.wins[i] ? "VICTORIES %u" : "LOCKED",unsigned(r.wins[i]));
+      help=hint; break;
+    }
     case CircleMenu::Pick: {
       title="CHOOSE A SCOUT";
       const int slot=localCamp::circleFollower;
@@ -1290,6 +1315,11 @@ void drawCirclePanel(const Player &player) {
     case CircleMenu::Manage: {
       title="LEADER ACTIVITIES"; line=position; role=roster.roles[pos];
       const auto &session=localCamp::activation.training;
+      if (session.worldRecovery(pos)) { help="RECOVERING"; break; }
+      if (session.world().leader==pos && !session.tribalBusy()) {
+        help="ON PATROL";
+        break;
+      }
       switch (session.leaderActivity(pos)) {
         case chieftain::Activity::Training: help="TRAINING"; break;
         case chieftain::Activity::Mentoring: help="MENTORING"; break;
@@ -1377,9 +1407,30 @@ void drawCirclePanel(const Player &player) {
   screen.startWrite();
   for (int y=0;y<240;++y) {
     inner_circle_panel::paint(row,y,frame);
+    if (localCamp::circleMenu==CircleMenu::World) {
+      const unsigned readiness=localCamp::activation.training.world().readiness;
+      // A shield filled from the bottom shows shared Readiness.
+      if (y>=65 && y<119) {
+        const int half=y<101 ? 23 : (119-y)*23/18;
+        pixelUi::span(row,74-half,half*2,0xff45);
+        if (half>2) pixelUi::span(row,76-half,half*2-4,
+          y>=117-int(readiness*50/100) ? 0x76e5 : 0x2149);
+      }
+    }
+    if (localCamp::circleMenu==CircleMenu::Records && y>=174 && y<190) {
+      char wins[32]; snprintf(wins,sizeof wins,"TRIBAL WINS %u",
+        unsigned(localCamp::activation.training.tribalWins()));
+      pixelUi::rect(row,y,8,174,132,16,pixelUi::card);
+      inner_circle_panel::fittedText(row,y,74,177,132,wins,pixelUi::gold);
+    }
+    if (localCamp::circleMenu==CircleMenu::Trophies && y>=66 && y<117) {
+      const unsigned i=localCamp::trophyPosition;
+      const bool owned=localCamp::activation.training.legendRecords().wins[i]!=0;
+      circleCamp::trophy(row,y,54,70,i,4,owned);
+    }
     if (localCamp::circleMenu==CircleMenu::Manage) paintCirclePortrait(row,y,pos,chief,portrait);
     if (localCamp::circleMenu==CircleMenu::Manage &&
-        localCamp::activation.training.leaderBusy(pos)) {
+        localCamp::activation.training.leaderActivity(pos)!=chieftain::Activity::Idle) {
       const uint32_t left=localCamp::leaderLeft(pos);
       const uint32_t duration=localCamp::activation.training.leaderDuration(pos);
       const unsigned pct=duration ? unsigned(uint64_t(duration-min(duration,left))*100/duration) : 0;
@@ -1412,6 +1463,111 @@ void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
   }
   screen.endWrite();
   chiefPortraitAt=now;
+}
+const char *livingName(living_encounters::Id id) {
+  using I=living_encounters::Id;
+  switch (id) {
+    case I::Raiders: return "RAIDERS";
+    case I::Beast: return "WILD BEAST";
+    case I::Marauders: return "MARAUDERS";
+    case I::AshWyrm: return "ASH WYRM";
+    case I::IronColossus: return "IRON COLOSSUS";
+    case I::MoonStag: return "MOON STAG";
+    case I::Visitors: return "VISITORS";
+    case I::Recruits: return "RECRUITS";
+    case I::Discovery: return "DISCOVERY";
+    case I::Shrine: return "SHRINE";
+    case I::Storyteller: return "STORYTELLER";
+    case I::Feast: return "FEAST";
+    default: return "ENCOUNTER";
+  }
+}
+void drawLivingScene(uint32_t now) {
+  const auto &session=localCamp::activation.training;
+  const auto &event=session.encounter();
+  using P=living_encounters::Phase;
+  uint16_t row[320];
+  tribalScene::Art art;
+  art.chief=petArt[(now/100)%15]; art.width=petArtWidth; art.height=petArtHeight;
+  art.idleHeight=petIdleHeight; art.idleFeet=petIdleFeet;
+  art.center=campSeat==2 ? 24 : petIdleCenterX; art.equipment=localCamp::chiefEquipment();
+  for (unsigned i=0;i<4;++i) {
+    int id=circleCamp::roleScoutId(session.current().circle.roles[i],40);
+    if (id>=40 && id<58) {
+      const auto &clip=clearing::clips[id-40];
+      if (clip.frames && clip.count>0) art.leaders[i]=clip.frames[(now/100)%clip.count];
+    }
+  }
+  tribalScene::Frame battle;
+  static uint32_t lastSerial=0, arrivalAt=0;
+  static uint8_t lastParticipants=0;
+  if (event.phase==P::Hostile) {
+    const auto &d=session.defenseState();
+    if (lastSerial!=event.serial) {
+      lastSerial=event.serial; lastParticipants=d.participants; arrivalAt=0;
+    } else if (d.participants & ~lastParticipants) {
+      lastParticipants=d.participants; arrivalAt=now;
+    }
+    const unsigned duration=d.phase==living_defense::Phase::Intercept ? 20 : 30;
+    battle.fight={living_defense::activePower(d),d.enemyPower,2,d.die};
+    battle.ms=now; battle.left=session.sceneLeftAt(localCamp::monoSeconds());
+    battle.progress=unsigned((duration-min(duration,battle.left))*100/duration);
+    for (unsigned i=0;i<4;++i) battle.population[i]=(living_defense::active(d)&(1u<<i)) ? 2 : 0;
+  }
+  screen.startWrite();
+  for (int y=0;y<240;++y) {
+    if (event.phase==P::Hostile) {
+      battle.paint(row,y,art);
+      if (y<14) {
+        pixelUi::rect(row,y,185,0,132,14,pixelUi::background);
+        pixelUi::text(row,y,251,4,livingName(event.id),pixelUi::gold);
+      }
+      if (y>=198) {
+        pixelUi::rect(row,y,0,198,320,42,pixelUi::background);
+        const char *caption=arrivalAt && now-arrivalAt<2200 ? "REINFORCEMENTS ARRIVE" :
+          session.defenseState().phase==living_defense::Phase::Intercept ? "PATROL INTERCEPTION" : "CAMP DEFENSE";
+        pixelUi::text(row,y,160,211,caption,pixelUi::gold,1);
+      }
+    } else {
+      for (int x=0;x<320;++x) {
+        const bool seam=(y%18==0 || (x+(y/18%2)*12)%25==0);
+        row[x]=y<55 ? 0x2947 : seam ? 0x2947 : 0x39c9;
+      }
+      const int wave=tribalScene::wave(now/100,24)/3;
+      chiefVisual::Sprite chief(art.chief,art.width,art.height,art.idleHeight,art.idleFeet,
+        art.center,94+wave,163,52,art.equipment);
+      chief.paint(row,y);
+      chiefScene::scoutLeader(row,y,art.leaders[1],180-wave,161,48);
+      chiefScene::scoutLeader(row,y,art.leaders[2],231+wave,174,43);
+      // A small event emblem identifies the visitor or discovery.
+      static constexpr const char *emblems[6][8]={
+        {"..####..",".#++++#.","#++##++#","#++++++#",".#++++#.","..####..",".##..##.","........"},
+        {"...##...","..#++#..",".#++++#.","..####..",".#++++#.","#++++++#","..#..#..","........"},
+        {"...##...","..#++#..",".#++++#.","#++++++#","#++++++#",".#++++#.","..####..","........"},
+        {"...##...","..#++#..",".#++++#.","..#++#..","..#++#..",".#++++#.","########","........"},
+        {".###.###","#++#+#+#","#++#+++#","#++#+++#","#++#+++#","#++#+++#",".#######","........"},
+        {"...##...","..#++#..",".#++++#.","#++++++#",".######.","..#++#..",".######.","........"}
+      };
+      const unsigned raw=unsigned(event.id);
+      if (raw>=0x401 && raw<=0x406 && y>=64 && y<96) {
+        const char *line=emblems[raw-0x401][(y-64)/4];
+        for (int x=0;x<8;++x) if (line[x]!='.')
+          pixelUi::span(row,146+x*4,4,line[x]=='+' ? pixelUi::gold : 0x1083);
+      }
+      pixelUi::rect(row,y,0,0,320,30,pixelUi::background);
+      pixelUi::text(row,y,160,9,livingName(event.id),pixelUi::gold,2);
+      pixelUi::rect(row,y,0,190,320,50,pixelUi::background);
+      if (event.phase==P::Pending) {
+        pixelUi::text(row,y,160,191,"A CAMP ENCOUNTER AWAITS",pixelUi::white);
+        pixelUi::rect(row,y,84,202,152,35,pixelUi::border);
+        pixelUi::rect(row,y,86,204,148,31,pixelUi::card);
+        pixelUi::text(row,y,160,214,"CONTINUE",pixelUi::white,2);
+      } else pixelUi::text(row,y,160,210,"WELCOME TO CAMP",pixelUi::gold,2);
+    }
+    screen.pushImage(0,y,320,1,row);
+  }
+  screen.endWrite();
+  chiefFrameAt=now;
 }
 void drawChiefCombat(uint32_t now, bool entry) {
   static dungeonParty::Formation party;
@@ -1635,6 +1791,9 @@ void render() {
     return;
   }
 #ifdef LOCAL_CAMP
+  if (online && localCamp::worldView()) {
+    portraitHeight=0; clearing::live=false; drawLivingScene(millis()); return;
+  }
   if (online && localCamp::openingChief && !localCamp::blocked) {
     portraitHeight = 0;
     clearing::live = false;
@@ -1851,7 +2010,13 @@ int touchTarget() {
   if (bedtimeScreen::active) return noActionTarget;
   interlude::touched=millis();
   const int portraitX = x, portraitY = y;
+  if (localCamp::worldView()) {
+    return localCamp::activation.training.encounter().phase==living_encounters::Phase::Pending &&
+      pixelUi::Rect{84,202,152,35}.contains(x,y) ? 0 : noActionTarget;
+  }
   if (clearing::live && !localCamp::chiefScreen && !dimmed.load() && !wifi.getConfigPortalActive()) {
+    if (localCamp::saveMode==chief_activation::Mode::Active &&
+        pixelUi::Rect{166,90,23,34}.contains(x,y)) return 24;
     if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
@@ -1923,6 +2088,14 @@ void touchAction(int target) {
   if (snapshot.status != Status::Online || pending) return;
   const auto &player = snapshot.player;
 #ifdef LOCAL_CAMP
+  if (target==24) {
+    Command command{};
+    command.seat=campSeat; command.revision=player.revision;
+    strcpy(command.action,"worldopen");
+    pending=xQueueOverwrite(commands,&command)==pdTRUE;
+    if (pending) actionStartedAt=millis();
+    return;
+  }
   if (target>=20 && target<24) {
     Command command{};
     command.seat=campSeat; command.revision=player.revision;
@@ -2167,7 +2340,7 @@ void loop() {
     }
   }
 #ifdef LOCAL_CAMP
-  const bool sleeping = bedtimeScreen::scheduled();
+  const bool sleeping = bedtimeScreen::scheduled() && !localCamp::worldView();
   if (sleeping != bedtimeScreen::active) {
     localCamp::checkpointTraining(true);
     bedtimeScreen::active = sleeping;
@@ -2182,6 +2355,18 @@ void loop() {
     }
   }
   care::poll(millis(),clearing::live&&!localCamp::chiefScreen&&!dimmed.load()&&!wifi.getConfigPortalActive());
+  // The board has no VBUS input. Use the existing charge estimate for the
+  // alert's plugged-in behavior, and allow a battery alert to dim after 30s.
+  static uint32_t alertSerial=0;
+  const auto &worldEvent=localCamp::activation.training.encounter();
+  const bool pendingWorld=localCamp::worldView() &&
+    worldEvent.phase==living_encounters::Phase::Pending;
+  if (pendingWorld && (alertSerial!=worldEvent.serial ||
+      (idleClock::chargeEstimate().powered && dimmed.load()))) {
+    alertSerial=worldEvent.serial;
+    wakeBacklight();
+  }
+  if (!pendingWorld) alertSerial=0;
 #endif
   const int target = touchTarget();
   if (target >= 0) {
@@ -2208,7 +2393,7 @@ void loop() {
       life::tap(pressed-10,millis());
 #endif
 #ifndef KING_146
-    if ((pressed < noActionTarget || (pressed>=20 && pressed<24)) && touches >= 2 &&
+    if ((pressed < noActionTarget || (pressed>=20 && pressed<=24)) && touches >= 2 &&
         !wifi.getConfigPortalActive()) touchAction(pressed);
 #endif
     pressed = -1;
@@ -2216,8 +2401,16 @@ void loop() {
   }
   if (wifi.getConfigPortalActive()) {
     wakeBacklight();
-  } else if (!dimmed.load() && backlight.idleSeconds &&
+  }
+#ifdef LOCAL_CAMP
+  else if (pendingWorld && idleClock::chargeEstimate().powered) {
+    // Keep a pending alert visible while the board appears to be charging.
+  } else if (!dimmed.load() && (pendingWorld || backlight.idleSeconds) &&
+             millis()-lastInteraction >= (pendingWorld ? 30000UL : backlight.idleSeconds*1000UL)) {
+#else
+  else if (!dimmed.load() && backlight.idleSeconds &&
              millis() - lastInteraction >= backlight.idleSeconds * 1000UL) {
+#endif
     setBacklight(true);
   }
 #ifdef LOCAL_CAMP
@@ -2267,6 +2460,12 @@ void loop() {
 #ifndef CYD_CAMP_KING
     if (watching && !dimmed.load() && snapshot.status == Status::Online) cardRaid.draw(millis());
 #endif
+#endif
+#ifdef LOCAL_CAMP
+    if (localCamp::worldView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
+        now-chiefFrameAt>=120) {
+      drawLivingScene(now);
+    } else
 #endif
     if (portraitHeight && !wifi.getConfigPortalActive() && !dimmed.load() &&
                now - lastIdleFrame >= idleFrameMs[idleStep]) {

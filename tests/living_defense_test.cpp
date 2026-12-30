@@ -1,4 +1,7 @@
+// Arduino defines this function-like macro before firmware headers.
+#define bit(b) (1UL << (b))
 #include "living_defense.h"
+#undef bit
 #include <cassert>
 
 using namespace living_defense;
@@ -10,7 +13,7 @@ int main() {
   const uint16_t zero[slots]={0,0,0,0};
   State s;
   assert(valid(s) && !terminal(s) && !won(s));
-  assert(!bit(4) && bit(3)==8 && !rewardQuarters(s,0));
+  assert(!slotBit(4) && slotBit(3)==8 && !rewardQuarters(s,0));
   assert(!begin(s,EnemyId::None,0,1,noPatrol,0,weak));
   assert(!begin(s,EnemyId::Raiders,101,1,noPatrol,0,weak));
   assert(!begin(s,EnemyId::Raiders,0,0,noPatrol,0,weak));
@@ -95,7 +98,7 @@ int main() {
   // Exercise every slot, readiness, die and arrival mask across boundaries.
   for (unsigned p=0;p<slots;++p) for (unsigned d=1;d<=6;++d)
     for (unsigned r=0;r<=100;r+=5) for (unsigned mask=0;mask<=allSlots;++mask) {
-      if (!(mask & bit(p))) continue;
+      if (!(mask & slotBit(p))) continue;
       State fight;
       assert(begin(fight,EnemyId::Marauders,r,d,uint8_t(p),uint8_t(mask),weak));
       assert(valid(fight) && fight.enemyPower==90);
@@ -106,6 +109,6 @@ int main() {
       }
       assert(terminal(fight));
       for (unsigned i=0;i<slots;++i)
-        assert(bool(rewardQuarters(fight,i))==bool(fight.participants & bit(i)));
+        assert(bool(rewardQuarters(fight,i))==bool(fight.participants & slotBit(i)));
     }
 }

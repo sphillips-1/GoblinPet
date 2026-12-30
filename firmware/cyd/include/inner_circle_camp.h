@@ -16,6 +16,7 @@ struct Leader {
   inner_circle::Archetype role=inner_circle::Archetype::Unchosen;
   chieftain::Activity activity=chieftain::Activity::Idle;
   unsigned progress=0;
+  bool patrol=false;
 };
 enum class Status { Ready, Training, Mentoring, Battle, Recovery };
 inline Status status(chieftain::Activity a) {
@@ -91,6 +92,34 @@ inline void badge(uint16_t *row,int y,int x,int top,unsigned icon,uint16_t color
   pixelUi::rect(row,y,x-1,top-1,10,10,panel);
   symbol(row,y,x,top,icon,color);
 }
+// Three permanent cosmetic trophies. Each catalog bit has a fixed silhouette
+// and camp position, independent of roster order.
+inline void trophy(uint16_t *row,int y,int x,int top,unsigned id,unsigned scale,bool owned) {
+  static constexpr const char *art[3][10]={
+    {"..##..##..",".#++##++#.","#++++++++#","#++####++#",".#++++++#.",
+     "..#++++#..","...####...","....##....","...####...","..######.."},
+    {"...####...","..#++++#..",".#++##++#.","#++#++#++#","#++#++#++#",
+     ".#++##++#.","..#++++#..","...####...","..######..","..######.."},
+    {"#..#..#..#",".#.#..#.#.","..##..##..","...####...","....##....",
+     "...#++#...","...####...","....##....","...####...","..######.."}
+  };
+  if (!row || id>=3 || !scale || y<top || y>=top+int(10*scale)) return;
+  const char *line=art[id][(y-top)/scale];
+  const uint16_t color=id==0 ? 0xfbe0 : id==1 ? 0xc618 : 0x9dff;
+  for (unsigned i=0;i<10;++i) if (line[i]!='.')
+    pixelUi::span(row,x+int(i*scale),scale,owned ? (line[i]=='+' ? color : outline) : 0x4208);
+}
+inline void campTrophies(uint16_t *row,int y,uint8_t mask) {
+  for (unsigned i=0;i<3;++i) if (mask & (1u<<i))
+    trophy(row,y,135+int(i)*17,138,i,1,true);
+}
+inline void campShield(uint16_t *row,int y,unsigned readiness) {
+  if (!row || y<94 || y>=112) return;
+  const int half=y<105 ? 8 : (112-y)*8/7;
+  pixelUi::span(row,177-half,half*2,gold);
+  if (half>2) pixelUi::span(row,179-half,half*2-4,
+    y>=110-int(readiness>100 ? 100 : readiness)*14/100 ? green : panel);
+}
 // The chief keeps the original pet artwork. A small weapon at the hand
 // identifies the chosen role even when the original art carries a sword.
 inline void chiefWeapon(uint16_t *row,int y,int x,int feet,inner_circle::Archetype role) {
@@ -140,6 +169,16 @@ struct Scene {
     y=a.y+(b.y-a.y)*t/6400;
   }
   bool present(unsigned i) const { return i<4 && (i==0 || leaders[i].slot>0); }
+  static void patrolTarget(unsigned i,uint32_t now,int &x,int &y) {
+    // Follow the clearing's perimeter in a separate depth lane.
+    static constexpr int xs[]={18,75,160,245,302,245,160,75};
+    static constexpr int ys[]={143,137,135,137,143,188,190,188};
+    uint32_t phase=(now+i*1700u)%48000u;
+    unsigned a=phase/6000u,b=(a+1)%8;
+    int t=int(phase%6000u);
+    x=xs[a]+(xs[b]-xs[a])*t/6000;
+    y=ys[a]+(ys[b]-ys[a])*t/6000;
+  }
   // The chief's existing care/motion system owns its anchor. Other leaders
   // walk towards individual destinations, returning to their station while
   // away. Vacancies remain fixed and can be tapped to appoint a leader.
@@ -147,7 +186,10 @@ struct Scene {
     for (unsigned i=0;i<4;++i) {
       leaders[i]=input[i];
       int x=stationX(i), y=stationY(i);
-      if (!i) {
+      if (leaders[i].patrol) {
+        patrolTarget(i,now,x,y);
+        position[i].approach(x,y,step,direct);
+      } else if (!i) {
         if (status(leaders[i].activity)==Status::Ready) { x=chiefX; y=chiefFeet; }
         position[i].approach(x,y,step,true);
       } else if (!present(i)) position[i].approach(x,y,step,true);
@@ -206,6 +248,7 @@ struct Scene {
       const int role=roleIcon(leaders[i].role);
       if (role>=0) badge(row,y,x-20,feet-48,unsigned(role),gold);
       const int icon=statusIcon(state);
+      if (leaders[i].patrol) badge(row,y,x+11,feet-48,8,green);
       if (icon>=0) {
         badge(row,y,x+11,feet-48,unsigned(icon),white);
         pixelUi::rect(row,y,x-13,feet+1,26,4,outline);

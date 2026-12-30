@@ -86,7 +86,21 @@ void checks() {
   }
 
   circleCamp::Scene scene;
+  for (unsigned i=0;i<3;++i) for (int y=130;y<155;++y) {
+    uint16_t row[322]; std::fill_n(row,322,0xabcd);
+    circleCamp::trophy(row+1,y,20,135,i,2,true);
+    circleCamp::trophy(row+1,y,60,135,i,2,false);
+    circleCamp::campTrophies(row+1,y,7);
+    circleCamp::campShield(row+1,y,75);
+    assert(row[0]==0xabcd && row[321]==0xabcd);
+  }
+  leaders[1].patrol=true;
+  for (uint32_t t=0;t<48000;t+=120) {
+    circleCamp::Scene::patrolTarget(1,t,x,y);
+    assert(x>=0 && x<320 && y>=0 && y<196);
+  }
   scene.prepare(0,leaders,160,187,4);
+  leaders[1].patrol=false;
   for (unsigned i=0;i<4;++i) {
     auto p=scene.position[i];
     assert(p.known && scene.hit(p.x,p.y-22)==int(i));

@@ -7,12 +7,19 @@ namespace living_world {
 constexpr uint8_t noPatrol = 0xff;
 constexpr uint8_t maxReadiness = 100;
 constexpr uint8_t secondsPerReadiness = 60;
+constexpr uint64_t secondsPerPatrolTier = 1800;
 struct State {
   uint64_t patrolSeconds[4]{};
   uint8_t leader = noPatrol;
   uint8_t readiness = 0;
   uint8_t remainder = 0;
 };
+// Permanent mastery applies to the leader who earned it.
+inline unsigned patrolBonus(const State &s,unsigned leader) {
+  if (leader>=4) return 0;
+  const uint64_t tiers=s.patrolSeconds[leader]/secondsPerPatrolTier;
+  return tiers>=3 ? 3 : unsigned(tiers);
+}
 
 inline bool valid(const State &s) {
   return (s.leader == noPatrol || s.leader < 4) &&

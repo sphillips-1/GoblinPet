@@ -22,11 +22,11 @@ struct State {
   uint8_t participants = 0, fallen = 0;
 };
 
-inline uint8_t bit(unsigned slot) { return slot < slots ? uint8_t(1u << slot) : 0; }
+inline uint8_t slotBit(unsigned slot) { return slot < slots ? uint8_t(1u << slot) : 0; }
 inline uint8_t active(const State &s) { return uint8_t(s.participants & ~s.fallen); }
 inline uint32_t activePower(const State &s) {
   uint32_t total = 0;
-  for (unsigned i=0; i<slots; ++i) if (active(s) & bit(i)) total += s.power[i];
+  for (unsigned i=0; i<slots; ++i) if (active(s) & slotBit(i)) total += s.power[i];
   return total;
 }
 // Readiness adds up to ten points, with no penalty at zero. Patrol receives
@@ -50,17 +50,17 @@ inline bool valid(const State &s) {
       s.die < 1 || s.die > 6 || (s.patrol != noPatrol && s.patrol >= slots) ||
       (s.participants & ~allSlots) || (s.fallen & ~s.participants)) return false;
   for (unsigned i=0; i<slots; ++i)
-    if (bool(s.power[i]) != bool(s.participants & bit(i))) return false;
-  if (s.patrol != noPatrol && !(s.participants & bit(s.patrol))) return false;
+    if (bool(s.power[i]) != bool(s.participants & slotBit(i))) return false;
+  if (s.patrol != noPatrol && !(s.participants & slotBit(s.patrol))) return false;
   switch (s.phase) {
     case Phase::Intercept:
-      return s.patrol < slots && s.participants == bit(s.patrol) && !s.fallen;
+      return s.patrol < slots && s.participants == slotBit(s.patrol) && !s.fallen;
     case Phase::InterceptWon:
-      return s.patrol < slots && s.participants == bit(s.patrol) && !s.fallen && interceptionWon(s);
+      return s.patrol < slots && s.participants == slotBit(s.patrol) && !s.fallen && interceptionWon(s);
     case Phase::Camp:
     case Phase::CampWon:
     case Phase::CampLost: {
-      const uint8_t patrolBit = bit(s.patrol);
+      const uint8_t patrolBit = slotBit(s.patrol);
       // An intercepted patrol that fell cannot rejoin this encounter.
       if (s.fallen != (s.phase == Phase::CampLost ? s.participants : patrolBit) &&
           s.phase != Phase::CampLost) return false;
@@ -71,7 +71,7 @@ inline bool valid(const State &s) {
       // outcome with the pre-loss camp power, excluding the failed patrol.
       uint32_t total = 0;
       uint8_t campMask = uint8_t(s.participants & ~patrolBit);
-      for (unsigned i=0; i<slots; ++i) if (campMask & bit(i)) total += s.power[i];
+      for (unsigned i=0; i<slots; ++i) if (campMask & slotBit(i)) total += s.power[i];
       return s.fallen == s.participants &&
         (!campMask || total + s.die + s.readiness / 10u < s.enemyPower);
     }
@@ -84,10 +84,10 @@ namespace detail {
 inline bool join(State &s, uint8_t ready, const uint16_t (&power)[slots]) {
   if (ready & ~allSlots) return false;
   const uint8_t arrivals = uint8_t(ready & ~s.participants);
-  for (unsigned i=0; i<slots; ++i) if ((arrivals & bit(i)) && !power[i]) return false;
-  for (unsigned i=0; i<slots; ++i) if (arrivals & bit(i)) {
+  for (unsigned i=0; i<slots; ++i) if ((arrivals & slotBit(i)) && !power[i]) return false;
+  for (unsigned i=0; i<slots; ++i) if (arrivals & slotBit(i)) {
     s.power[i] = power[i];
-    s.participants |= bit(i);
+    s.participants |= slotBit(i);
   }
   return true;
 }
@@ -103,7 +103,7 @@ inline bool begin(State &s, living_legendary::EnemyId enemy, unsigned readiness,
   const uint16_t fixed = living_legendary::fixedPower(enemy);
   if (!valid(s) || s.phase != Phase::Idle || !fixed ||
       readiness > living_world::maxReadiness || die < 1 || die > 6 ||
-      (ready & ~allSlots) || (patrol != noPatrol && (patrol >= slots || !(ready & bit(patrol)))))
+      (ready & ~allSlots) || (patrol != noPatrol && (patrol >= slots || !(ready & slotBit(patrol)))))
     return false;
   State next;
   next.enemy = enemy;
@@ -112,7 +112,7 @@ inline bool begin(State &s, living_legendary::EnemyId enemy, unsigned readiness,
   next.die = uint8_t(die);
   next.patrol = patrol;
   next.phase = patrol == noPatrol ? Phase::Camp : Phase::Intercept;
-  const uint8_t joining = patrol == noPatrol ? ready : bit(patrol);
+  const uint8_t joining = patrol == noPatrol ? ready : slotBit(patrol);
   if (!detail::join(next, joining, power)) return false;
   if (next.phase == Phase::Camp && !next.participants) next.phase = Phase::CampLost;
   if (!valid(next)) return false;
@@ -140,7 +140,7 @@ inline bool finishPhase(State &s, uint8_t ready, const uint16_t (&power)[slots])
   if (next.phase == Phase::Intercept) {
     if (interceptionWon(next)) next.phase = Phase::InterceptWon;
     else {
-      next.fallen |= bit(next.patrol);
+      next.fallen |= slotBit(next.patrol);
       next.phase = Phase::Camp;
       if (!detail::join(next, ready, power)) return false;
       if (!active(next)) next.phase = Phase::CampLost;
@@ -169,11 +169,11 @@ inline bool terminal(const State &s) {
 // these quarter-practice units once, in the same durable transaction as
 // consuming the terminal snapshot. Fallen groups recover even on a camp win.
 inline uint8_t rewardQuarters(const State &s, unsigned slot) {
-  if (!terminal(s) || !(s.participants & bit(slot))) return 0;
+  if (!terminal(s) || !(s.participants & slotBit(slot))) return 0;
   if (s.phase == Phase::InterceptWon) return 8;
   return s.phase == Phase::CampWon ? 4 : 1;
 }
 inline bool needsRecovery(const State &s, unsigned slot) {
-  return terminal(s) && (s.fallen & bit(slot));
+  return terminal(s) && (s.fallen & slotBit(slot));
 }
 } // namespace living_defense
