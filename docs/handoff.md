@@ -1,5 +1,12 @@
 # Session handoff
 
+## Epic 5 · Peer-session policy
+
+The bounded peer table validates session nonces, sequence and revision against
+an externally authenticated identity. The focused C++ test passed. Transport
+authentication and provisioning remain unimplemented and are tracked under
+`gp-tnp.3`. No device deployment was performed.
+
 ## Epic 5 · Rival Tribes foundation
 
 The owner requested starting Epic 5. Beads `gp-tnp` tracks the work and remaining

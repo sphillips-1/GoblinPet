@@ -20,7 +20,18 @@ injuries. The interaction layer must retain the frozen result through reconnect.
 
 ## Remaining work
 
-* Establish provisioned peer authentication, discovery and replay protection.
+The [peer-session policy](epic-5-peer-session.md) bounds provisioned peers and
+checks authenticated frames for nonce, sequence and revision continuity. It
+requires a separate authenticated transport and provisioning adapter.
+
+The owner selected an offline signing key and separately provisioned device
+identities. Devices will verify owner-signed certificates against a pinned
+public key. Each device retains its own private identity key. The offline
+signing key stays outside firmware, source control and devices. Game trust
+remains independent of OTA credentials.
+
+* Implement provisioned peer authentication and discovery, then connect the
+  session policy to the radio.
 * Add live invitations and challenge screens. Rally all four warbands, pause and
   resume training and patrol, and wait for active battles, recovery and mandatory
   encounters to finish.
