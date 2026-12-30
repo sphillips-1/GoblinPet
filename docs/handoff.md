@@ -1,5 +1,12 @@
 # Session handoff
 
+## Epic 5 · Authenticated envelope
+
+The envelope binds a validated snapshot and session fields to an externally
+established directional HMAC key. The focused test passed using a test callback.
+Production cryptography, certificate verification and radio integration remain
+open. The owner signing key stays offline.
+
 ## Epic 5 · Rally policy
 
 The pure rally policy plans suspension and matching release of all four
