@@ -5,6 +5,7 @@
 namespace rival_discovery {
 constexpr size_t advertisementSize = 8 + rival_handshake::certificateSize;
 constexpr uint32_t retryMs = 750, verifyIntervalMs = 250;
+constexpr uint32_t candidateLeaseMs = 3000;
 static_assert(advertisementSize <= 250, "Advertisement exceeds radio payload");
 
 // A radio address is a routing hint only. The signed certificate and mutual
@@ -33,7 +34,7 @@ template<size_t Capacity> class Coordinator {
     rival_session::Table<1> session;
     Address address{};
     uint64_t id = 0, historyId = 0, localNonce = 0, remoteNonce = 0;
-    uint32_t started = 0, readyAt = 0, beganAt = 0, lastTx = 0, lastAuth = 0, sequence = 0;
+    uint32_t started = 0, candidateAt = 0, readyAt = 0, beganAt = 0, lastTx = 0, lastAuth = 0, sequence = 0;
     uint8_t cert[rival_handshake::certificateSize]{}, txKey[32]{}, rxKey[32]{};
     uint8_t lastIn[rival_handshake::responseSize]{}, lastOut[rival_handshake::responseSize]{};
     size_t inSize = 0, outSize = 0;
@@ -67,6 +68,10 @@ template<size_t Capacity> class Coordinator {
     for (auto &s : slots) if (s.id && same(s.address, a)) return &s;
     return nullptr;
   }
+  Slot *byId(uint64_t id) {
+    for (auto &s : slots) if (s.id == id) return &s;
+    return nullptr;
+  }
   bool readyId(uint64_t id) const {
     for (const auto &s : slots) if (s.id == id && s.ready) return true;
     return false;
@@ -76,28 +81,49 @@ template<size_t Capacity> class Coordinator {
     for (auto &s : slots) if (s.exchange && !s.id) return &s;
     return nullptr;
   }
+  // Start a fresh exchange for this address. The original slot deadline is
+  // unchanged when an address is replaced, so a copied certificate cannot
+  // extend the reservation indefinitely.
+  bool startExchange(Slot &s, const Address &a, uint32_t now) {
+    s.exchange->reset();
+    s.address = a; s.candidateAt = now;
+    s.inSize = s.outSize = 0;
+    rival_handshake::erase(s.lastIn, sizeof s.lastIn);
+    rival_handshake::erase(s.lastOut, sizeof s.lastOut);
+    if (localId < s.id) {
+      if (!s.exchange->startInitiator(local, s.cert, now, s.lastOut, sizeof s.lastOut, s.outSize)) {
+        clear(s); return false;
+      }
+      transmit(s, now);
+    } else if (!s.exchange->startResponder(local, s.cert, now)) {
+      clear(s); return false;
+    }
+    return true;
+  }
   bool start(Slot &s, const Address &a, const uint8_t *cert, uint64_t id, uint32_t now) {
     if (s.historyId != id) {
       if (s.historyId) s.session.revoke(s.historyId);
       s.historyId = id;
       if (!s.session.provision(id)) return false;
     }
-    s.id = id; s.address = a; s.started = now;
+    s.id = id; s.started = now;
     memcpy(s.cert, cert, sizeof s.cert);
-    if (localId < id) {
-      if (!s.exchange->startInitiator(local, cert, now, s.lastOut, sizeof s.lastOut, s.outSize)) {
-        clear(s); return false;
-      }
-      transmit(s, now);
-    } else if (!s.exchange->startResponder(local, cert, now)) {
-      clear(s); return false;
-    }
-    return true;
+    return startExchange(s, a, now);
   }
   void onAdvertisement(const Address &a, const uint8_t *p, uint32_t now) {
     const uint8_t *cert = p+8;
     uint64_t id = rival_handshake::certificateId(cert);
     if (!id || id == localId || readyId(id) || byAddress(a)) return;
+    if (Slot *existing = byId(id)) {
+      // Only the exact already-verified certificate can replace a pending
+      // address. MAC addresses remain hints. Periodic advertisements allow a
+      // genuine device to recover from a copied certificate on another MAC.
+      if (existing->exchange->state() != rival_handshake::State::WaitAck &&
+          !memcmp(existing->cert, cert, sizeof existing->cert) &&
+          uint32_t(now-existing->candidateAt) >= candidateLeaseMs)
+        startExchange(*existing, a, now);
+      return;
+    }
     if (checked && uint32_t(now-lastVerify) < verifyIntervalMs) return;
     checked = true; lastVerify = now;
     Slot *s = allocate(id);
@@ -121,8 +147,17 @@ template<size_t Capacity> class Coordinator {
     uint64_t a = localId < s.id ? localId : s.id, b = localId < s.id ? s.id : localId;
     if (rival_envelope::read64(p+8) != a || rival_envelope::read64(p+16) != b) return;
     size_t written = 0;
-    if (!s.exchange->receive(p, n, now, s.lastOut, sizeof s.lastOut, written)) { clear(s); return; }
-    memcpy(s.lastIn, p, n); s.inSize = n; s.outSize = written;
+    uint8_t reply[rival_handshake::responseSize];
+    if (!s.exchange->receive(p, n, now, reply, sizeof reply, written)) {
+      // Invalid unauthenticated packets must leave the cached reply and
+      // pending exchange intact. A local crypto failure or expiry can reset
+      // the exchange to Idle and requires a fresh attempt.
+      if (s.exchange->state() == rival_handshake::State::Idle) clear(s);
+      return;
+    }
+    memcpy(s.lastIn, p, n); s.inSize = n;
+    if (written) memcpy(s.lastOut, reply, written);
+    s.outSize = written;
     if (s.exchange->state() == rival_handshake::State::Ready) {
       if (!s.exchange->session(s.txKey, s.rxKey, s.localNonce, s.remoteNonce) ||
           !s.localNonce || !s.remoteNonce || s.localNonce == s.remoteNonce) { clear(s); return; }

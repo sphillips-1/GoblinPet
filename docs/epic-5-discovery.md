@@ -26,15 +26,25 @@ Revision watermarks survive a reconnect while their slot is retained. They are
 lost when the bounded slot is reused or the coordinator restarts.
 
 Handshake packets are retransmitted every 750 ms for at most 15 seconds.
+One pending slot is reserved per certified ID. A different address presenting
+the exact same certificate may replace the pending address after a three-second
+lease. Replacement starts a fresh exchange and never extends the original
+15-second slot deadline. Once the initiator verifies a responder signature,
+the address remains fixed until completion or expiry. Periodic advertisements
+let a genuine device recover after a copied certificate was advertised from a
+different address. Invalid handshake packets do not cancel a pending exchange
+or refresh its deadline. Local crypto failures and expiry may still clear it.
+
 The responder caches the final acknowledgment for retransmission. An active
 session expires after five seconds without a fresh authenticated snapshot;
 publish more frequently than that. Malformed packets and unauthenticated
 advertisements do not extend the lifetime. Sequence exhaustion closes the
 session. The caller must continue broadcasting and publishing to reconnect.
 
-Public certificates can be copied. An attacker can therefore consume bounded
-pending slots or cause radio/verification work without completing a handshake.
-Unknown advertisements are rate limited, and pending slots expire. This policy
-does not guarantee availability against radio denial of service. Real radio
+Public certificates can be copied. An attacker can therefore occupy one
+bounded pending slot per copied identity or cause radio/verification work
+without completing a handshake. Unknown advertisements are rate limited, and
+pending slots expire. Repeated spoofed addresses can still disrupt a handshake.
+This policy does not guarantee availability against radio denial of service. Real radio
 channel selection, peer registration, callbacks, scheduling, congestion,
 power-loss behavior and physical acceptance remain integration work.

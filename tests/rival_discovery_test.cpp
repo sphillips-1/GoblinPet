@@ -128,4 +128,63 @@ int main() {
   a.coordinator.tick(40000); b.coordinator.tick(40000);
   b.receive(1,std::vector<uint8_t>(ad,ad+sizeof ad),40000);
   assert(!b.coordinator.sendSnapshot(1,b.snapshot(),40000));
+  // Replayed public certificates from many radio addresses consume one slot
+  // for that ID. A different real peer can still establish immediately.
+  queue.clear();
+  Node real(1), host(2), third(3);
+  assert(rival_discovery::advertisement(real.cert,ad,sizeof ad));
+  const std::vector<uint8_t> realAd(ad,ad+sizeof ad);
+  for (uint8_t mac=10; mac<100; ++mac) host.receive(mac,realAd,0);
+  bool injected=false, checkedReply=false;
+  for (uint32_t now=0; now<10000; now+=100) {
+    if (now%1000==0) {
+      uint8_t wire[rival_discovery::advertisementSize];
+      rival_discovery::advertisement(host.cert,wire,sizeof wire);
+      third.receive(2,std::vector<uint8_t>(wire,wire+sizeof wire),now);
+      rival_discovery::advertisement(third.cert,wire,sizeof wire);
+      host.receive(3,std::vector<uint8_t>(wire,wire+sizeof wire),now);
+      if (now>=3000) {
+        rival_discovery::advertisement(host.cert,wire,sizeof wire);
+        real.receive(2,std::vector<uint8_t>(wire,wire+sizeof wire),now);
+        host.receive(1,realAd,now);
+      }
+      real.coordinator.sendSnapshot(2,real.snapshot(),now);
+      host.coordinator.sendSnapshot(1,host.snapshot(),now);
+      host.coordinator.sendSnapshot(3,host.snapshot(),now);
+      third.coordinator.sendSnapshot(2,third.snapshot(),now);
+    }
+    real.coordinator.tick(now); host.coordinator.tick(now); third.coordinator.tick(now);
+    while (!queue.empty()) {
+      Packet p=queue.front(); queue.pop_front();
+      if (p.data.size()>=6 && !memcmp(p.data.data(),"GVHS",4) &&
+          p.data[5]==2 && p.to==1 && !injected) {
+        // The source address and IDs match, but the signature is invalid.
+        auto bad=p.data; bad.back()^=1;
+        real.receive(2,bad,now); injected=true;
+        real.receive(2,p.data,now);
+        checkedReply=!queue.empty() && queue.back().data.size()>=6 &&
+          !memcmp(queue.back().data.data(),"GVHS",4) && queue.back().data[5]==3;
+        continue;
+      }
+      if (p.to==1) real.receive(p.from,p.data,now);
+      if (p.to==2) host.receive(p.from,p.data,now);
+      if (p.to==3) third.receive(p.from,p.data,now);
+    }
+  }
+  assert(injected && checkedReply);
+  assert(real.received && host.received && third.received);
+  // Address changes cannot extend the original 15-second reservation.
+  queue.clear();
+  Node probe(2), copied(3), occupied(4), newcomer(5);
+  assert(rival_discovery::advertisement(copied.cert,ad,sizeof ad));
+  const std::vector<uint8_t> copiedAd(ad,ad+sizeof ad);
+  probe.receive(10,copiedAd,0);
+  for (uint32_t now=3000; now<=12000; now+=3000)
+    probe.receive(uint8_t(10+now/3000),copiedAd,now);
+  assert(rival_discovery::advertisement(occupied.cert,ad,sizeof ad));
+  probe.receive(4,std::vector<uint8_t>(ad,ad+sizeof ad),14000);
+  queue.clear();
+  assert(rival_discovery::advertisement(newcomer.cert,ad,sizeof ad));
+  probe.receive(5,std::vector<uint8_t>(ad,ad+sizeof ad),15000);
+  assert(!queue.empty() && queue.back().to==5);
 }
