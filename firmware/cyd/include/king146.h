@@ -42,6 +42,7 @@ TFT_eSPI fonts;
 KingStage canvas(&fonts);
 TFT_eSprite native(&fonts);
 void (*paintControls)()=nullptr;
+void (*paintSecondary)()=nullptr;
 uint16_t *nativePixels=nullptr;
 #else
 TFT_eSprite canvas(&fonts);
@@ -192,6 +193,7 @@ void present() {
     }
   }
   if(campView && paintControls) paintControls();
+  else if(!campView && paintSecondary) paintSecondary();
   else if(!campView) canvas.paintLabels(native);
   const uint32_t composed=micros();
 #endif

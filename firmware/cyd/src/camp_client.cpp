@@ -17,6 +17,7 @@ SET_LOOP_TASK_STACK_SIZE(32768);
 #include <Wire.h>
 #include <SD.h> // Shared scene types.
 #include "king146.h"
+#include "king_world_view.h"
 #include "../.pio/king_leader.h"
 #include "../.pio/king_scout_still.h"
 #include "king_sd_art.h"
@@ -1400,7 +1401,45 @@ void drawCirclePortrait(uint32_t now) {
   king146::requestPresent();
 #endif
 }
+#ifdef KING_GAME_146
+void kingWorldControls() {
+  auto &out=king146::native;
+  out.fillScreen(TFT_BLACK);
+  out.fillCircle(206,206,204,panel);
+  out.setTextColor(0xffda);
+  out.drawCentreString("CAMP READINESS",206,54,4);
+  out.setTextColor(TFT_WHITE);
+  out.drawCentreString("TRIBE SHIELD",206,92,2);
+  const auto &world=localCamp::activation.training.world();
+  // Draw the shield directly in native coordinates to keep its edges straight.
+  for (int y=139;y<222;++y) {
+    const int half=y<193 ? 33 : (222-y)*33/29;
+    out.drawFastHLine(125-half,y,2*half,0xff45);
+    if (half>3 && y>142 && y<218)
+      out.drawFastHLine(128-half,y,2*half-6,
+        y>=218-int(world.readiness*72/100) ? 0x76e5 : 0x2149);
+  }
+  out.setTextColor(TFT_WHITE);
+  out.drawCentreString(String(world.readiness)+"%",125,230,2);
+  out.drawCentreString(world.leader<4 ? "PATROL ACTIVE" : "NO PATROL",125,251,2);
+  const char *labels[]={"PATROL","RECORDS","BACK"};
+  for (int i=0;i<3;++i) {
+    const auto &r=kingWorldView::actions[i];
+    out.fillRoundRect(r.x,r.y,r.w,r.h,9,0x2949);
+    out.drawRoundRect(r.x,r.y,r.w,r.h,9,0xad85);
+    out.setTextColor(0xffda);
+    out.drawCentreString(labels[i],r.x+r.w/2,r.y+14,2);
+  }
+}
+#endif
 void drawCirclePanel(const Player &player) {
+#ifdef KING_GAME_146
+  if (localCamp::circleMenu==localCamp::CircleMenu::World) {
+    screen.fillScreen(panel);
+    king146::paintSecondary=kingWorldControls;
+    return;
+  }
+#endif
   chiefFrameAt=0; // A later fight view must rebuild its own frozen formation.
   using localCamp::CircleMenu;
   const auto &roster=localCamp::activation.training.current().circle;
@@ -1815,6 +1854,7 @@ void drawTribalCombat(uint32_t now) {
 void render() {
 #ifdef KING_GAME_146
   king146::campView=false;
+  king146::paintSecondary=nullptr;
   king146::invalidateLayout();
   king146::canvas.beginLabels();
 #endif
@@ -2164,6 +2204,10 @@ int touchTarget() {
 #ifdef KING_GAME_146
   int portraitX, portraitY;
   if (!readRoundTouch(portraitX, portraitY)) return -1;
+  if (king146::paintSecondary==kingWorldControls) {
+    const int hit=kingWorldView::actionAt(portraitX,portraitY);
+    return hit<0 ? noActionTarget : hit;
+  }
   if (king146::campView) {
     const int x=portraitX,y=portraitY;
     const int count=actionsOnPage(snapshot.player);

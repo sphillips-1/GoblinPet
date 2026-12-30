@@ -1,5 +1,13 @@
 # Session handoff
 
+## King readiness typography
+
+The King World screen now draws its labels and controls directly on the
+412-pixel native surface. The native touch targets share the same rectangles.
+This avoids the curved row mapping used by other secondary screens. Ant and
+Cat retain their existing layouts and saves. Check readability and each World
+button on the physical King after the canary release.
+
 ## King World menu crash
 
 USB serial captured a StoreProhibited panic on the deployed King image.
