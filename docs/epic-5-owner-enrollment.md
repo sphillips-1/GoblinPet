@@ -43,6 +43,13 @@ values. Signing prompts for the owner passphrase. Send the generated public
 `GV-ID1 READY`. Check the owner fingerprint and device assignment before
 installing. The tool refuses to overwrite an existing output file.
 
+The device requires an active Wi-Fi radio as an entropy source when generating
+its key. Its private scalar is stored in the separate `gv-identity` NVS
+namespace. This does not establish protection against physical flash extraction.
+The provisioning interface refuses to replace an existing identity or trust
+anchor. Owner-key rotation, revocation and recovery need a separately designed
+procedure. Do not erase gameplay or OTA storage to recover an identity.
+
 ## Certificate format
 
 The 142-byte certificate contains `GVC1`, the 8-byte big-endian device ID,

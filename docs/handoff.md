@@ -1,5 +1,14 @@
 # Session handoff
 
+## Epic 5 · Owner-certified device identities
+
+Physical USB enrollment creates a separate game identity on each device and
+installs an owner-signed certificate and pinned public key. The offline CLI
+creates encrypted owner keys and signs explicitly confirmed public identities.
+See [owner enrollment](epic-5-owner-enrollment.md). No production key was
+generated and no device was contacted. Key rotation and revocation remain open.
+Authenticated radio exchange and live gameplay remain separate work.
+
 ## Epic 5 · Authenticated envelope
 
 The envelope binds a validated snapshot and session fields to an externally
