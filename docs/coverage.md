@@ -9,6 +9,7 @@ Every PR to `main` runs `scripts/validate-cloud.sh --coverage "$RUNNER_TEMP/gobl
 | Scope | Minimum lines | Minimum branches | Initial cloud baseline |
 | --- | ---: | ---: | --- |
 | Deployment Python | 85% | 65% | 91.13% lines; 70.59% branches |
+| King deployment Python | 85% | 65% | New scope |
 | Console Python | 80% | 75% | 85.07% lines; 84.78% branches |
 | C++ host logic | 90% | not gated | 94.59% lines |
 
@@ -29,7 +30,7 @@ scanline painting to the required C++ scope. Native preview fixtures exercise
 the same renderer with synthetic sprites. Optional private-art previews remain
 outside Git and do not establish physical LCD acceptance.
 
-- Python: all non-test `.py` under `scripts/goblin-lcd2/` plus `firmware/cyd/lcd_console.py` and `art_pack.py`. An added production deployment module is required in the coverage data even if tests never import it. Coverage.py measures executable statements and branch outcomes, not source line counts. Other firmware baking helpers are out of scope until associated host tests are added.
+- Python: all non-test `.py` under `scripts/goblin-lcd2/` and `scripts/goblin-king/` plus `firmware/cyd/lcd_console.py` and `art_pack.py`. Each deployment subtree has its own quality floor. An added production deployment module is required in the coverage data even if tests never import it. Coverage.py measures executable statements and branch outcomes, not source line counts. Other firmware baking helpers are out of scope until associated host tests are added.
 - C++: unique instrumented source lines under `firmware/cyd/include/` from public host test executables. Compile at `-O0 --coverage -fkeep-inline-functions` to include uncalled inline functions. JSON data from each test are merged by normalized source path and line number (count a line once, covered if any test executes it). Required headers are listed in `scripts/report-coverage.py`; dropping their tests or coverage data fails closed. As new testable logic is introduced, add a host test to `validate-cloud.sh` and its header to the required scope. A source file not linked/compiled by any host test is **not** represented by these percentages.
 - The combat, Chief panel and shared accessory renderer are exercised at native 320×240 with original fixture sprites, including bounds, foreground visibility, eyes/silhouette, multiple scales, touch rectangle alignment, health bars and changing frames. Equipment tier derivation is included in the required measured scope; embedded renderer is not. Synthetic blank animation-format data tests parser validity and allocation/error behavior, not the actual visual assets. Embedded board code, drivers, display timing, private-art-dependent tests, actual OTA, running firmware version and saves are not proven by these reports. Compile-time clock checks and the JS console simulation still execute but do not claim executable line coverage. JavaScript line coverage is not measured yet.
 - The 2026-12-27 baseline used GCC 14 and coverage.py 7.10.7 in the cloud scratch runner; GCC versions can vary in their instrumented line mappings. Check the actual GitHub job summary too.

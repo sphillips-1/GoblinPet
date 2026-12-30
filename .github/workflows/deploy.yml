@@ -83,6 +83,9 @@ jobs:
     needs: [build, approve]
     runs-on: [self-hosted, linux, x64, m920, goblinpet]
     environment: goblin-king-ota
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -96,6 +99,7 @@ jobs:
           GOBLIN_APPROVED_SHA: ${{ needs.approve.outputs.approved_sha }}
           GOBLIN_APPROVED_FINGERPRINT: ${{ needs.approve.outputs.approved_fingerprint }}
           KING_OTA_HOST: ${{ secrets.KING_OTA_HOST }}
+          KING_OTA_MAC: ${{ secrets.KING_OTA_MAC }}
           KING_OTA_KEY: ${{ secrets.KING_OTA_KEY }}
         run: python3 -B scripts/goblin-king/release.py canary
 
