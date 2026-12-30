@@ -39,7 +39,7 @@ struct Formation {
       const auto id = save.scouts[i];
       if (!id || (id & tribe::lost)) continue;
       const int seed = (i+1)*37;
-      scouts[count] = {id, uint8_t(i+1), uint8_t(8+seed%116), uint8_t(65+seed%91)};
+      scouts[count] = {uint8_t(tribe::artClass(id)), uint8_t(i+1), uint8_t(8+seed%116), uint8_t(65+seed%91)};
       if (count < combatLimit) combatScouts[count] = uint8_t(count);
       ++count;
     }

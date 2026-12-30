@@ -1,5 +1,13 @@
 # Session handoff
 
+## Goblin leveling
+
+The source adds base Orc rescues, four training outcomes and a one-time
+16-person roster migration. Active saves retain their immutable archive and
+use a versioned slot mask. See [Goblin leveling](goblin-leveling.md) for
+the migration and training behavior. Release evidence and physical acceptance
+are tracked separately from source checks.
+
 ## King native rendering
 
 King composes a 412×412 RGB565 sprite for native camp controls and text.

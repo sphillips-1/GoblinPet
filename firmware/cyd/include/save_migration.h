@@ -39,10 +39,10 @@ struct Bank {
 };
 inline Legacy inspect(const Bank &b, uint8_t seat) {
   if (!b.present) return Legacy::Absent;
-  if (b.size >= 6 && (b.bytes[4] > 2 || b.bytes[5] > 1)) return Legacy::Future;
+  if (b.size >= 6 && (b.bytes[4] > tribe::roleSave || b.bytes[5] > 1)) return Legacy::Future;
   if (b.size != legacySize) return Legacy::Corrupt;
   const uint8_t *p = b.bytes;
-  if ((p[4] != 1 && p[4] != 2) || p[5] != 1) return Legacy::Corrupt;
+  if ((p[4] != 1 && p[4] != 2 && p[4] != tribe::roleSave) || p[5] != 1) return Legacy::Corrupt;
   uint32_t hash = 2166136261u;
   for (int i = 0; i < 76; ++i) hash = (hash ^ p[i]) * 16777619u;
   if (hash != get32(p + 76)) return Legacy::Corrupt;
@@ -50,7 +50,8 @@ inline Legacy inspect(const Bank &b, uint8_t seat) {
   if (p[7] > tribe::Return || p[8] >= tribe::slots || (p[4] == 1 && get16(p + 74))) return Legacy::Corrupt;
   for (int i = 0; i < tribe::slots; ++i) {
     uint8_t s = p[9 + i], id = s & ~tribe::lost;
-    if (s && (id < 40 || id >= 40 + tribe::bosses[i].classCount)) return Legacy::Corrupt;
+    if (s && (p[4] == tribe::roleSave ? (id != tribe::baseGoblin && !tribe::roleClass(id)) :
+        (id < 40 || id >= 40 + tribe::bosses[i].classCount))) return Legacy::Corrupt;
   }
   if (p[7] != tribe::Home) {
     uint8_t s = p[9 + p[8]];
@@ -65,8 +66,9 @@ inline Legacy inspect(const Bank &b, uint8_t seat) {
 // bytes solely for rollback; the journal records migration provenance.
 inline void encode(const Bank &b, uint8_t *out) {
   memset(out, 0, envelopeSize);
-  memcpy(out, "GVS3", 4);
-  put16(out + 4, saveVersion); put16(out + 6, contentVersion);
+  bool leveled = b.bytes[4] == tribe::roleSave;
+  memcpy(out, leveled ? "GVS4" : "GVS3", 4);
+  put16(out + 4, leveled ? 4 : saveVersion); put16(out + 6, contentVersion);
   put32(out + 8, get32(b.bytes)); put16(out + 12, payloadSize);
   uint8_t *p = out + 16;
   p[0] = b.bytes[6]; p[1] = b.bytes[7]; p[2] = b.bytes[8]; p[3] = b.bytes[4];
@@ -74,14 +76,17 @@ inline void encode(const Bank &b, uint8_t *out) {
   seal(out, envelopeSize);
 }
 inline bool validEnvelope(const uint8_t *p, size_t n, uint8_t seat) {
-  if (n != envelopeSize || memcmp(p, "GVS3", 4) || get16(p + 4) != saveVersion ||
+  bool old = n == envelopeSize && !memcmp(p, "GVS3", 4) && get16(p + 4) == saveVersion;
+  bool leveled = n == envelopeSize && !memcmp(p, "GVS4", 4) && get16(p + 4) == 4;
+  if ((!old && !leveled) ||
       get16(p + 6) != contentVersion || get16(p + 12) != payloadSize || get16(p + 14) || !sealed(p, n)) return false;
   const uint8_t *v = p + 16;
   if (v[0] != seat || v[1] > tribe::Return || v[2] >= tribe::slots ||
-      (v[3] != 1 && v[3] != 2) || get16(v + 4)) return false;
+      (leveled ? v[3] != tribe::roleSave : (v[3] != 1 && v[3] != 2)) || get16(v + 4)) return false;
   for (int i = 0; i < tribe::slots; ++i) {
     uint8_t s = v[6 + i], id = s & ~tribe::lost;
-    if (s && (id < 40 || id >= 40 + tribe::bosses[i].classCount)) return false;
+    if (s && (leveled ? (id != tribe::baseGoblin && !tribe::roleClass(id)) :
+        (id < 40 || id >= 40 + tribe::bosses[i].classCount))) return false;
   }
   uint8_t s = v[6 + v[2]];
   return v[1] == tribe::Home || (s && bool(s & tribe::lost) == (v[1] != tribe::Return));

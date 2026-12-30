@@ -41,8 +41,10 @@ void draw() {
     return;
   }
   int n=0;
-  for (auto id : localCamp::game.scouts) {
-    if (id<40 || id>=58) continue;
+  for (int slot=0;slot<tribe::slots;++slot) {
+    auto raw=localCamp::game.scouts[slot];
+    if (!raw || (raw & tribe::lost) || !localCamp::scoutAvailable(slot+1)) continue;
+    int id=localCamp::scoutArt(slot);
     const auto &clip = clearing::clips[id-40];
     if (!clip.count) continue;
     sleeper(clip.frames[0],clearing::walkW,clearing::walkH,clearing::walkW/2,

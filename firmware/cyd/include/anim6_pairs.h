@@ -23,7 +23,7 @@ bool prepare(uint32_t now,uint32_t opening,int &cx,int &cy){
       auto &w=clearing::walkers[(i+nextKind)%clearing::count];
       if(w.slot && interlude::available(w.act) && !w.fall){
         slot=w.slot;
-        if(nextKind%4!=Visit || localCamp::game.scouts[slot-1]==45)break;
+        if(nextKind%4!=Visit || localCamp::scoutArt(slot-1)==45)break;
       }
     }
     if(!slot)return false;
@@ -50,7 +50,7 @@ bool prepare(uint32_t now,uint32_t opening,int &cx,int &cy){
     w.mirrored=true;
     center=w.left+clearing::halfScout;
     if(blend==6){
-      auto &clip=clearing::clips[localCamp::game.scouts[slot-1]-40];
+      auto &clip=clearing::clips[localCamp::scoutArt(slot-1)-40];
       w.pixels=clip.frames[kind==Drill?beat%clip.count:0];
     }
     return true;

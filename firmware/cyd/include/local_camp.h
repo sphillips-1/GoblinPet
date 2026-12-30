@@ -6,6 +6,7 @@
 // All local storage and TFT work runs on the loop task, sharing one SPI bus.
 namespace localCamp {
 using namespace tribe;
+Save game;
 Preferences storage;
 ChiefNvs archiveStorage;
 chief_activation::Activation activation(archiveStorage);
@@ -50,9 +51,19 @@ bool trainingBusy() {
 bool followersBusy() {
   return false; // Individual slots are filtered by clearing::prepare.
 }
+int scoutArt(int slot) {
+  if (slot<0 || slot>=tribe::slots) return 41;
+  if (saveMode==chief_activation::Mode::Active) {
+    auto role=activation.training.followerRole(slot);
+    constexpr int art[]={42,40,43,48};
+    return inner_circle::validArchetype(role) ? art[unsigned(role)-1] : 41;
+  }
+  return artClass(game.scouts[slot] & ~lost);
+}
 bool scoutAvailable(int slot) {
   if (slot<1 || slot>tribe::slots) return false;
   if (saveMode!=chief_activation::Mode::Active) return true;
+  if (!activation.training.presentFollower(slot-1)) return false;
   if (activation.training.occupiedSlot(slot-1)) return false;
   // Appointed leaders have their own camp positions and must not also appear
   // as ordinary rotating scouts.
@@ -83,7 +94,9 @@ uint32_t leaderLeft(unsigned leader) {
 unsigned trainingProgress(uint32_t left) {
   return chief_activation::progress(activation.training.current(), left);
 }
-Save game;
+Training training;
+uint32_t trainingAt=0;
+int trainingSlot=-1;
 Merchant merchant;
 unsigned winnings = 0;
 int active = -1;
@@ -189,8 +202,80 @@ bool loadEvent(){
   }
   return true;
 }
+uint32_t trainingUtc() {
+  return trustedUtc > 1700000000 ? uint32_t(trustedUtc) : 0;
+}
+bool saveTraining(Training candidate) {
+  candidate.checksum=candidate.digest();
+  Training check;
+  if (storage.putBytes("train1",&candidate,sizeof candidate)!=sizeof candidate ||
+      storage.getBytes("train1",&check,sizeof check)!=sizeof check ||
+      memcmp(&candidate,&check,sizeof check) || !check.valid()) return false;
+  training=check;
+  return true;
+}
+bool loadTraining() {
+  trainingAt=millis();
+  if (!storage.isKey("train1")) return true;
+  return storage.getBytesLength("train1")==sizeof training &&
+    storage.getBytes("train1",&training,sizeof training)==sizeof training && training.valid();
+}
+bool trainingPending() {
+  for (auto role:training.role) if (role) return true;
+  return false;
+}
+bool migrateIfReady() {
+  if (game.format>=roleSave || game.phase!=Home || event.phase>danger::Warning) return true;
+  Save backup;
+  if (!storage.isKey("prelevel") &&
+      storage.putBytes("prelevel",&game,sizeof game)!=sizeof game) return false;
+  if (storage.getBytesLength("prelevel")!=sizeof backup ||
+      storage.getBytes("prelevel",&backup,sizeof backup)!=sizeof backup ||
+      !backup.valid(campSeat) || backup.format>=roleSave) return false;
+  Save candidate=game;
+  if (!migrateRoles(candidate) || !commit(candidate)) return false;
+  message="Tribe ready for training.";
+  lastSecond=UINT32_MAX;
+  return true;
+}
+int nextBase(int after) {
+  for (int n=1;n<=slots;++n) {
+    int i=(after+n)%slots;
+    if (game.scouts[i]==baseGoblin && !training.role[i]) return i;
+  }
+  return -1;
+}
+void serviceTraining() {
+  uint32_t now=millis(), seconds=(now-trainingAt)/1000;
+  if (!seconds) return;
+  trainingAt+=seconds*1000;
+  if (!trainingPending() || game.format!=roleSave) return;
+  Training next=training;
+  bool checkpoint=next.advance(seconds,trainingUtc());
+  if (checkpoint && !saveTraining(next)) { blocked=true; return; }
+  if (!checkpoint) training=next;
+  if (game.phase!=Home || occupied()) return;
+  next=training;
+  Save candidate=game;
+  bool graduates=false;
+  for (int i=0;i<slots;++i) {
+    if (!next.role[i]) continue;
+    if (game.scouts[i]==(baseGoblin|lost)) continue;
+    if (game.scouts[i]!=baseGoblin) { next.clear(i); continue; }
+    if (!next.left[i] && train(candidate,i,next.role[i]-1)) {
+      next.clear(i); graduates=true;
+    }
+  }
+  if (graduates) {
+    if (!commit(candidate)) { blocked=true; return; }
+    message="A goblin graduated!";
+    lastSecond=UINT32_MAX;
+  }
+  if (memcmp(&next,&training,sizeof next) && !saveTraining(next)) blocked=true;
+}
 bool canActivate() {
   return legacy() && !blocked && !nearby::visible && !merchant.open &&
+    game.format==roleSave && !trainingPending() &&
     chief_activation::handoff(game, event, true);
 }
 bool otaSafe() {
@@ -523,6 +608,12 @@ void circleCommand(const char *action, uint64_t mono) {
 void checkpointTraining(bool force = false) {
   if (blocked || saveMode!=chief_activation::Mode::Active) return;
   uint64_t mono = monoSeconds();
+  auto leveled=activation.training.applyLeveling(mono);
+  if (leveled!=chieftain::Outcome::Rejected) {
+    handleOutcome(leveled,mono);
+    lastSecond=UINT32_MAX;
+    if (blocked) return;
+  }
   auto synced = activation.training.synchronize(mono, trustedUtc);
   if (synced != chieftain::Outcome::Rejected) {
     handleOutcome(synced, mono);
@@ -801,14 +892,42 @@ void describe(Player &p, unsigned seconds) {
     }
     if (nearby::visible) return nearby::describe(p);
     if (roster) {
-      String lines = String("Tribe of ") + game.party() + "  /  Leader " + petLabel + "\n";
+      if (legacy() && trainingSlot>=0 && game.scouts[trainingSlot]==baseGoblin) {
+        snprintf(p.lines,sizeof p.lines,"Train goblin %d - %s\nChoose a training archetype.\n",
+                 trainingSlot+1,bosses[trainingSlot].name);
+        for (unsigned r=0;r<4;++r) {
+          auto &o=p.options[p.count++];
+          snprintf(o.action,sizeof o.action,"role%u",r);
+          strlcpy(o.label,roleNames[r],sizeof o.label);
+        }
+        p.options[p.count++]=Option{"trainnext","Next base goblin"};
+        p.options[p.count++]=Option{"trainback","Back to tribe"};
+        return;
+      }
+      unsigned heads=game.party();
+      if (!legacy()) {
+        heads=1+activation.training.followerCount();
+        for (auto slot:activation.training.current().circle.followers)
+          if (inner_circle::isRecruit(slot)) ++heads;
+      }
+      String lines = String("Tribe of ") + heads + "  /  Leader " + petLabel + "\n";
       for (int i = 0; i < slots; ++i) {
         auto id = game.scouts[i];
+        if (!legacy() && !activation.training.presentFollower(i)) continue;
+        if (!legacy()) {
+          auto role=activation.training.followerRole(i);
+          id=role==inner_circle::Archetype::Unchosen ? baseGoblin : scoutArt(i);
+        }
         if (id && !(id & lost))
-          lines += String(i + 1) + " " + classes[id - 40] + " - " + bosses[i].name + "\n";
+          lines += String(i + 1) + " " + (id==baseGoblin ? "Base Goblin" : classes[id - 40]) + " - " + bosses[i].name;
+        if (id && !(id & lost)) {
+          if (training.role[i]) lines += String(" / ") + roleNames[training.role[i]-1] + " " + training.left[i] + "s";
+          lines += "\n";
+        }
       }
       strlcpy(p.lines, lines.c_str(), sizeof(p.lines));
       p.options[p.count++] = Option{"back", "Back"};
+      if (legacy() && nextBase(-1)>=0) p.options[p.count++] = Option{"trainbase", "Train goblin"};
       #ifndef KING_GAME_146
       if (multiplayer::enabled && legacy()) p.options[p.count++] = Option{"near","Nearby"};
 #endif
@@ -882,7 +1001,11 @@ void tick() {
     // elapsed. Never invent powered-off time or wait forever for Wi-Fi.
     openChief(false, trustedUtc ? mono : 0, trustedUtc);
   }
-  if (!blocked && legacy()) { recoverActivityTime(); updateDanger(); }
+  if (!blocked && legacy()) {
+    recoverActivityTime(); updateDanger();
+    if (!migrateIfReady()) blocked=true;
+    if (!blocked) serviceTraining();
+  }
   if (chiefScreen && legacy() && !canActivate()) {
     chiefScreen = false; lastSecond = UINT32_MAX;
   }
@@ -957,6 +1080,19 @@ void tick() {
       if (game.phase == Battle) winnings = candidate.gold - game.gold;
       message = "Scout rescued!";
     } else if (validCommand) {
+      if (roster && !occupied() && !warning() && game.phase==Home) {
+        if (!strcmp(cmd.action,"trainbase")) trainingSlot=nextBase(-1);
+        if (!strcmp(cmd.action,"trainnext") && trainingSlot>=0) trainingSlot=nextBase(trainingSlot);
+        if (!strcmp(cmd.action,"trainback")) trainingSlot=-1;
+        if (strlen(cmd.action)==5 && !strncmp(cmd.action,"role",4) &&
+            cmd.action[4]>='0' && cmd.action[4]<='3' && trainingSlot>=0) {
+          Training candidate=training;
+          if (candidate.start(game,trainingSlot,cmd.action[4]-'0',trainingUtc())) {
+            if (!saveTraining(candidate)) blocked=true;
+            else { trainingSlot=-1; lastSecond=UINT32_MAX; }
+          }
+        }
+      }
       if (!strcmp(cmd.action,"shop") && merchant.present) merchant.open = true;
       if (!strcmp(cmd.action,"close")) merchant.open = false;
       if (!strcmp(cmd.action,"buy") && !warning() && !occupied()) changed = merchant.buy(candidate,esp_random());
@@ -980,7 +1116,7 @@ void tick() {
         message = game.party() > 1 ? "Retreated. One scout lost." : "Retreated.";
       }
       if (!strcmp(cmd.action, "tribe")) roster = true;
-      if (!strcmp(cmd.action, "back")) roster = false;
+      if (!strcmp(cmd.action, "back")) { roster = false; trainingSlot=-1; }
     }
     if (changed && !commit(candidate)) blocked = true;
   }

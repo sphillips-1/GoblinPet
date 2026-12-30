@@ -45,6 +45,7 @@ extern "C" {
 }
 
 #include "local_tribe.h"
+#include "tribe_training.h"
 #include "chieftain_nvs.h"
 #include "warband.h"
 #include "chieftain_sprite.h"
@@ -1132,7 +1133,7 @@ void drawScene(int availableHeight, bool fullScene) {
       leaders[i].progress=session.leaderProgressAt(i,localCamp::monoSeconds());
       circleSprites[i]=nullptr;
       if (i && slot>0) {
-        const int fallback=slot<=tribe::slots ? localCamp::game.scouts[slot-1]&~tribe::lost : 40;
+        const int fallback=slot<=tribe::slots ? localCamp::scoutArt(slot-1) : 40;
         const int id=circleCamp::roleScoutId(roster.roles[i],fallback);
         if (id>=40 && id<58) {
           const auto &clip=clearing::clips[id-40];
@@ -1356,7 +1357,7 @@ const uint16_t *circlePortraitScout(unsigned pos) {
   const auto &roster=localCamp::activation.training.current().circle;
   const int slot=roster.followers[pos-1];
   if (slot<0 || (slot>=tribe::slots && !inner_circle::isRecruit(slot))) return nullptr;
-  const int fallback=slot<tribe::slots ? localCamp::game.scouts[slot]&~tribe::lost : 40;
+  const int fallback=slot<tribe::slots ? localCamp::scoutArt(slot) : 40;
   const int id=circleCamp::roleScoutId(roster.roles[pos],fallback);
   if (id<40 || id>=58) return nullptr;
   const auto &clip=clearing::clips[id-40];
@@ -1433,7 +1434,7 @@ void drawCirclePanel(const Player &player) {
       title="CHOOSE A SCOUT";
       const int slot=localCamp::circleFollower;
       snprintf(detail,sizeof detail,"SCOUT %02d",slot+1);
-      const int id=slot>=0 ? localCamp::game.scouts[slot]&~tribe::lost : 0;
+      const int id=slot>=0 ? localCamp::scoutArt(slot) : 0;
       snprintf(hint,sizeof hint,"%s",id>=40 && id<40+int(sizeof(tribe::classes)/sizeof(tribe::classes[0]))
                ? tribe::classes[id-40] : "TRAINED SCOUT");
       for (char *c=hint; *c; ++c) if (*c>='a' && *c<='z') *c=char(*c-'a'+'A');
@@ -1737,7 +1738,7 @@ void drawChiefCombat(uint32_t now, bool entry) {
   if (leader) {
     snprintf(leaderName,sizeof leaderName,"LIEUTENANT %u",leader);
     int slot=session.current().circle.followers[leader-1];
-    int id=slot>=0 && slot<tribe::slots ? localCamp::game.scouts[slot]&~tribe::lost : 0;
+      int id=slot>=0 && slot<tribe::slots ? localCamp::scoutArt(slot) : 0;
     id=circleCamp::roleScoutId(role,id);
     if (id>=40 && id<40+18) {
       const auto &clip=clearing::clips[id-40];
@@ -2407,6 +2408,7 @@ void setup() {
 #ifdef LOCAL_CAMP
   localCamp::blocked = !localCamp::begin();
   if(!localCamp::blocked && localCamp::legacy()) localCamp::blocked=!localCamp::loadEvent();
+  if(!localCamp::blocked && localCamp::legacy()) localCamp::blocked=!localCamp::loadTraining();
   if(!localCamp::blocked) care::begin();
   ArduinoOTA.onStart([]() {
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
