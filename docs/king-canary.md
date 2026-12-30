@@ -24,6 +24,22 @@ all menu and back targets near the bezel, combat and expedition screens,
 the 60-second idle timeout and touch wake, and save continuity after reboot.
 Scheduled bedtime and leader naps remain disabled on King.
 
+## Rowanvale SD artwork
+
+The King game reads `/GoblinPet/rowanvale.gka` from a FAT32 microSD card
+once at boot. Power off before inserting or removing the card. The reader
+uses the board's one-bit SD interface on GPIO 14, 17 and 16, with the
+board's SD chip select held high by the expander. It never formats or writes
+to the card. Missing, invalid or unreadable artwork uses the built-in
+fallback portrait.
+
+The GKA1 file contains six 28×24 RGB565 frames, a fixed geometry header
+and a CRC32. To prepare a card from the authorized private Elite Orc header,
+run `python firmware/cyd/pack_king_art.py PATH_TO_camp_king_art.h CARD/GoblinPet/rowanvale.gka`.
+Keep the private header and generated artwork out of the repository.
+The firmware must be updated through the King canary workflow before the
+SD artwork can be used. Verify the loaded portrait on the physical display.
+
 King skips scheduled bedtime and leader sleep and wake routines. Its
 inactivity timeout uses the same configurable backlight settings as Ant and
 Cat, defaulting to 60 seconds and waking on touch. King has no LCD-2 battery
