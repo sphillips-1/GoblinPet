@@ -529,6 +529,8 @@ void paintRaid() {
 #include "local_camp.h"
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
 #include "rival_runtime.h"
+#include "rival_live_bridge.h"
+#include "rival_ui.h"
 #endif
 #include "clearing.h"
 #include "inner_circle_camp.h"
@@ -1301,6 +1303,14 @@ void drawCirclePanel(const Player &player) {
   const char *help="CHOOSE A POSITION";
   auto role=inner_circle::Archetype::Unchosen;
   switch (localCamp::circleMenu) {
+    case CircleMenu::Rivals: {
+      // The UI publishes these three bounded lines with its touch options.
+      strcpy(position,"RIVAL TRIBES");
+      strcpy(detail,"RIVALS"); strcpy(hint,"");
+      sscanf(player.lines,"%23[^\n]\n%31[^\n]\n%39[^\n]",position,detail,hint);
+      title=position; line=detail; help=hint;
+      break;
+    }
     case CircleMenu::World: {
       title="CAMP READINESS"; line="TRIBE SHIELD";
       const auto &world=localCamp::activation.training.world();
@@ -2325,6 +2335,7 @@ void loop() {
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
   rival_runtime::service(wifi.getConfigPortalActive() || Update.isRunning() ||
                          maintenance::authorized || artPack::pending, millis());
+  rival_runtime::serviceLive(millis());
 #endif
 #endif
   static uint32_t bootPressed = 0;
