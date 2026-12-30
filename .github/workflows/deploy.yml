@@ -78,9 +78,30 @@ jobs:
           echo "approved_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           echo "approved_fingerprint=$GOBLIN_RELEASE_FINGERPRINT" >> "$GITHUB_OUTPUT"
 
+  king-canary:
+    name: Verify King canary for approved revision
+    needs: [build, approve]
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    environment: goblin-king-ota
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify signed King canary without uploading
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
+          GOBLIN_APPROVED_SHA: ${{ needs.approve.outputs.approved_sha }}
+          GOBLIN_APPROVED_FINGERPRINT: ${{ needs.approve.outputs.approved_fingerprint }}
+          KING_OTA_HOST: ${{ secrets.KING_OTA_HOST }}
+          KING_OTA_KEY: ${{ secrets.KING_OTA_KEY }}
+        run: python3 -B scripts/goblin-king/release.py canary
+
   deploy-ant:
     name: Deploy Ant
-    needs: [build, approve]
+    needs: [build, approve, king-canary]
     if: github.ref == 'refs/heads/main' && (inputs.target == 'ant' || inputs.target == 'both' || github.event_name == 'push')
     runs-on: [self-hosted, linux, x64, m920, goblinpet]
     # Existing main-only credential scope; no additional required reviewer.
@@ -105,7 +126,7 @@ jobs:
 
   deploy-cat:
     name: Deploy Cat
-    needs: [build, approve]
+    needs: [build, approve, king-canary]
     if: github.ref == 'refs/heads/main' && (inputs.target == 'cat' || inputs.target == 'both' || github.event_name == 'push')
     runs-on: [self-hosted, linux, x64, m920, goblinpet]
     environment: goblin-lcd2-ota
