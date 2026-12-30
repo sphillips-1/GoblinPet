@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "king_game_view.h"
+#include "king_art_format.h"
 #include "activity_ota.h"
 #include "chieftain_activation.h"
 
@@ -24,6 +25,23 @@ struct Memory : save_migration::Store {
 };
 
 int main() {
+  {
+    using namespace kingArtFormat;
+    const uint8_t header[headerSize]={'G','K','A','1',28,0,24,0,6,0,23,0,24,0,14,0,180,0,0,0,0,0,0,0};
+    uint8_t invalid[headerSize];
+    memcpy(invalid,header,headerSize);
+    assert(validHeader(header,headerSize+payloadSize));
+    assert(!validHeader(header,headerSize+payloadSize-1));
+    for(unsigned i=0;i<20;++i) {
+      memcpy(invalid,header,headerSize);
+      invalid[i]^=1;
+      assert(!validHeader(invalid,headerSize+payloadSize));
+    }
+    const uint8_t sample[]={'1','2','3','4','5','6','7','8','9'};
+    assert((crcUpdate(0xffffffffu,sample,sizeof sample)^0xffffffffu)==0xcbf43926u);
+    assert(crcUpdate(crcUpdate(0xffffffffu,sample,4),sample+4,5)==
+           crcUpdate(0xffffffffu,sample,sizeof sample));
+  }
   using namespace kingGameView;
   assert(!visible(0,0) && visible(160,0) && visible(0,160));
   assert(!visible(-1,160) && !visible(320,160));

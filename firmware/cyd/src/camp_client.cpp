@@ -9,10 +9,12 @@
 
 #if defined(KING_GAME_146)
 #include <Wire.h>
-#include <SD.h> // Shared scene types. The King never mounts a card.
+#include <SD.h> // Shared scene types.
 #include "king146.h"
 #include "../.pio/king_leader.h"
 #include "../.pio/king_scout_still.h"
+#include "king_sd_art.h"
+const uint16_t (*petArt)[petArtWidth*petArtHeight]=kingFallbackArt;
 #elif defined(CYD_CAMP_KING)
 #include <Wire.h>
 #include "camp_king_art.h"
@@ -128,7 +130,11 @@ constexpr int petTop = 52;
 constexpr int previousTarget = 3, infoTarget = 4, nextTarget = 5, noActionTarget = 6;
 constexpr int backdropWidth = 120;
 constexpr uint32_t actionStatusDelayMs = 750;
+#ifdef KING_GAME_146
+static_assert(sizeof(idleFrameMs)/sizeof(idleFrameMs[0])==kingArtFormat::frames);
+#else
 static_assert(sizeof(idleFrameMs) / sizeof(idleFrameMs[0]) == sizeof(petArt) / sizeof(petArt[0]));
+#endif
 constexpr uint16_t panel = 0x0842;
 constexpr uint8_t backlightChannel = 0;
 extern const uint8_t campBackdrop[] asm("_binary_camp_backdrop_rgb565_start");
@@ -941,18 +947,28 @@ void kingButton(kingGameView::Rect r,const char *label,bool danger=false) {
   screen.drawRoundRect(r.x,r.y,r.w,r.h,7,danger ? 0xfeb0 : 0xad85);
   screen.setTextColor(0xffda,color);
   String rest(label);
-  const int columns=(r.w-10)/6;
   String lines[2];
+  const int maxLines=r.h>=34 ? 2 : 1;
+  const int maxWidth=r.w-10;
   int n=0;
-  while (rest.length() && n<2) {
-    int split=wrapAt(rest,columns);
-    if (n==1 && split<rest.length()) lines[n++]=rest.substring(0,columns-3)+"...";
-    else lines[n++]=rest.substring(0,split);
+  while (rest.length() && n<maxLines) {
+    unsigned split=rest.length();
+    while(split>1 && screen.textWidth(rest.substring(0,split),2)>maxWidth) --split;
+    if(split<rest.length()) {
+      if(n==maxLines-1) {
+        while(split>1 && screen.textWidth(rest.substring(0,split)+"...",2)>maxWidth) --split;
+        lines[n++]=rest.substring(0,split)+"...";
+        break;
+      }
+      int space=rest.lastIndexOf(' ',split);
+      if(space>0) split=space;
+    }
+    lines[n++]=rest.substring(0,split);
     rest.remove(0,split);
     rest.trim();
   }
-  const int top=r.y+(r.h-n*8)/2;
-  for(int i=0;i<n;++i) screen.drawCentreString(lines[i],r.x+r.w/2,top+8*i,1);
+  const int top=r.y+(r.h-n*16)/2;
+  for(int i=0;i<n;++i) screen.drawCentreString(lines[i],r.x+r.w/2,top+16*i,2);
 }
 
 void kingCampControls(const Player &player) {
@@ -1600,7 +1616,7 @@ void drawLivingScene(uint32_t now) {
   using P=living_encounters::Phase;
   uint16_t row[320];
   tribalScene::Art art;
-  art.chief=petArt[(now/100)%15]; art.width=petArtWidth; art.height=petArtHeight;
+  art.chief=petArt[(now/100)%(sizeof(idleFrameMs)/sizeof(idleFrameMs[0]))]; art.width=petArtWidth; art.height=petArtHeight;
   art.idleHeight=petIdleHeight; art.idleFeet=petIdleFeet;
   art.center=campSeat==2 ? 24 : petIdleCenterX; art.equipment=localCamp::chiefEquipment();
   for (unsigned i=0;i<4;++i) {
@@ -1724,7 +1740,7 @@ void drawChiefCombat(uint32_t now, bool entry) {
       if (clip.frames && clip.count>0) scout=clip.frames[(now/100)%clip.count];
     }
   } else snprintf(leaderName,sizeof leaderName,"%s",campSeat==3?"ROWANVALE":campSeat==1?"PIPMERE":"IRIWICK");
-  const auto *sprite=petArt[(now/100)%15];
+  const auto *sprite=petArt[(now/100)%(sizeof(idleFrameMs)/sizeof(idleFrameMs[0]))];
   uint16_t row[320];
   screen.startWrite();
   for (int y=0;y<240;++y) {
@@ -1746,7 +1762,7 @@ void drawTribalCombat(uint32_t now) {
   const unsigned duration=tribal_combat::fightSeconds(state.fight.skulls);
   frame.progress=duration ? unsigned(uint64_t(duration-min(duration,frame.left))*100/duration) : 0;
   tribalScene::Art art;
-  art.chief=petArt[(now/100)%15];
+  art.chief=petArt[(now/100)%(sizeof(idleFrameMs)/sizeof(idleFrameMs[0]))];
   art.width=petArtWidth; art.height=petArtHeight;
   art.idleHeight=petIdleHeight; art.idleFeet=petIdleFeet;
   art.center=campSeat==2?24:petIdleCenterX;
@@ -2304,6 +2320,7 @@ void setup() {
 #ifdef KING_146
   king146::begin();
 #ifdef KING_GAME_146
+  petArt=kingSdArt::load(kingFallbackArt);
   dungeonParty::bindAnimation();
 #endif
 #else
@@ -2637,7 +2654,7 @@ void loop() {
 #endif
     if (portraitHeight && !wifi.getConfigPortalActive() && !dimmed.load() &&
                now - lastIdleFrame >= idleFrameMs[idleStep]) {
-      idleStep = (idleStep + 1) % (sizeof(petArt) / sizeof(petArt[0]));
+      idleStep = (idleStep + 1) % (sizeof(idleFrameMs) / sizeof(idleFrameMs[0]));
       drawScene(portraitHeight, false);
 #ifdef KING_146
       king146::present();
@@ -2656,7 +2673,7 @@ void loop() {
     else if (localCamp::chiefScreen && !localCamp::legacy() && !localCamp::blocked &&
              localCamp::circleMenu==localCamp::CircleMenu::Manage && !dimmed.load() &&
              !wifi.getConfigPortalActive() && now-chiefPortraitAt>=100) {
-      idleStep=(idleStep+1)%(sizeof(petArt)/sizeof(petArt[0]));
+      idleStep=(idleStep+1)%(sizeof(idleFrameMs)/sizeof(idleFrameMs[0]));
       drawCirclePortrait(now);
     }
     else if (localCamp::chiefScreen && !localCamp::legacy() && !localCamp::blocked &&
@@ -2664,7 +2681,7 @@ void loop() {
              !localCamp::openingChief && localCamp::combatMenu==localCamp::CombatMenu::None &&
              !localCamp::combatView() && !dimmed.load() && !wifi.getConfigPortalActive() &&
              now-chiefPortraitAt>=idleFrameMs[idleStep]) {
-      idleStep=(idleStep+1)%(sizeof(petArt)/sizeof(petArt[0]));
+      idleStep=(idleStep+1)%(sizeof(idleFrameMs)/sizeof(idleFrameMs[0]));
       drawChiefPanel(now,true);
     }
     else if (portraitHeight && (clearing::live || localCamp::fighting()) && !dimmed.load() &&

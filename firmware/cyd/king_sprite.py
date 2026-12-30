@@ -1,4 +1,4 @@
-"""Original pixel art for Rowanvale, the King leader."""
+"""Built-in fallback portrait for Rowanvale when the King SD art is unavailable."""
 
 PALETTE = {
     ".": 0xf81f, "#": 0x2104, "g": 0xfda5, "h": 0xffda,
@@ -55,8 +55,8 @@ def header():
     return (
         "#pragma once\nconstexpr uint16_t petTransparent=0xf81f;\n"
         "constexpr int petArtWidth=28, petArtHeight=26;\n"
-        "constexpr int petIdleHeight=24, petIdleFeet=24, petIdleCenterX=12;\n"
+        "constexpr int petIdleHeight=23, petIdleFeet=24, petIdleCenterX=14;\n"
         "constexpr uint32_t idleFrameMs[6]={180,180,180,180,180,180};\n"
-        "const uint16_t petArt[6][petArtWidth*petArtHeight] PROGMEM={\n"
+        "const uint16_t kingFallbackArt[6][petArtWidth*petArtHeight] PROGMEM={\n"
         + pixels + "\n};\n"
     )
