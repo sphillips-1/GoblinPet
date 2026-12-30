@@ -19,7 +19,7 @@ CombatMenu combatMenu = CombatMenu::None;
 enum class CircleMenu { None, Root, Pick, Role, Confirm, Detail, Manage,
                         Follower, FollowerRole, FollowerConfirm,
                         FightMode, FightDifficulty, BattleView, More, Care,
-                        TribalDifficulty, TribalView, World, Records, Trophies };
+                        TribalDifficulty, TribalView, World, Records, Trophies, Rivals };
 CircleMenu circleMenu = CircleMenu::None;
 bool circleWar = false;
 bool circleRecruit = false, circleRecruitFromPick = false;
@@ -253,6 +253,12 @@ bool anyFollowerRole(int slot) {
   return false;
 }
 void checkpointTraining(bool force);
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+void rivalUiOpen();
+void rivalUiCommand(const char *action,uint64_t mono);
+void rivalUiDescribe(Player &p);
+void rivalUiTick();
+#endif
 uint32_t circleDuration(unsigned leader, bool mentoring) {
   return chieftain::practiceDuration(mentoring ? chief_activation::mentoringSeconds :
     chief_activation::trainingSeconds,activation.training.leaderPractice(leader),
@@ -292,6 +298,9 @@ void openLeader(unsigned position) {
   lastSecond=UINT32_MAX;
 }
 void circleCommand(const char *action, uint64_t mono) {
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+  if (circleMenu==CircleMenu::Rivals) { rivalUiCommand(action,mono); return; }
+#endif
   using inner_circle::Archetype;
   const auto &roster=activation.training.current().circle;
   if (!strcmp(action,"icback")) {
@@ -330,6 +339,9 @@ void circleCommand(const char *action, uint64_t mono) {
     return;
   }
   if (circleMenu==CircleMenu::World) {
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+    if (!strcmp(action,"worldrivals")) { circleMenu=CircleMenu::Rivals; rivalUiOpen(); return; }
+#endif
     if (!strcmp(action,"worldrecords")) circleMenu=CircleMenu::Records;
     else if (!strcmp(action,"worldpatrol")) {
       const unsigned leader=activation.training.world().leader;
@@ -512,6 +524,13 @@ void checkpointTraining(bool force = false) {
     handleOutcome(synced, mono);
     if (blocked) return;
   }
+  if (activation.training.rivalRallyId()) {
+    const auto phase=activation.training.rivalCoop().phase;
+    if ((phase==rival_coop::Phase::Fighting || phase==rival_coop::Phase::Recovering) &&
+        (force || mono-checkpointAt>=15))
+      handleOutcome(activation.training.checkpoint(mono,trustedUtc,false,true),mono);
+    return;
+  }
   uint64_t elapsed = mono - checkpointAt;
   uint32_t nearest=UINT32_MAX;
   const auto &encounter=activation.training.encounter();
@@ -647,8 +666,17 @@ void describe(Player &p, unsigned seconds) {
         strlcpy(o.action, action, sizeof o.action);
         strlcpy(o.label, label, sizeof o.label);
       };
+      if (circleMenu == CircleMenu::Rivals) {
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+        rivalUiDescribe(p);
+#endif
+        return;
+      }
       if (circleMenu == CircleMenu::World) {
         add("worldpatrol","PATROL"); add("worldrecords","RECORDS");
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+        add("worldrivals","RIVALS");
+#endif
       } else if (circleMenu == CircleMenu::Records) {
         add("worldtrophies","TROPHIES");
       } else if (circleMenu == CircleMenu::Trophies) {
@@ -853,6 +881,9 @@ void tick() {
     chiefScreen = false; lastSecond = UINT32_MAX;
   }
   checkpointTraining();
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+  rivalUiTick();
+#endif
   if (circleMenu==CircleMenu::BattleView && !combatView()) circleMenu=CircleMenu::Manage;
   if (circleMenu==CircleMenu::TribalView && !tribalView()) circleMenu=CircleMenu::Manage;
   mono = monoSeconds();
