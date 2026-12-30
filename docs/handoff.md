@@ -1,5 +1,11 @@
 # Session handoff
 
+## Beads legacy acceptance sync
+
+Open Epic 0–3 work is tracked under `gp-t8q`, `gp-72u`, `gp-d0c` and
+`gp-147`. See [TODO](../TODO.md#beads-acceptance-tracking) for the index.
+Completed milestones remain historical. No device contact or release was performed.
+
 
 
 

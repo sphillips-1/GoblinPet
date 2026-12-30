@@ -62,4 +62,21 @@
   - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
 - [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).
+## Beads acceptance tracking
+
+Completed milestones remain in this index. Beads tracks the outstanding work
+below, including per-device acceptance evidence. Use `bd show <id>` for
+criteria and `bd ready` for available tasks.
+
+| Epic | Beads | Remaining work |
+| --- | --- | --- |
+| 0 | `gp-t8q` | Required checks, license review, cloud setup, physical performance/Stealth, legacy OTA retirement verification |
+| 1 | `gp-72u` | Activation, mentoring, combat/recovery and integrated visual acceptance |
+| 2 | `gp-d0c` | Integrated Inner Circle physical acceptance |
+| 3 | `gp-147` | Tribal combat, camp and save recovery physical acceptance |
+| 4 | `gp-ji8` | Living World physical acceptance |
+
+Keep unrelated reliability and hardware tasks in their existing sections.
+Use compatible saves and separately authorized releases for physical checks.
+
 See [approved design](docs/tribal-redesign.md) and [source-based art inventory](docs/art-inventory.md).
