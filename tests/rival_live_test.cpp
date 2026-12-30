@@ -114,6 +114,13 @@ static void rebootAndConfirmationLoss() {
   restartedB.failConfirm=false;
   restartedB.session.receive(1,a.last,807);
   assert(restartedB.confirmed==1 && restartedB.last.kind==Kind::ConfirmAck);
+  unsigned sends=restartedB.sends;
+  restartedB.session.receive(1,a.last,808);
+  assert(restartedB.confirmed==1 && restartedB.sends==sends+1);
+  // The visible result may outlive the short duplicate-response cache.
+  sends=restartedB.sends;
+  restartedB.session.receive(1,a.last,61000);
+  assert(restartedB.confirmed==1 && restartedB.sends==sends+1);
   // Drop ConfirmAck, then simulate the initiator rebooting from its commit.
   Node restartedA;
   assert(restartedA.session.restore(2,accepted,true,true,808));

@@ -150,8 +150,9 @@ public:
       if (!v.initiator && e.kind==Kind::Commit) send(peer,kind(result,Kind::Ack),now);
       else if (v.initiator && e.kind==Kind::Ack && result.mode==Mode::Cooperative)
         send(peer,kind(result,Kind::Confirm),now);
-      else if (!v.initiator && confirmed && e.kind==Kind::Confirm)
-        send(peer,kind(result,Kind::ConfirmAck),now);
+      else if (!v.initiator && confirmed && e.kind==Kind::Confirm) {
+        send(peer,kind(result,Kind::ConfirmAck),now); return;
+      }
       else if (v.initiator && confirmed && e.kind==Kind::ConfirmAck) return;
       if (e.kind!=Kind::Confirm && e.kind!=Kind::ConfirmAck) return;
     }
