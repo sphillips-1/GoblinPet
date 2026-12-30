@@ -4,6 +4,15 @@ Multiplayer is hidden behind the default-off `GOBLIN_MULTIPLAYER_ENABLED`
 flag. Rival and Nearby entry points are gated. Existing cooperative recovery
 and save data are preserved. See [Rival runtime](epic-5-runtime.md).
 
+## King round display
+
+The King game now composes the camp across the round SPD2010 viewport.
+Rowanvale remains the leader, and the lower arc holds actions and navigation.
+Secondary screens use a circular scanline mapping with shared touch geometry.
+The Ant/Cat layout and save paths remain unchanged. Physical display quality,
+touch accuracy, idle wake and save continuity still require hands-on checks.
+See [King canary releases](king-canary.md) for the release and acceptance path.
+
 King retains the configurable idle backlight timeout and touch wake. Scheduled bedtime and leader naps remain disabled. Physical acceptance remains open in gp-nlp.1.
 
 ## Waveshare King canary

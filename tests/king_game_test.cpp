@@ -25,13 +25,60 @@ struct Memory : save_migration::Store {
 
 int main() {
   using namespace kingGameView;
-  assert(index(x-1,y)<0 && index(x,y-1)<0);
-  assert(index(x+width,y)<0 && index(x,y+height)<0);
-  assert(index(x,y)==0);
-  assert(index(x+width-1,y+height-1)==238*320+318);
-  for(int v=y;v<y+height;v++) for(int u=x;u<x+width;u++) {
-    int i=index(u,v);
-    assert(i>=0 && i<320*240);
+  assert(!visible(0,0) && visible(160,0) && visible(0,160));
+  assert(!visible(-1,160) && !visible(320,160));
+  assert(campIndex(160,0)==headerRow*size+160);
+  assert(campIndex(160,sceneTop)==160);
+  assert(campIndex(160,sceneBottom)==sceneBottom*size+160);
+  bool used[size*size]{};
+  for(int v=0;v<size;v++) for(int u=0;u<size;u++) {
+    int i=campIndex(u,v);
+    if (!visible(u,v)) { assert(i<0); continue; }
+    assert(i>=0 && i<size*size && !used[i]);
+    used[i]=true;
+    int gx,gy;
+    bool in=legacyPoint(u,v,gx,gy);
+    const int half=legacyHalfWidth(v);
+    assert(in==(half && u>=size/2-half && u<size/2+half));
+    if(in) assert(gx>=0 && gx<legacyWidth && gy>=0 && gy<legacyHeight);
+  }
+  for(int n=1;n<=3;n++) for(int i=0;i<n;i++) {
+    Rect r=action(i,n);
+    for(int v=r.y;v<r.y+r.h;v++) for(int u=r.x;u<r.x+r.w;u++) {
+      assert(visible(u,v) && r.contains(u,v));
+      for(int j=0;j<n;j++) if(j!=i) assert(!action(j,n).contains(u,v));
+    }
+  }
+  for(int i=0;i<3;i++) {
+    Rect r=navigation(i);
+    for(int v=r.y;v<r.y+r.h;v++) for(int u=r.x;u<r.x+r.w;u++) {
+      assert(visible(u,v) && r.contains(u,v));
+      for(int j=0;j<3;j++) if(j!=i) assert(!navigation(j).contains(u,v));
+    }
+  }
+  // The secondary screen's corner Back control remains visible and hittable.
+  for(int gy : {3,20,120,199,235}) for(int gx : {4,40,160,280,315}) {
+    const int py=insetY+(gy*insetHeight+legacyHeight-1)/legacyHeight;
+    const int half=legacyHalfWidth(py);
+    const int px=size/2-half+(gx*2*half+legacyWidth-1)/legacyWidth;
+    int rx,ry;
+    assert(legacyPoint(px,py,rx,ry));
+    assert(rx>=gx && rx-gx<=1 && ry>=gy && ry-gy<=1);
+  }
+  assert(panelIndex(-1,0)<0 && panelIndex(412,0)<0 && panelIndex(0,0)<0);
+  int center=panelIndex(206,206);
+  assert(center>=159*size+159 && center<=160*size+160);
+  assert(panelIndex(100,206)%size>160); // 180-degree orientation
+  assert(panelIndex(206,100)/size>160);
+  // Every native control center is reachable through the calibrated panel.
+  for(int n=1;n<=3;n++) for(int i=0;i<n;i++) {
+    Rect r=action(i,n);
+    bool reached=false;
+    for(int py=0;py<412;py++) for(int px=0;px<412;px++) {
+      int p=panelIndex(px,py);
+      if(p>=0 && r.contains(p%size,p/size)) reached=true;
+    }
+    assert(reached);
   }
   Memory db;
   tribe::Save save;
