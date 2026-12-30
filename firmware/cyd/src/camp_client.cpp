@@ -45,6 +45,14 @@ extern "C" {
 #include <Update.h>
 #if defined(WAVESHARE_LCD_2) && !defined(KING_146)
 #include "game_identity_usb.h"
+#ifdef LOCAL_CAMP
+#include "rival_crypto_device.h"
+#ifdef GOBLIN_SYNTHETIC_BUILD
+// Force the adapter's virtual methods to link in the synthetic firmware build.
+// Construction does not access NVS, generate keys or start a radio.
+rival_crypto_device::Adapter syntheticRivalCryptoLinkCheck(1);
+#endif
+#endif
 #endif
 #else
 #include "camp_roots.h"

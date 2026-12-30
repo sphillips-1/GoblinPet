@@ -21,8 +21,10 @@ injuries. The interaction layer must retain the frozen result through reconnect.
 ## Remaining work
 
 The [authenticated envelope](epic-5-auth-envelope.md) binds snapshots to a
-sender, recipient and session using directional HMAC keys. Its crypto callback
-and certificate-authenticated key exchange still require integration.
+sender, recipient and session using directional HMAC keys. The
+[handshake](epic-5-handshake.md) verifies owner-certified identities and
+establishes directional keys through an ESP32 mbedTLS adapter. Radio transport
+and session lifetime integration remain open.
 
 The [rally policy](../firmware/cyd/include/rival_rally.h) plans suspension of
 all four appointed warbands. It waits for combat, recovery and mandatory
