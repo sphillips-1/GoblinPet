@@ -1,14 +1,15 @@
 # GoblinPet system map
 
-**Epic 4 source integration:** GVCX version 10 adds durable encounters, defense
-snapshots, recovery and trophy records to GVC9 patrol state. The Ant/Cat UI
-provides patrol controls, Readiness, records and mandatory encounter scenes.
-See [Living World](epic-4-living-world.md) for validation boundaries. Physical
-acceptance and signed release remain pending.
-
-**Epic 4 foundation:** [Living World](epic-4-living-world.md) adds the GVC9
-patrol and Readiness state contract and GVC8 migration. Runtime patrol controls,
-encounters and trophies remain planned. No Epic 4 device release is recorded.
+**Epic 4 source integration:** [PR #41](https://github.com/sphillips-1/GoblinPet/pull/41)
+merged at `c4fd0e2870954a3b10ca3b5e8152d41928b3accb`. GVCX version 10 adds
+durable encounters, defense snapshots, recovery and trophy records to GVC9
+patrol state. The Ant/Cat UI provides patrol controls, Readiness, records and
+mandatory encounter scenes. [Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614828),
+[synthetic builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614768)
+and the [private main build](https://github.com/sphillips-1/GoblinPet/actions/runs/52642981204)
+passed. The build skipped approval and deployment. Physical acceptance and
+signed release remain pending in Beads `gp-ji8.16`. See
+[Living World](epic-4-living-world.md) for validation boundaries.
 
 **Latest signed release:** [run 52625409848](https://github.com/sphillips-1/GoblinPet/actions/runs/52625409848)
 for main `48930b1765001888d8f59dde2164a0e20e37799b` passed authenticated

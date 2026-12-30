@@ -58,7 +58,7 @@
 - [ ] Epic 4 — [A Living World](docs/epic-4-living-world.md): standing patrol, Readiness, mandatory pending events, dynamic reinforcements, legendary trophies. Track implementation tasks in Beads epic `gp-ji8`.
   - [x] GVC9 Living World state and migration source with host regression fixtures.
   - [x] Patrol, Readiness, encounter, defense, trophy and device UI source integration with GVCX migration and native regressions.
-  - [ ] Verify integration PR checks and the main private Ant/Cat build.
+  - [x] [PR #41](https://github.com/sphillips-1/GoblinPet/pull/41) merged. [Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614828), [synthetic builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614768) and the [private Ant/Cat build](https://github.com/sphillips-1/GoblinPet/actions/runs/52642981204) passed.
   - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
 - [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).

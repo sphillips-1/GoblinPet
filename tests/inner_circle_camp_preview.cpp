@@ -113,6 +113,7 @@ void preview(const char *out, const uint16_t *ant, const uint16_t *cat) {
     life::season=0; life::event=0; life::frame=sample*13;
     leaders[0].activity=sample==2?Activity::Duel:Activity::Idle;
     leaders[1].activity=sample==1?Activity::Training:Activity::Idle;
+    leaders[1].patrol=sample==3;
     leaders[1].progress=65;
     leaders[2].activity=sample==2?Activity::WarRecovery:Activity::Idle;
     leaders[2].progress=40;
@@ -130,6 +131,10 @@ void preview(const char *out, const uint16_t *ant, const uint16_t *cat) {
       uint16_t row[322]{}; row[0]=row[321]=0xabcd;
       if (y<196) {
         life::landscape(row+1,y);
+        if (sample==3) {
+          circleCamp::campTrophies(row+1,y,7);
+          circleCamp::campShield(row+1,y,75);
+        }
         {
           chiefVisual::Sprite chief(art,w,h,20,feet,anchor,scene.position[0].x,scene.position[0].y,42,
                                     chieftain::Equipment::Gold);

@@ -3,6 +3,18 @@
 
 
 
+## Epic 4 integration and acceptance handoff
+
+[PR #41](https://github.com/sphillips-1/GoblinPet/pull/41) merged at
+`c4fd0e2870954a3b10ca3b5e8152d41928b3accb`. The
+[host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614828),
+[synthetic builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614768)
+and [private Ant/Cat build](https://github.com/sphillips-1/GoblinPet/actions/runs/52642981204)
+passed. The private build skipped approval and deployment. Both private-art
+camp previews were rendered locally. Physical acceptance and a separately
+authorized signed release remain open in Beads `gp-ji8.16`. No Epic 4 OTA
+or hands-on device validation was performed.
+
 ## 2026-12-29 · Epic 4 state foundation
 
 Added the [Living World](epic-4-living-world.md) state contract and GVC9
