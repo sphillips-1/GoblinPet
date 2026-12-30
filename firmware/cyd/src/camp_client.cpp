@@ -917,6 +917,9 @@ constexpr ButtonPosition infoButton{centeredButtonLeft, infoTop};
 int actionsOnPage(const Player &player) {
 #ifdef LOCAL_CAMP
   if (localCamp::chiefScreen) return player.count;
+#ifdef KING_GAME_146
+  if (player.count==3 && !strcmp(player.options[0].action,"circleopen")) return 3;
+#endif
   if (player.count==3 && (!strcmp(player.options[1].action,"shop") ||
                           !strcmp(player.options[2].action,"chief") ||
                           !strcmp(player.options[2].action,"chiefback"))) return 3;
@@ -930,6 +933,51 @@ bool hasNextPage(const Player &player) {
 #endif
   return (page + 1) * visibleOptions < player.count;
 }
+
+#ifdef KING_GAME_146
+void kingButton(kingGameView::Rect r,const char *label,bool danger=false) {
+  const uint16_t color=danger ? 0x9822 : 0x2949;
+  screen.fillRoundRect(r.x,r.y,r.w,r.h,7,color);
+  screen.drawRoundRect(r.x,r.y,r.w,r.h,7,danger ? 0xfeb0 : 0xad85);
+  screen.setTextColor(0xffda,color);
+  String rest(label);
+  const int columns=(r.w-10)/6;
+  String lines[2];
+  int n=0;
+  while (rest.length() && n<2) {
+    int split=wrapAt(rest,columns);
+    if (n==1 && split<rest.length()) lines[n++]=rest.substring(0,columns-3)+"...";
+    else lines[n++]=rest.substring(0,split);
+    rest.remove(0,split);
+    rest.trim();
+  }
+  const int top=r.y+(r.h-n*8)/2;
+  for(int i=0;i<n;++i) screen.drawCentreString(lines[i],r.x+r.w/2,top+8*i,1);
+}
+
+void kingCampControls(const Player &player) {
+  // Header rows are stored below the scene in the sprite.
+  screen.fillRect(0,kingGameView::headerRow,320,40,panel);
+  screen.setTextColor(0xffda,panel);
+  screen.drawCentreString("Rowanvale",160,kingGameView::headerRow+15,2);
+  screen.fillRect(129,kingGameView::headerRow+33,62,2,0xad85);
+  screen.fillRect(0,236,320,84,panel);
+  if (localCamp::fighting()) {
+    screen.drawCentreString("Defend the camp!",160,250,2);
+    return;
+  }
+  const int count=actionsOnPage(player);
+  for(int i=0;i<count;++i) {
+    const int option=page*visibleOptions+i;
+    if(option<0 || option>=int(player.count)) continue;
+    kingButton(kingGameView::action(i,count),player.options[option].label,
+               !strcmp(player.options[option].action,"danger"));
+  }
+  if(page>0) kingButton(kingGameView::navigation(0),"Prev");
+  if(infoPages>1) kingButton(kingGameView::navigation(1),"Info");
+  if(hasNextPage(player)) kingButton(kingGameView::navigation(2),"More");
+}
+#endif
 
 ButtonPosition actionPosition(int column, int count) {
   int top = actionTop;
@@ -1118,9 +1166,19 @@ void drawScene(int availableHeight, bool fullScene) {
   const int portraitEndY = min(top + height, petTop + availableHeight);
 #ifdef LOCAL_CAMP
   // Always repaint on entry. During animation keep static scenery off the SPI bus.
-  static auto *previous = static_cast<uint16_t *>(ps_calloc(displayWidth * actionTop, sizeof(uint16_t)));
+  constexpr int sceneStorageHeight =
+#ifdef KING_GAME_146
+    kingGameView::headerRow;
+#else
+    actionTop;
+#endif
+  static auto *previous = static_cast<uint16_t *>(ps_calloc(displayWidth * sceneStorageHeight, sizeof(uint16_t)));
   const int startY = (clearing::live || fullScene) ? 0 : petTop;
-  const int endY = fullScene ? displayHeight : petTop + availableHeight;
+  const int endY =
+#ifdef KING_GAME_146
+    king146::campView ? kingGameView::headerRow :
+#endif
+    fullScene ? displayHeight : petTop + availableHeight;
 #else
   const int startY = fullScene ? 0 : portraitStartY;
   const int endY = fullScene ? displayHeight : portraitEndY;
@@ -1137,7 +1195,13 @@ void drawScene(int availableHeight, bool fullScene) {
 #endif
   for (int y = startY; y < endY; ++y) {
 #ifdef LOCAL_CAMP
-    if (y >= actionTop) continue;
+    if (y >=
+#ifdef KING_GAME_146
+        (king146::campView ? kingGameView::headerRow : actionTop)
+#else
+        actionTop
+#endif
+       ) continue;
     life::landscape(row,y);
     if (circleVisible && !attack) warbandScene.paintScenery(row,y,life::art::data);
     if(attack) defense::paint(row,y,elapsed);
@@ -1704,6 +1768,9 @@ void drawTribalCombat(uint32_t now) {
 #endif
 
 void render() {
+#ifdef KING_GAME_146
+  king146::campView=false;
+#endif
   screen.setTextColor(TFT_WHITE, panel);
   if (wifi.getConfigPortalActive()) {
     portraitHeight = 0;
@@ -1944,8 +2011,15 @@ void render() {
       return;
     }
     screen.fillRect(0,actionTop,displayWidth,displayHeight-actionTop,panel);
+#ifdef KING_GAME_146
+    king146::campView=true;
+#endif
     portraitHeight = actionTop - petTop;
     drawScene(portraitHeight, true);
+#ifdef KING_GAME_146
+    kingCampControls(player);
+    return;
+#endif
     if(localCamp::fighting()){
       screen.setTextColor(TFT_WHITE,panel);
       screen.drawCentreString("Defend the camp!",160,207,2);
@@ -2043,6 +2117,23 @@ int touchTarget() {
 #ifdef KING_GAME_146
   int portraitX, portraitY;
   if (!readRoundTouch(portraitX, portraitY)) return -1;
+  if (king146::campView) {
+    const int x=portraitX,y=portraitY;
+    const int count=actionsOnPage(snapshot.player);
+    if (!localCamp::fighting()) {
+      for(int i=0;i<count;++i)
+        if(kingGameView::action(i,count).contains(x,y)) return i;
+      if(page>0 && kingGameView::navigation(0).contains(x,y)) return previousTarget;
+      if(infoPages>1 && kingGameView::navigation(1).contains(x,y)) return infoTarget;
+      if(hasNextPage(snapshot.player) && kingGameView::navigation(2).contains(x,y)) return nextTarget;
+    }
+    if(y<kingGameView::sceneTop || y>=kingGameView::sceneBottom) return noActionTarget;
+    portraitY-=kingGameView::sceneTop;
+  } else {
+    int gx,gy;
+    if(!kingGameView::legacyPoint(portraitX,portraitY,gx,gy)) return noActionTarget;
+    portraitX=gx; portraitY=gy;
+  }
 #elif defined(CYD_CAMP_KING)
   int portraitX, portraitY;
   if (!readRoundTouch(portraitX, portraitY)) return -1;

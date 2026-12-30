@@ -6,6 +6,24 @@ LCD-2 images, identities, saves and independent OTA jobs. King acceptance
 exercises shared game behavior. LCD-2 compilation, signed preflight and
 physical display and touch checks remain necessary.
 
+## Round game layout
+
+The King game uses a 320-pixel logical square sampled onto the 412-pixel
+SPD2010 panel. The calibrated 180-degree orientation and three-degree
+correction apply to display and touch through the same mapping. The camp
+uses the width of the display for the moving scene, a Rowanvale header on
+the upper arc, and round-safe action and navigation targets below it.
+Secondary screens retain their shared artwork and controls, with each
+scanline constrained to the visible circle. Ant and Cat keep their
+existing layouts and save paths.
+
+The host King tests cover the circular boundary, sprite storage mapping,
+action and navigation bounds, and physical-coordinate reachability.
+Hands-on acceptance still requires checking Rowanvale and roaming scouts,
+all menu and back targets near the bezel, combat and expedition screens,
+the 60-second idle timeout and touch wake, and save continuity after reboot.
+Scheduled bedtime and leader naps remain disabled on King.
+
 King skips scheduled bedtime and leader sleep and wake routines. Its
 inactivity timeout uses the same configurable backlight settings as Ant and
 Cat, defaulting to 60 seconds and waking on touch. King has no LCD-2 battery
