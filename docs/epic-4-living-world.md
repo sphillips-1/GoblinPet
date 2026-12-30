@@ -89,10 +89,9 @@ unlocks and unique awards use stable catalog identifiers and permanent records.
 Future record extensions require explicit versioned migration and regression
 fixtures. Preserve existing activity timers, archives and device identities.
 
-## Beads trial
+## Beads tracking
 
-The Epic 4 dependency graph is `gp-ji8` in Beads 1.4.1. Run `bd prime` and `bd ready` at session start, `bd show <id>` for acceptance criteria, and `bd update <id> --claim` when taking work. Close only verified tasks. Use `bd dolt pull` before work on another clone and `bd dolt push` to publish changes. Avoid simultaneous writers to one embedded database. Keep `TODO.md` as the milestone index and these design documents as the specification.
-
-The tracker uses embedded Dolt and the Git remote's `refs/dolt/data`. The Git-tracked JSONL export is for review and interchange, not a full backup. Use `bd backup` for full backups. Do not commit database files, credentials or private assets. Preserve existing agent instructions and release gates; no Beads hooks are installed.
-
-The Windows trial verified a fresh-clone bootstrap from the remote, a full backup restored to a scratch database, and dependency unblocking in that scratch copy. Use Beads for the Epic 4 pilot and reassess its value at the milestone handoff. No firmware was built or deployed for this planning change.
+Epic 4 is tracked under `gp-ji8`. See the [project Beads guide](beads.md) for
+session workflow, sync and acceptance closure. The initial Windows pilot
+verified fresh-clone bootstrap, scratch backup restore and dependency
+unblocking.
