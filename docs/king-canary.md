@@ -6,10 +6,11 @@ LCD-2 images, identities, saves and independent OTA jobs. King acceptance
 exercises shared game behavior. LCD-2 compilation, signed preflight and
 physical display and touch checks remain necessary.
 
-King stays awake at all hours. The King game skips scheduled bedtime and
-automatic idle dimming and clock display. The King leader also skips sleep
-and wake routines. Ant and Cat keep their existing schedules. The physical
-power switch remains available.
+King skips scheduled bedtime and leader sleep and wake routines. Its
+inactivity timeout uses the same configurable backlight settings as Ant and
+Cat, defaulting to 60 seconds and waking on touch. King has no LCD-2 battery
+sense input, so the charging clock is unavailable. The physical power switch
+remains available.
 
 ## Setup
 
