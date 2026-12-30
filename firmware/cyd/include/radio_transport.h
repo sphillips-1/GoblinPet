@@ -6,6 +6,7 @@
 namespace radio_transport {
 static QueueHandle_t legacyInbox = nullptr, rivalInbox = nullptr;
 static bool started = false, hasLegacyPeer = false;
+static uint32_t radioGeneration = 0;
 static uint8_t legacyPeer[radio_wire::macSize] = {};
 
 inline void incoming(const uint8_t *mac, const uint8_t *data, int length) {
@@ -26,11 +27,15 @@ inline void incoming(const uint8_t *mac, const uint8_t *data, int length) {
 }
 
 inline bool active() { return started; }
+// Consumers must invalidate sessions when this changes, including after a
+// Wi-Fi recovery or portal. They must also detect channel changes separately.
+inline uint32_t generation() { return radioGeneration; }
 inline void stop() {
   if (!started) return;
   esp_now_unregister_recv_cb();
   esp_now_deinit();
   started = false;
+  ++radioGeneration;
   if (legacyInbox) xQueueReset(legacyInbox);
   if (rivalInbox) xQueueReset(rivalInbox);
 }
