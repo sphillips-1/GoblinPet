@@ -33,7 +33,8 @@ class Runtime {
   static void receiveEvent(void *ctx, uint64_t peer, const rival_live::Event &event, uint32_t) {
     auto &r=*static_cast<Runtime *>(ctx);
     if (r.eventCount==4) return;
-    r.events[(r.eventHead+r.eventCount)%4]=Incoming{peer,event}; ++r.eventCount;
+    auto &entry=r.events[(r.eventHead+r.eventCount)%4];
+    entry.peer=peer; entry.event=event; ++r.eventCount;
   }
   static const uint8_t *broadcast() {
     static const uint8_t mac[6]{0xff,0xff,0xff,0xff,0xff,0xff}; return mac;

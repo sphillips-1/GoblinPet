@@ -7,64 +7,36 @@ this project.
 
 ## Foundation
 
-The [snapshot contract](epic-5-snapshot.md) projects the existing four warbands
-and camp readiness without changing saves. The projection uses the same
-warband calculations as camp. An unactivated tribe or an unchosen chief cannot
-participate. The caller supplies an opaque provisioned identity and revision.
-The wire checksum detects corruption and cannot authenticate a peer.
+The [snapshot contract](epic-5-snapshot.md) projects the four warbands without
+changing saves. The [LCD-2 runtime](epic-5-runtime.md) services bounded discovery
+over the shared radio. The [handshake](epic-5-handshake.md) verifies
+owner-certified identities and establishes directional keys. The
+[owner enrollment procedure](epic-5-owner-enrollment.md) keeps the signing key
+offline and provisions separate device identities. OTA credentials remain
+independent.
 
-[Challenge rules](../firmware/cyd/include/rival_challenge.h) freeze both dice
-and powers for a deterministic result. Friendly contests normalize power.
-Tribal contests use actual power. Neither mode changes a save or creates lasting
-injuries. The interaction layer must retain the frozen result through reconnect.
+## Interaction
 
-## Remaining work
+The [live protocol](epic-5-live-protocol.md) connects the LCD-2 interaction
+screens to authenticated invitations. The rally lock preserves training,
+mentoring and patrol assignments through safe suspension and resumption.
+Friendly contests normalize power. Tribal contests use actual power. Neither
+creates lasting injuries or awards practice. Competitive results are held in
+memory through a connection interruption. A full reboot abandons an unawarded
+competition and releases its orphan rally.
 
-The [discovery coordinator](epic-5-discovery.md) manages bounded candidate
-slots, retries and authenticated snapshots. A device runtime must service it
-over the shared radio and invalidate sessions after network changes.
+[Cooperative encounters](epic-5-coop.md) persist frozen contributions,
+recovery and exclusive trophy records. Either tribe can originate an invitation
+for a locally unlocked legend. Cooperative journals persist and resume the
+same negotiation and encounter.
 
-The [LCD-2 runtime](epic-5-runtime.md) services authenticated read-only
-snapshots for activated, provisioned Ant and Cat devices on the same Wi-Fi
-channel. It invalidates sessions on radio and maintenance changes. Physical
-radio, storage and OTA coexistence acceptance remain open.
+## Acceptance
 
-The [revision allocator](epic-5-revisions.md) reserves identity-bound blocks
-before publishing revisions, preventing rollback after a reboot without writing
-NVS for every snapshot.
-
-The [authenticated envelope](epic-5-auth-envelope.md) binds snapshots to a
-sender, recipient and session using directional HMAC keys. The
-[handshake](epic-5-handshake.md) verifies owner-certified identities and
-establishes directional keys through an ESP32 mbedTLS adapter. Radio transport
-and session lifetime integration remain open.
-
-The [rally policy](../firmware/cyd/include/rival_rally.h) plans suspension of
-all four appointed warbands. It waits for combat, recovery and mandatory
-encounters, and captures training and patrol assignments for matching release.
-The future save integration must persist the ticket and clock checkpoints
-atomically, including the last released ID for safe retries.
-
-The [peer-session policy](epic-5-peer-session.md) bounds provisioned peers and
-checks authenticated frames for nonce, sequence and revision continuity. It
-requires a separate authenticated transport and provisioning adapter.
-
-The owner selected an offline signing key and separately provisioned device
-identities. The [enrollment procedure](epic-5-owner-enrollment.md) installs
-owner-signed certificates and a pinned public key over physical USB. Each
-device retains its own private identity key. The offline
-signing key stays outside firmware, source control and devices. Game trust
-remains independent of OTA credentials.
-
-* Verify authenticated discovery and snapshot exchange on physical devices.
-* Add live invitations and challenge screens, and connect the rally policy to
-  durable local activity suspension and resumption.
-* Add co-op encounters with actual strength, normal recovery and exclusive
-  legendary trophies. Either tribe can unlock an invitation. Persist rewards
-  exactly once and recover safely after disconnection.
-* Validate physical Ant/Cat behavior, power interruption and signed release
-  continuity with separate authorization. No device release is part of this
-  foundation.
+Run host protocol, save migration and fault tests and compile both targets.
+Complete the [physical acceptance checklist](epic-5-physical-acceptance.md)
+on provisioned Ant/Cat devices with a separately authorized signed release.
+Source inspection, host tests and compiled firmware do not establish physical
+acceptance.
 
 The launch design excludes stealing followers, relationship levels and Tribal
-Bonds. No multiplayer interaction UI or co-op gameplay is available yet.
+Bonds.

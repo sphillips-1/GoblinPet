@@ -13,6 +13,11 @@ struct Event {
   uint8_t firstDie = 0, secondDie = 0;
   uint64_t secondSerial = 0;
   uint8_t legend = 0;
+  Event() = default;
+  Event(Kind k, Mode m, uint64_t t, uint32_t p1, uint32_t p2, uint8_t d1,
+        uint8_t d2, uint64_t serial, uint8_t l)
+    : kind(k), mode(m), transaction(t), firstPower(p1), secondPower(p2),
+      firstDie(d1), secondDie(d2), secondSerial(serial), legend(l) {}
 };
 inline bool valid(const Event &e) {
   if (e.mode < Mode::Friendly || e.mode > Mode::Cooperative || !e.transaction ||
