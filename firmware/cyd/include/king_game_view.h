@@ -59,14 +59,42 @@ inline Rect action(int i,int count) {
 inline Rect navigation(int i) {
   return {94+45*i,280,42,26};
 }
-// Physical SPD2010 coordinates to the upright logical square. The panel
-// is mounted 180 degrees with a three-degree correction.
+// Upright native pixels. Presentation and touch share the calibrated transform.
+constexpr int nativeSize=412;
+inline bool nativeVisible(int x,int y) {
+  if(unsigned(x)>=nativeSize || unsigned(y)>=nativeSize) return false;
+  const int dx=2*x+1-nativeSize, dy=2*y+1-nativeSize;
+  return dx*dx+dy*dy<=nativeSize*nativeSize;
+}
+inline int panelNativeIndex(int x,int y) {
+  if(unsigned(x)>=nativeSize || unsigned(y)>=nativeSize) return -1;
+  constexpr int c=65446, s=3430;
+  const int dx=nativeSize-1-2*x, dy=nativeSize-1-2*y;
+  const int u=((nativeSize<<16)+c*dx-s*dy)>>17;
+  const int v=((nativeSize<<16)+s*dx+c*dy)>>17;
+  return nativeVisible(u,v) ? v*nativeSize+u : -1;
+}
+inline int nativeEdge(int logical) { return (logical*nativeSize+size-1)/size; }
+inline int logicalAt(int native) { return native*size/nativeSize; }
+inline int stageIndex(int x,int y,bool camp) {
+  if(!nativeVisible(x,y)) return -1;
+  const int u=logicalAt(x), v=logicalAt(y);
+  return camp ? campIndex(u,v) : legacyIndex(u,v);
+}
 inline int panelIndex(int x,int y) {
-  if (unsigned(x)>=412 || unsigned(y)>=412) return -1;
-  constexpr int c=25416, s=1332;
-  const int dx=411-2*x, dy=411-2*y;
-  const int u=((160<<16)+c*dx-s*dy)>>16;
-  const int v=((160<<16)+s*dx+c*dy)>>16;
+  const int p=panelNativeIndex(x,y);
+  if(p<0) return -1;
+  const int u=logicalAt(p%nativeSize), v=logicalAt(p/nativeSize);
   return visible(u,v) ? v*size+u : -1;
+}
+struct NativeRect {
+  int x,y,w,h;
+  bool contains(int px,int py) const {
+    return nativeVisible(px,py) && px>=x && px<x+w && py>=y && py<y+h;
+  }
+};
+inline NativeRect nativeRect(Rect r) {
+  return {nativeEdge(r.x),nativeEdge(r.y),nativeEdge(r.x+r.w)-nativeEdge(r.x),
+          nativeEdge(r.y+r.h)-nativeEdge(r.y)};
 }
 }
