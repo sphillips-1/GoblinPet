@@ -89,15 +89,19 @@ int main() {
   // An old finish cannot complete a fresh responder handshake.
   assert(y.startResponder(cb, ca, 10));
   assert(y.receive(hello, sizeof hello, 11, response, sizeof response, n));
-  assert(!y.receive(finish, sizeof finish, 12, ack, sizeof ack, m) && y.state() == State::Idle);
-  // Tampering with the responder signature or transcript aborts the initiator.
+  assert(!y.receive(finish, sizeof finish, 12, ack, sizeof ack, m) && y.state() == State::WaitFinish);
+  // Tampering cannot cancel or corrupt the pending initiator.
   for (size_t i = 0; i < responseSize; ++i) {
     assert(x.startInitiator(ca, cb, 20, hello, sizeof hello, n));
     assert(y.startResponder(cb, ca, 20));
     assert(y.receive(hello, n, 21, response, sizeof response, m));
     response[i] ^= 1;
     assert(!x.receive(response, m, 22, finish, sizeof finish, n));
-    assert(x.state() == State::Idle);
+    assert(x.state() == State::WaitResponse);
+    response[i] ^= 1;
+    assert(x.receive(response, m, 23, finish, sizeof finish, n));
+    assert(y.receive(finish, n, 24, ack, sizeof ack, m));
+    assert(x.receive(ack, m, 25, nullptr, 0, n));
   }
   // Both key-confirmation directions are required.
   assert(x.startInitiator(ca, cb, 30, hello, sizeof hello, n));
@@ -105,7 +109,10 @@ int main() {
   assert(y.receive(hello, n, 31, response, sizeof response, m));
   assert(x.receive(response, m, 32, finish, sizeof finish, n));
   finish[151] ^= 1;
-  assert(!y.receive(finish, n, 33, ack, sizeof ack, m) && y.state() == State::Idle);
+  assert(!y.receive(finish, n, 33, ack, sizeof ack, m) && y.state() == State::WaitFinish);
+  finish[151] ^= 1;
+  assert(y.receive(finish, n, 34, ack, sizeof ack, m));
+  assert(x.receive(ack, m, 35, nullptr, 0, n));
   assert(!x.receive(finish, n, 34, nullptr, 0, m)); // reflected message
   assert(x.startInitiator(ca, cb, 40, hello, sizeof hello, n));
   assert(y.startResponder(cb, ca, 40));
@@ -113,7 +120,9 @@ int main() {
   assert(x.receive(response, m, 42, finish, sizeof finish, n));
   assert(y.receive(finish, n, 43, ack, sizeof ack, m));
   ack[56] ^= 1;
-  assert(!x.receive(ack, m, 44, nullptr, 0, n) && x.state() == State::Idle);
+  assert(!x.receive(ack, m, 44, nullptr, 0, n) && x.state() == State::WaitAck);
+  ack[56] ^= 1;
+  assert(x.receive(ack, m, 45, nullptr, 0, n));
   // Every finish and acknowledgment byte is covered by structure checks,
   // the transcript, a signature, or key confirmation.
   for (size_t i = 0; i < finishSize; ++i) {
@@ -122,7 +131,10 @@ int main() {
     assert(y.receive(hello, n, 51, response, sizeof response, m));
     assert(x.receive(response, m, 52, finish, sizeof finish, n));
     finish[i] ^= 1;
-    assert(!y.receive(finish, n, 53, ack, sizeof ack, m));
+    assert(!y.receive(finish, n, 53, ack, sizeof ack, m) && y.state() == State::WaitFinish);
+    finish[i] ^= 1;
+    assert(y.receive(finish, n, 54, ack, sizeof ack, m));
+    assert(x.receive(ack, m, 55, nullptr, 0, n));
   }
   for (size_t i = 0; i < ackSize; ++i) {
     assert(x.startInitiator(ca, cb, 60, hello, sizeof hello, n));
@@ -131,8 +143,22 @@ int main() {
     assert(x.receive(response, m, 62, finish, sizeof finish, n));
     assert(y.receive(finish, n, 63, ack, sizeof ack, m));
     ack[i] ^= 1;
-    assert(!x.receive(ack, m, 64, nullptr, 0, n));
+    assert(!x.receive(ack, m, 64, nullptr, 0, n) && x.state() == State::WaitAck);
+    ack[i] ^= 1;
+    assert(x.receive(ack, m, 65, nullptr, 0, n));
   }
+  // Bound expensive signature work without extending the original deadline.
+  assert(x.startInitiator(ca, cb, 100, hello, sizeof hello, n));
+  assert(y.startResponder(cb, ca, 100));
+  assert(y.receive(hello, n, 101, response, sizeof response, m));
+  response[185] ^= 1;
+  for (unsigned i=0;i<cryptoAttemptsPerWindow;++i)
+    assert(!x.receive(response, m, 102, finish, sizeof finish, n));
+  response[185] ^= 1;
+  assert(!x.receive(response, m, 103, finish, sizeof finish, n));
+  assert(x.state()==State::WaitResponse);
+  assert(x.receive(response, m, 100+cryptoWindowMs, finish, sizeof finish, n));
+  assert(x.expire(100+timeoutMs) && x.state()==State::Idle);
   assert(x.startInitiator(ca, cb, UINT32_MAX - 20, hello, sizeof hello, n));
   assert(!x.expire(5) && x.expire(timeoutMs) && x.state() == State::Idle);
   assert(!x.receive(response, sizeof response, timeoutMs, finish, sizeof finish, m));
