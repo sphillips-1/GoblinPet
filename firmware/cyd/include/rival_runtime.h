@@ -1,5 +1,6 @@
 #pragma once
 #include "rival_revision_nvs.h"
+#include "rival_live.h"
 // Included by camp_client after localCamp and Nearby declarations. All calls
 // run on the game loop. The radio callback only copies into bounded queues.
 namespace rival_runtime {
@@ -24,7 +25,16 @@ class Runtime {
   uint8_t cert[rival_handshake::certificateSize]{};
   uint64_t identity = 0;
   uint32_t lastAttempt = 0, lastAd = 0, lastPublish = 0;
+  uint32_t publishedRevision = 0;
+  struct Incoming { uint64_t peer = 0; rival_live::Event event{}; };
+  Incoming events[4]{};
+  size_t eventHead = 0, eventCount = 0;
   Remote remotes[peerCapacity];
+  static void receiveEvent(void *ctx, uint64_t peer, const rival_live::Event &event, uint32_t) {
+    auto &r=*static_cast<Runtime *>(ctx);
+    if (r.eventCount==4) return;
+    r.events[(r.eventHead+r.eventCount)%4]=Incoming{peer,event}; ++r.eventCount;
+  }
   static const uint8_t *broadcast() {
     static const uint8_t mac[6]{0xff,0xff,0xff,0xff,0xff,0xff}; return mac;
   }
@@ -71,7 +81,7 @@ public:
       used[i]=false; remotes[i]=Remote{};
     }
     if (broadcastAdded) radio_transport::removePeer(broadcast());
-    broadcastAdded=false; guard.clear();
+    broadcastAdded=false; publishedRevision=0; eventHead=eventCount=0; guard.clear();
   }
   void service(bool suspended, uint32_t now) {
     bool eligible=!suspended && !localCamp::blocked &&
@@ -88,6 +98,7 @@ public:
       if (!radio_transport::addPeer(broadcast())) return;
       broadcastAdded=true;
       if (!coordinator.begin(cert)) { radio_transport::removePeer(broadcast()); broadcastAdded=false; return; }
+      coordinator.setEventReceiver(receiveEvent,this);
       guard.start(radio_transport::generation(),channel);
       lastAd=now-advertiseMs; lastPublish=now-publishMs;
     }
@@ -110,7 +121,9 @@ public:
     if (rival_runtime_policy::due(now,lastPublish,publishMs)) {
       lastPublish=now; rival_snapshot::Snapshot source, published;
       if (rival_projection::build(localCamp::activation.training,identity,1,source) &&
-          projection.update(source,revisions,published)) coordinator.publish(published,now);
+          projection.update(source,revisions,published)) {
+        publishedRevision=published.revision; coordinator.publish(published,now);
+      }
       else if (revisions.state()!=rival_revision::State::Ready) {
         identityLoaded=false; invalidate(); lastAttempt=now;
       }
@@ -123,6 +136,22 @@ public:
       out=r.snapshot; return true;
     }
     return false;
+  }
+  bool peerAt(size_t index, uint32_t now, Remote &out) const {
+    if (!guard.active) return false;
+    for (const auto &r : remotes) if (r.id &&
+        !rival_runtime_policy::due(now,r.seen,rival_session::Table<1>::timeoutMs)) {
+      if (!index--) { out=r; return true; }
+    }
+    return false;
+  }
+  bool sendEvent(uint64_t peer, const rival_live::Event &event, uint32_t now) {
+    return guard.active && publishedRevision && coordinator.sendEvent(peer,event,publishedRevision,now);
+  }
+  bool pollEvent(uint64_t &peer, rival_live::Event &event) {
+    if (!eventCount) return false;
+    const auto &e=events[eventHead]; peer=e.peer; event=e.event;
+    eventHead=(eventHead+1)%4; --eventCount; return true;
   }
 };
 inline Runtime &instance() { static Runtime r; return r; }

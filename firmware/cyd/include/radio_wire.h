@@ -16,7 +16,7 @@ inline Route classify(const uint8_t *mac, const uint8_t *legacyPeer,
   // Rival discovery, handshake and authenticated envelope. Full validation
   // and authentication are the consumer's responsibility.
   if (size >= 8 && (!memcmp(data, "GVAD", 4) || !memcmp(data, "GVHS", 4) ||
-                    !memcmp(data, "GVAE", 4))) return Route::Rival;
+                    !memcmp(data, "GVAE", 4) || !memcmp(data, "GVLE", 4))) return Route::Rival;
   return Route::Drop;
 }
 struct Datagram {

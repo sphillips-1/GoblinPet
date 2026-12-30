@@ -1,5 +1,6 @@
 #pragma once
 #include "rival_handshake.h"
+#include "rival_live_wire.h"
 #include <new>
 
 namespace rival_discovery {
@@ -45,6 +46,9 @@ template<size_t Capacity> class Coordinator {
   Send send;
   void *context;
   rival_envelope::HmacSha256 hmac;
+  using EventReceiver = void (*)(void *, uint64_t, const rival_live::Event &, uint32_t);
+  EventReceiver eventReceiver = nullptr;
+  void *eventContext = nullptr;
   uint32_t lastVerify = 0;
   bool checked = false;
 
@@ -171,6 +175,7 @@ template<size_t Capacity> class Coordinator {
   // A separate crypto adapter is required for each slot because an exchange
   // owns its ephemeral key. Kept outside Exchange for certificate checking.
 public:
+  void setEventReceiver(EventReceiver f, void *ctx) { eventReceiver=f; eventContext=ctx; }
   Coordinator(rival_handshake::Crypto *const *crypto, Send radio, void *ctx,
               rival_envelope::HmacSha256 mac) : send(radio), context(ctx), hmac(mac) {
     for (size_t i = 0; i < Capacity; ++i) if (crypto && crypto[i]) {
@@ -230,6 +235,15 @@ public:
     Slot *s = byAddress(a);
     if (!s) return false;
     if (n >= 4 && !memcmp(p, "GVHS", 4)) { onHandshake(*s, p, n, now); return false; }
+    if (s->ready && s->authenticated && n==rival_live::wireSize && !memcmp(p,"GVLE",4)) {
+      rival_session::Frame f{}; rival_live::Event event;
+      if (!rival_live::decode(p,n,s->id,localId,s->rxKey,sizeof s->rxKey,hmac,f,event) ||
+          f.echoNonce!=s->localNonce || f.senderNonce!=s->remoteNonce ||
+          s->session.accept(s->id,f,now)!=rival_session::Result::Accepted) return false;
+      s->lastAuth=now;
+      if (eventReceiver) eventReceiver(eventContext,s->id,event,now);
+      return false;
+    }
     if (!s->ready || n != rival_envelope::wireSize) return false;
     rival_session::Frame f{}; rival_snapshot::Snapshot snap;
     if (!rival_envelope::decode(p, n, s->id, localId, s->rxKey, sizeof s->rxKey, hmac, f, snap) ||
@@ -252,6 +266,19 @@ public:
       if (!rival_envelope::encode(f, id, snapshot, s.txKey, sizeof s.txKey, hmac, wire, sizeof wire)) return false;
       ++s.sequence;
       return send(context, s.address, wire, sizeof wire);
+    }
+    return false;
+  }
+  bool sendEvent(uint64_t id, const rival_live::Event &event, uint32_t revision, uint32_t now) {
+    tick(now);
+    if (!send || !revision) return false;
+    for (auto &s : slots) if (s.id==id && s.ready && s.authenticated) {
+      if (s.sequence==UINT32_MAX) { clear(s); return false; }
+      rival_session::Frame f{localId,s.remoteNonce,s.localNonce,s.sequence+1,revision};
+      uint8_t wire[rival_live::wireSize];
+      if (!rival_live::encode(f,id,event,s.txKey,sizeof s.txKey,hmac,wire,sizeof wire)) return false;
+      ++s.sequence;
+      return send(context,s.address,wire,sizeof wire);
     }
     return false;
   }
