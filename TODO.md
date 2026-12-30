@@ -61,7 +61,7 @@
   - [x] [PR #41](https://github.com/sphillips-1/GoblinPet/pull/41) merged. [Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614828), [synthetic builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614768) and the [private Ant/Cat build](https://github.com/sphillips-1/GoblinPet/actions/runs/52642981204) passed.
   - [ ] Physical Ant/Cat acceptance and separately authorized signed release.
 - [ ] Single-player acceptance: balance, UI/art polish, physical tests on Ant and Cat and stable save migration.
-- [ ] Epic 5 — Rival Tribes (deferred until single-player acceptance; no implementation/UI now).
+- [ ] Epic 5 — [Rival Tribes](docs/epic-5-rival-tribes.md): started at owner request. Track work in Beads `gp-tnp`. Physical single-player acceptance remains open.
 ## Beads acceptance tracking
 
 Completed milestones remain in this index. Beads tracks the outstanding work

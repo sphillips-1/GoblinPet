@@ -1,0 +1,35 @@
+# Epic 5 · Rival Tribes
+
+The owner requested starting Rival Tribes while physical single-player acceptance
+remains open. Work is tracked under Beads `gp-tnp`. Ant and Cat remain locally
+authoritative. King, the browser and the original Guition devices remain outside
+this project.
+
+## Foundation
+
+The [snapshot contract](epic-5-snapshot.md) projects the existing four warbands
+and camp readiness without changing saves. The projection uses the same
+warband calculations as camp. An unactivated tribe or an unchosen chief cannot
+participate. The caller supplies an opaque provisioned identity and revision.
+The wire checksum detects corruption and cannot authenticate a peer.
+
+[Challenge rules](../firmware/cyd/include/rival_challenge.h) freeze both dice
+and powers for a deterministic result. Friendly contests normalize power.
+Tribal contests use actual power. Neither mode changes a save or creates lasting
+injuries. The interaction layer must retain the frozen result through reconnect.
+
+## Remaining work
+
+* Establish provisioned peer authentication, discovery and replay protection.
+* Add live invitations and challenge screens. Rally all four warbands, pause and
+  resume training and patrol, and wait for active battles, recovery and mandatory
+  encounters to finish.
+* Add co-op encounters with actual strength, normal recovery and exclusive
+  legendary trophies. Either tribe can unlock an invitation. Persist rewards
+  exactly once and recover safely after disconnection.
+* Validate physical Ant/Cat behavior, power interruption and signed release
+  continuity with separate authorization. No device release is part of this
+  foundation.
+
+The launch design excludes stealing followers, relationship levels and Tribal
+Bonds. No new multiplayer UI or live transport is available in this foundation.

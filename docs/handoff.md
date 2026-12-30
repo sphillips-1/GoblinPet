@@ -1,5 +1,16 @@
 # Session handoff
 
+## Epic 5 · Rival Tribes foundation
+
+The owner requested starting Epic 5. Beads `gp-tnp` tracks the work and remaining
+acceptance. The foundation adds a bounded player snapshot, a projection from the
+existing warbands and deterministic friendly and tribal challenge rules.
+Focused host C++ tests passed. The PR checks and private firmware build remain
+separate verification steps. No hardware or OTA was performed.
+
+Peer authentication and transport, live interactions, co-op and physical
+acceptance remain open. See [the tracker](epic-5-rival-tribes.md).
+
 ## Beads legacy acceptance sync
 
 Open Epic 0–3 work is tracked under `gp-t8q`, `gp-72u`, `gp-d0c` and
