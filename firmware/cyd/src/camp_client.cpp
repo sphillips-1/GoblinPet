@@ -2342,6 +2342,7 @@ void loop() {
     redraw = true;
   }
 #endif
+#endif
   provision();
   wifi.process();
 #if defined(WAVESHARE_LCD_2) && defined(LOCAL_CAMP)
@@ -2496,7 +2497,6 @@ void loop() {
 #endif
   if(pressed==16 && care::down && millis()-clearing::lastFrame>=60)
     drawScene(portraitHeight,false);
-#endif
   if (pressed < 0 && (!dimmed.load() || backlight.dim != 0)) {
     const uint32_t now = millis();
     const bool waiting = pending && now - actionStartedAt >= actionStatusDelayMs;
