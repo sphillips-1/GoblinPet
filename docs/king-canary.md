@@ -19,11 +19,16 @@ the same native transform. Ant and Cat keep their layouts and save paths.
 The staging sprite uses 200 KiB and the native sprite uses 331.5 KiB, for
 531.5 KiB total before other allocations. King logs free PSRAM after
 allocation and composition, transfer and total refresh time every ten seconds.
-A Windows host run of `tests/king_render_bench.cpp` with Zig C++ -O2 measured
-0.855 ms per secondary frame and 0.566 ms per camp frame over 100 iterations.
-This measures coordinate mapping and pixel copies only. It excludes glyphs,
-SPI transfer and ESP32 PSRAM behavior. Device timings and available memory
-require hardware acceptance.
+King coalesces drawing into one pending transfer and leaves static screens
+unchanged. Cached scanline plans preserve the calibrated transform and
+nearest-neighbor mapping. The DMA stripe holds 16 rows, reducing the number
+of stripe transfers from 103 to 26 per full refresh.
+
+A Windows Zig C++ -O2 host run of `tests/king_render_bench.cpp` measured
+0.729 to 0.281 ms per secondary frame and 0.513 to 0.172 ms per camp frame
+for mapping and copies over 100 iterations. These figures exclude glyphs,
+SPI and ESP32 PSRAM. The serial refresh log reports actual device composition
+and transfer time. Physical frame rate and touch response remain unverified.
 The host King tests cover the circular boundary, sprite storage mapping,
 action and navigation bounds, and physical-coordinate reachability.
 Hands-on acceptance still requires checking Rowanvale and roaming scouts,

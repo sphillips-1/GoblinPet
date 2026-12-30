@@ -532,7 +532,7 @@ void paintRaid() {
 #ifndef KING_146
   screen.endWrite();
 #else
-  king146::present();
+  king146::requestPresent();
 #endif
   scene.ready.store(false);
 }
@@ -1299,6 +1299,9 @@ void drawScene(int availableHeight, bool fullScene) {
 #ifndef KING_146
   screen.endWrite();
 #endif
+#ifdef KING_GAME_146
+  king146::requestPresent();
+#endif
 }
 
 #ifdef KING_146
@@ -1387,6 +1390,9 @@ void drawCirclePortrait(uint32_t now) {
   }
   screen.endWrite();
   chiefPortraitAt=now;
+#ifdef KING_GAME_146
+  king146::requestPresent();
+#endif
 }
 void drawCirclePanel(const Player &player) {
   chiefFrameAt=0; // A later fight view must rebuild its own frozen formation.
@@ -1596,6 +1602,9 @@ void drawChiefPanel(uint32_t now, bool portraitOnly=false) {
   }
   screen.endWrite();
   chiefPortraitAt=now;
+#ifdef KING_GAME_146
+  king146::requestPresent();
+#endif
 }
 const char *livingName(living_encounters::Id id) {
   using I=living_encounters::Id;
@@ -1701,6 +1710,9 @@ void drawLivingScene(uint32_t now) {
   }
   screen.endWrite();
   chiefFrameAt=now;
+#ifdef KING_GAME_146
+  king146::requestPresent();
+#endif
 }
 void drawChiefCombat(uint32_t now, bool entry) {
   static dungeonParty::Formation party;
@@ -1756,6 +1768,9 @@ void drawChiefCombat(uint32_t now, bool entry) {
   }
   screen.endWrite();
   chiefFrameAt=now;
+#ifdef KING_GAME_146
+  king146::requestPresent();
+#endif
 }
 void drawTribalCombat(uint32_t now) {
   const auto &session=localCamp::activation.training;
@@ -1785,12 +1800,16 @@ void drawTribalCombat(uint32_t now) {
   for (int y=0;y<240;++y) { frame.paint(row,y,art); screen.pushImage(0,y,320,1,row); }
   screen.endWrite();
   chiefFrameAt=now;
+#ifdef KING_GAME_146
+  king146::requestPresent();
+#endif
 }
 #endif
 
 void render() {
 #ifdef KING_GAME_146
   king146::campView=false;
+  king146::invalidateLayout();
   king146::canvas.beginLabels();
 #endif
   screen.setTextColor(TFT_WHITE, panel);
@@ -2544,7 +2563,7 @@ void loop() {
     if (sleeping) {
       bedtimeScreen::draw();
 #ifdef KING_GAME_146
-      king146::present();
+      king146::requestPresent();
 #endif
     }
     else {
@@ -2646,7 +2665,7 @@ void loop() {
     if (redraw) {
       render();
 #ifdef KING_146
-      king146::present();
+      king146::requestPresent();
 #endif
       lastIdleFrame = now;
       redraw = false;
@@ -2668,7 +2687,7 @@ void loop() {
       idleStep = (idleStep + 1) % (sizeof(idleFrameMs) / sizeof(idleFrameMs[0]));
       drawScene(portraitHeight, false);
 #ifdef KING_146
-      king146::present();
+      king146::requestPresent();
 #endif
       lastIdleFrame = now;
     }
@@ -2702,11 +2721,10 @@ void loop() {
 #endif
   }
 #ifdef KING_GAME_146
-  // All game drawing targets the logical sprite. Flush animation changes too.
-  static uint32_t lastPresent = 0;
-  if (!dimmed.load() && millis() - lastPresent >= 125) {
+  // Coalesce all drawing in this loop into one transfer. Static screens
+  // retain their last frame without consuming display bandwidth.
+  if (king146::presentLatch.take(!dimmed.load())) {
     king146::present();
-    lastPresent = millis();
   }
 #endif
   delay(10);

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 
 namespace kingGameView {
 // The game draws a 320x240 scene into the first 196 rows during camp.
@@ -61,6 +62,17 @@ inline Rect navigation(int i) {
 }
 // Upright native pixels. Presentation and touch share the calibrated transform.
 constexpr int nativeSize=412;
+struct PresentLatch {
+  bool pending=true;
+  void request() { pending=true; }
+  bool take(bool enabled) {
+    if(!enabled || !pending) return false;
+    pending=false;
+    return true;
+  }
+};
+constexpr int panelCos=65446, panelSin=3430;
+constexpr int panelUStep=-2*panelCos, panelVStep=-2*panelSin;
 inline bool nativeVisible(int x,int y) {
   if(unsigned(x)>=nativeSize || unsigned(y)>=nativeSize) return false;
   const int dx=2*x+1-nativeSize, dy=2*y+1-nativeSize;
@@ -68,11 +80,41 @@ inline bool nativeVisible(int x,int y) {
 }
 inline int panelNativeIndex(int x,int y) {
   if(unsigned(x)>=nativeSize || unsigned(y)>=nativeSize) return -1;
-  constexpr int c=65446, s=3430;
+  constexpr int c=panelCos, s=panelSin;
   const int dx=nativeSize-1-2*x, dy=nativeSize-1-2*y;
   const int u=((nativeSize<<16)+c*dx-s*dy)>>17;
   const int v=((nativeSize<<16)+s*dx+c*dy)>>17;
   return nativeVisible(u,v) ? v*nativeSize+u : -1;
+}
+// The calibrated transform is affine. Cache each row's valid span and
+// fixed-point origin so the display loop only needs additions and shifts.
+struct PanelRow {
+  int16_t first,end;
+  int32_t u,v;
+  uint16_t firstHoles,lastHoles;
+  int index(int uq,int vq) const {
+    return (vq>>17)*nativeSize+(uq>>17);
+  }
+  bool contains(int x) const {
+    if(x<first || x>=end) return false;
+    if(x-first<16 && (firstHoles & (1u<<(x-first)))) return false;
+    if(end-1-x<16 && (lastHoles & (1u<<(end-1-x)))) return false;
+    return true;
+  }
+};
+inline PanelRow panelRow(int y) {
+  int first=0, end=nativeSize;
+  while(first<end && panelNativeIndex(first,y)<0) ++first;
+  while(end>first && panelNativeIndex(end-1,y)<0) --end;
+  const int dx=nativeSize-1-2*first, dy=nativeSize-1-2*y;
+  uint16_t a=0,b=0;
+  // Rounding at the circle edge can leave isolated clipped pixels.
+  for(int i=0;i<16 && first+i<end;++i) {
+    if(panelNativeIndex(first+i,y)<0) a|=uint16_t(1u<<i);
+    if(panelNativeIndex(end-1-i,y)<0) b|=uint16_t(1u<<i);
+  }
+  return {int16_t(first),int16_t(end),(nativeSize<<16)+panelCos*dx-panelSin*dy,
+                    (nativeSize<<16)+panelSin*dx+panelCos*dy,a,b};
 }
 inline int nativeEdge(int logical) { return (logical*nativeSize+size-1)/size; }
 inline int logicalAt(int native) { return native*size/nativeSize; }
@@ -80,6 +122,19 @@ inline int stageIndex(int x,int y,bool camp) {
   if(!nativeVisible(x,y)) return -1;
   const int u=logicalAt(x), v=logicalAt(y);
   return camp ? campIndex(u,v) : legacyIndex(u,v);
+}
+struct StageRow {
+  int16_t first,end,sourceY,left,span;
+  StageRow()=default;
+  StageRow(int a,int b,int y,int l,int s):first(a),end(b),sourceY(y),left(l),span(s) {}
+};
+inline StageRow stageRow(int y,bool camp) {
+  int first=0,end=nativeSize;
+  while(first<end && stageIndex(first,y,camp)<0) ++first;
+  while(end>first && stageIndex(end-1,y,camp)<0) --end;
+  if(first==end) return {first,end,0,0,1};
+  const int half=legacyHalfWidth(logicalAt(y));
+  return {first,end,stageIndex(first,y,camp)/size,size/2-half,2*half};
 }
 inline int panelIndex(int x,int y) {
   const int p=panelNativeIndex(x,y);

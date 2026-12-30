@@ -43,6 +43,12 @@ int main() {
            crcUpdate(0xffffffffu,sample,sizeof sample));
   }
   using namespace kingGameView;
+  PresentLatch latch;
+  assert(!latch.take(false));
+  assert(latch.take(true) && !latch.take(true));
+  latch.request(); latch.request();
+  assert(!latch.take(false));
+  assert(latch.take(true) && !latch.take(true));
   assert(!visible(0,0) && visible(160,0) && visible(0,160));
   assert(!visible(-1,160) && !visible(320,160));
   assert(campIndex(160,0)==headerRow*size+160);
@@ -106,6 +112,39 @@ int main() {
   }
   assert(panelNativeIndex(100,206)%nativeSize>nativeSize/2);
   assert(panelNativeIndex(206,100)/nativeSize>nativeSize/2);
+  // Cached scanlines must reproduce the calibrated transform at every pixel.
+  for(int y=0;y<nativeSize;++y) {
+    const auto p=panelRow(y);
+    int u=p.u,v=p.v;
+    for(int x=0;x<nativeSize;++x) {
+      int index=-1;
+      if(x>=p.first && x<p.end) {
+        assert((u>>17)>=0 && (u>>17)<nativeSize && (v>>17)>=0 && (v>>17)<nativeSize);
+        if(p.contains(x)) index=p.index(u,v);
+        u+=panelUStep; v+=panelVStep;
+      }
+      assert(index==panelNativeIndex(x,y));
+    }
+    for(bool camp : {false,true}) {
+      const auto r=stageRow(y,camp);
+      int gx=0,remainder=0;
+      if(!camp && r.first<r.end) {
+        int n=(logicalAt(r.first)-r.left)*legacyWidth;
+        gx=n/r.span; remainder=n%r.span;
+      }
+      for(int x=0;x<nativeSize;++x) {
+        int index=-1;
+        if(x>=r.first && x<r.end) {
+          index=r.sourceY*size+(camp ? logicalAt(x) : gx);
+          if(!camp && x+1<r.end) {
+            remainder+=(logicalAt(x+1)-logicalAt(x))*legacyWidth;
+            while(remainder>=r.span) { remainder-=r.span; ++gx; }
+          }
+        }
+        assert(index==stageIndex(x,y,camp));
+      }
+    }
+  }
   // Every native control center is reachable through the calibrated panel.
   for(int n=1;n<=3;n++) for(int i=0;i<n;i++) {
     Rect r=action(i,n);

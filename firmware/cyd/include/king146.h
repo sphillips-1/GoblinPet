@@ -50,8 +50,20 @@ spi_device_handle_t lcd;
 uint16_t *pixels;
 #ifdef KING_GAME_146
 bool campView=false;
+kingGameView::PanelRow panelRows[kingGameView::nativeSize];
+kingGameView::StageRow stageRows[2][kingGameView::nativeSize];
+uint16_t logicalX[kingGameView::nativeSize];
+kingGameView::PresentLatch presentLatch;
+bool backgroundInvalid=true, previousCamp=false;
+inline void requestPresent() { presentLatch.request(); }
+inline void invalidateLayout() { backgroundInvalid=true; requestPresent(); }
 #endif
-constexpr int rows = 4;
+constexpr int rows =
+#ifdef KING_GAME_146
+  16;
+#else
+  4;
+#endif
 DMA_ATTR uint16_t stripe[size * rows];
 
 void send(uint8_t cmd, const void *data = nullptr, int length = 0, bool quad = false) {
@@ -85,6 +97,12 @@ void begin() {
   ESP_ERROR_CHECK(nativePixels ? ESP_OK : ESP_ERR_NO_MEM);
   Serial.printf("King framebuffers: staging=%u native=%u bytes, PSRAM free=%u\n",
     320u*320u*2u,412u*412u*2u,unsigned(ESP.getFreePsram()));
+  for(int y=0;y<kingGameView::nativeSize;++y) {
+    panelRows[y]=kingGameView::panelRow(y);
+    stageRows[0][y]=kingGameView::stageRow(y,false);
+    stageRows[1][y]=kingGameView::stageRow(y,true);
+    logicalX[y]=kingGameView::logicalAt(y);
+  }
 #else
   pixels = static_cast<uint16_t *>(canvas.createSprite(240, 240));
 #endif
@@ -148,12 +166,30 @@ void present() {
 #ifdef KING_GAME_146
   const uint32_t started=micros();
   using namespace kingGameView;
-  for(int y=0;y<nativeSize;++y) for(int x=0;x<nativeSize;++x) {
-    const int pos=y*nativeSize+x;
-    if(!nativeVisible(x,y)) { nativePixels[pos]=0; continue; }
-    const int u=logicalAt(x), v=logicalAt(y);
-    const int index=stageIndex(x,y,campView);
-    nativePixels[pos]=index>=0 ? pixels[index] : surround(u,v);
+  if(backgroundInvalid || previousCamp!=campView) {
+    for(int y=0;y<nativeSize;++y) for(int x=0;x<nativeSize;++x)
+      nativePixels[y*nativeSize+x]=nativeVisible(x,y) ? surround(logicalX[x],logicalX[y]) : 0;
+    backgroundInvalid=false;
+    previousCamp=campView;
+  }
+  for(int y=0;y<nativeSize;++y) {
+    const StageRow &r=stageRows[campView][y];
+    if(r.first==r.end) continue;
+    const uint16_t *src=pixels+r.sourceY*kingGameView::size;
+    uint16_t *dst=nativePixels+y*nativeSize;
+    if(campView) {
+      for(int x=r.first;x<r.end;++x) dst[x]=src[logicalX[x]];
+    } else {
+      int numerator=(int(logicalX[r.first])-r.left)*legacyWidth;
+      int gx=numerator/r.span, remainder=numerator%r.span;
+      for(int x=r.first;x<r.end;++x) {
+        dst[x]=src[gx];
+        if(x+1<r.end) {
+          remainder+=(int(logicalX[x+1])-int(logicalX[x]))*legacyWidth;
+          while(remainder>=r.span) { remainder-=r.span; ++gx; }
+        }
+      }
+    }
   }
   if(campView && paintControls) paintControls();
   else if(!campView) canvas.paintLabels(native);
@@ -162,21 +198,29 @@ void present() {
   const uint8_t columns[] = {0,0,1,155};
   send(0x2a, columns, 4);
   for (int y = 0; y < size; y += rows) {
-    for (int i = 0; i < rows; ++i) {
-      for (int x = 0; x < size; ++x) {
+    const int count=min(rows,size-y);
+    for (int i = 0; i < count; ++i) {
 #ifdef KING_GAME_146
-        const int index=kingGameView::panelNativeIndex(x,y+i);
-        stripe[i*size+x]=index>=0 ? nativePixels[index] : 0;
+      const auto &r=panelRows[y+i];
+      uint16_t *line=stripe+i*size;
+      memset(line,0,size*sizeof(uint16_t));
+      int u=r.u,v=r.v;
+      for(int x=r.first;x<r.end;++x,u+=kingGameView::panelUStep,v+=kingGameView::panelVStep)
+        line[x]=nativePixels[r.index(u,v)];
+      unsigned a=r.firstHoles,b=r.lastHoles;
+      while(a) { line[r.first+__builtin_ctz(a)]=0; a&=a-1; }
+      while(b) { line[r.end-1-__builtin_ctz(b)]=0; b&=b-1; }
 #else
+      for (int x = 0; x < size; ++x) {
         const int index = source(x,y+i);
         stripe[i*size+x] = index < 0 ? 0 : pixels[index];
-#endif
       }
+#endif
     }
-    int end = y + rows - 1;
+    int end = y + count - 1;
     uint8_t range[] = {uint8_t(y>>8), uint8_t(y), uint8_t(end>>8), uint8_t(end)};
     send(0x2b, range, 4);
-    send(0x2c, stripe, sizeof(stripe), true);
+    send(0x2c, stripe, count*size*sizeof(uint16_t), true);
   }
 #ifdef KING_GAME_146
   static uint32_t lastReport=0;
@@ -187,6 +231,9 @@ void present() {
   }
 #endif
 }
+#ifndef KING_GAME_146
+inline void requestPresent() { present(); }
+#endif
 
 bool read(uint16_t reg, uint8_t *data, uint8_t len) {
   Wire.beginTransmission(0x53);
