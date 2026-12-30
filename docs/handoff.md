@@ -1,5 +1,14 @@
 # Session handoff
 
+## King Circle and Tribe layouts
+
+King Circle controls and the Tribe roster now draw on the native 412-pixel
+surface with shared drawing and touch rectangles. The roster shows up to three
+entries per page with previous and next controls. Host tests cover the control
+bounds and roster pagination. Ant and Cat retain their existing layouts and
+save formats. Check both screens and roster navigation on the physical King
+after release.
+
 ## King readiness typography
 
 The King World screen now draws its labels and controls directly on the
