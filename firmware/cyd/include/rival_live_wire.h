@@ -4,7 +4,7 @@
 
 namespace rival_live {
 enum class Mode : uint8_t { Friendly = 1, Tribal, Cooperative };
-enum class Kind : uint8_t { Invite = 1, Accept, Commit, Ack, Reject, Cancel };
+enum class Kind : uint8_t { Invite = 1, Accept, Commit, Ack, Reject, Cancel, Confirm, ConfirmAck };
 struct Event {
   Kind kind = Kind::Invite;
   Mode mode = Mode::Friendly;
@@ -22,7 +22,8 @@ inline bool valid(const Event &e) {
       (e.secondPower && e.secondPower<40))) return false;
   if (e.kind == Kind::Invite || e.kind == Kind::Reject || e.kind == Kind::Cancel)
     return !e.secondPower && !e.secondDie && !e.secondSerial;
-  return (e.kind == Kind::Accept || e.kind == Kind::Commit || e.kind == Kind::Ack) &&
+  return (e.kind == Kind::Accept || e.kind == Kind::Commit || e.kind == Kind::Ack ||
+          (e.mode == Mode::Cooperative && (e.kind == Kind::Confirm || e.kind == Kind::ConfirmAck))) &&
     e.secondPower && e.secondDie >= 1 && e.secondDie <= 6 &&
     ((e.mode == Mode::Cooperative) == bool(e.secondSerial));
 }
