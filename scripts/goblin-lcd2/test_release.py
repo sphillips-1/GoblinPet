@@ -204,7 +204,7 @@ class Workflow(unittest.TestCase):
     def test_jobs_and_credential_isolation(self):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/deploy.yml").read_text()
         build = workflow.split("  build:\n", 1)[1].split("  approve:\n", 1)[0]
-        approve = workflow.split("  approve:\n", 1)[1].split("  deploy-ant:\n", 1)[0]
+        approve = workflow.split("  approve:\n", 1)[1].split("  king-canary:\n", 1)[0]
         ant = workflow.split("  deploy-ant:\n", 1)[1].split("  deploy-cat:\n", 1)[0]
         cat = workflow.split("  deploy-cat:\n", 1)[1]
         self.assertNotIn("pull_request", workflow)
@@ -213,7 +213,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("needs: build", approve)
         self.assertIn("environment: goblin-lcd2-release", approve)
         for pet, peer, job in (("ANT", "CAT", ant), ("CAT", "ANT", cat)):
-            self.assertIn("needs: [build, approve]", job)
+            self.assertIn("needs: [build, approve, king-canary]", job)
             self.assertIn("environment: goblin-lcd2-ota", job)
             self.assertIn(f"secrets.GOBLIN_{pet}_OTA_KEY", job)
             self.assertNotIn(f"GOBLIN_{peer}_", job)

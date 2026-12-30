@@ -13,7 +13,8 @@
 | Decision | Reason and consequence |
 | --- | --- |
 | Use GitHub Actions for releases | Reviewable source and deployment history. PRs target main; main builds one private release, then uses one approval and separate device jobs (draft until cutover). Follow [deployment](deployment.md) for retries; no direct SSH deployment. |
-| Keep gameplay device-side | Ant and Cat run their own game and saves. M920 is only the trusted build/OTA runner; King and Browser Camp are not release targets here. See [architecture](architecture.md). |
+| Keep gameplay device-side | Ant, Cat and King run their own game and saves. M920 is the trusted build/OTA runner. Browser Camp remains outside this repository. See [architecture](architecture.md). |
+| Use King as the canary | Promote a shared source revision to Ant or Cat only after signed King status and its private release receipt match that revision. Each LCD-2 device still needs its own build, identity and save checks. See [King canary releases](king-canary.md). |
 | Separate source and persistent/private data | A clean checkout must reproduce the build when authorized private inputs are available, without exposing game saves, private artwork, firmware images or credentials. |
 | Keep device identities and save/content compatibility stable | Do not change firmware paths, save namespaces or established identifiers without an explicit compatibility plan. Version save, content and protocol independently. |
 | Deploy pets in separate jobs, not an atomic update | Supersedes the legacy one-job workflow after cutover. Shared build and approval; each pet independently validates signed identity and safe state. Retry only the failed job using the approved bundle. |

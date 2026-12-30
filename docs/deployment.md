@@ -2,7 +2,7 @@
 
 ## Scope and release contract
 
-This is the **device-side** GoblinPet project. Ant and Cat run their own game and saves. The M920 is only a **trusted build/deployment runner**, not a game server.
+This is the **device-side** GoblinPet project. Ant, Cat and King run their own game and saves. The M920 is only a **trusted build/deployment runner**, not a game server. King uses the separate Waveshare 1.46 target and is the canary for shared game releases. See the [King release runbook](king-canary.md).
 
 Healthy active gameplay remains eligible for authenticated application OTA.
 The firmware checkpoints legacy phases or training before accepting image data.
@@ -13,9 +13,9 @@ checkpoint format versions.
 
 - **Trunk based:** PRs target `main`; every push to main queues a shared private build. Manual workflow dispatch can select both, Ant or Cat, never an arbitrary SHA or external source checkout.
 - **One release approval:** by default, a main push builds only. An authorized maintainer selects `main` in Actions, checks `approve_release`, and runs the workflow; the already validated same-SHA bundle is reused. On plans supporting required reviewers for private repositories, opt into the native single approval gate below to queue approval automatically after every main build.
-- After approval, `Deploy Ant` and `Deploy Cat` have the same prerequisites and no dependency on one another. With one M920 runner they queue serially; additional identically labelled trusted runners with shared private storage can run them simultaneously.
+- After approval, a read-only King canary check requires a fresh signed King status for the exact source revision. `Deploy Ant` and `Deploy Cat` then have the same prerequisites and no dependency on one another. With one M920 runner they queue serially; additional identically labelled trusted runners with shared private storage can run them simultaneously.
 - Each job receives only its own device credentials and independently authenticates identity, valid game telemetry (any activity), healthy saves/OTA and LAN MAC before upload. One failure never cancels the other. Retry only the failed job with its original approved image.
-- No canary rollout, automatic rollback, running-image attestation or atomic pair update is implemented. Private artwork, firmware, credentials and receipts remain on the M920; never upload them to GitHub artifacts.
+- King validates the shared game revision. LCD-2 builds and per-device checks remain required. Automatic rollback, LCD-2 running-image attestation and atomic pair updates are not implemented. Private artwork, firmware, credentials and receipts remain on the M920; never upload them to GitHub artifacts.
 - [PR #12](https://github.com/sphillips-1/GoblinPet/pull/12) merged at `a48b79d77bf4fbc57ac8b1bc88ed6f6d1ff578f8`. The first main run built both images and skipped approval and device jobs. Both environments now have exact main branch rules, and repository release mode is `manual`. See the [cutover evidence](epic-0-deployment-verification.md).
 
 ## One-time migration setup (manual repository/account configuration)
@@ -59,11 +59,12 @@ No approval tokens or OTA secrets are passed through job outputs, cache, Docker 
 
 `ci.yml` runs the no-secrets host test suite on GitHub-hosted runners. It does **not** receive or recreate the licensed private build bundle. A passing PR check is **not** evidence that full embedded firmware compiled.
 
-The release workflow has four named jobs:
+The release workflow has five named jobs:
 
 1. **Build and validate both images:** `run.sh build` checks exact main, runs deployment tests, archives the triggering commit, and compiles/validates both LCD-2 images through the existing isolated Docker builder. No OTA credentials or device access. If a valid immutable bundle for this SHA already exists, reuse it; an invalid existing bundle fails instead of silently replacing it.
 2. **Approve release once:** accepts only explicit approved manual dispatch or recorded native environment review, verifies current main, and outputs the approved SHA and manifest fingerprint. No private inputs or device credentials on the hosted gate runner.
-3. **Deploy Ant** and **Deploy Cat:** both depend on build and approval only. Each invokes `run.sh deploy` with its own target, validates the selected image and frozen shared uploader/console against the approved manifest fingerprint, verifies current main and performs existing signed activity/identity/save/art checks, app-only upload, signed reboot and preservation verification. The other device is never contacted. A freshness check also runs immediately before upload. A newer push after an upload begins cannot safely retract that in-flight OTA.
+3. **Verify King canary:** checks the signed live King status and its private release receipt for the approved source revision. This job does not upload firmware. Configure the separate `goblin-king-ota` environment and install the King revision using the [King release workflow](king-canary.md) before approving LCD-2 promotion.
+4. **Deploy Ant** and **Deploy Cat:** both depend on build, approval and the King canary check. Each invokes `run.sh deploy` with its own target, validates the selected image and frozen shared uploader/console against the approved manifest fingerprint, verifies current main and performs existing signed activity/identity/save/art checks, app-only upload, signed reboot and preservation verification. The other device is never contacted. A freshness check also runs immediately before upload. A newer push after an upload begins cannot safely retract that in-flight OTA.
 
 In Actions, use **Re-run failed jobs** or **Re-run job** from the failed device's job to retry that device alone. Successful build/approval are reused. The retry will fail closed if main changed, approval output is missing, or the original bundle is expired, removed or corrupted; it never rebuilds, silently uses a different artifact, or changes the successful peer. If you deliberately want a new release, select the current main and explicit target using the normal approved workflow. No arbitrary older SHA deployment. A retry of an upload that succeeded but lacked reboot verification may re-upload because running-image identity is not yet attested; it still requires fresh full preflight.
 

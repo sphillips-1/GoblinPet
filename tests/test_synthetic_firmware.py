@@ -26,6 +26,9 @@ class FixtureTests(unittest.TestCase):
             self.assertIn("#error Synthetic fixtures are forbidden in production",
                           (include / "camp_tiny_rpg_art.h").read_text())
             self.assertIn("-D GOBLIN_SYNTHETIC_BUILD", (project / "platformio.ini").read_text())
+            king = (project / "platformio.ini").read_text().split("[env:camp-king-game-146]")[1]
+            self.assertIn("-D GOBLIN_SYNTHETIC_BUILD", king)
+            self.assertIn("-D KING_GAME_146", king)
             self.assertEqual((project / "camp_backdrop.rgb565").stat().st_size, 57600)
             leaders, walks = runpy.run_path(str(project / "animation_pack.py"))["stills"]()
             self.assertEqual(len(leaders), 30 * (37 * 29 + 62 * 48))

@@ -1,12 +1,12 @@
 # GoblinPet Agent Guide
 
-This repository manages Goblin Village firmware for the Waveshare LCD-2 Ant and Cat. Follow the development rules in the Homelab M920Q project, adapted to this device-only repository.
+This repository manages Goblin Village firmware for the Waveshare LCD-2 Ant and Cat and the separate Waveshare King 1.46 canary. Follow the development rules in the Homelab M920Q project, adapted to this device-only repository.
 
 ## Source of truth
 
 Treat this repository as the authoritative source for Cat/Ant firmware, build configuration and deployment logic. Follow the existing layout and build targets (`camp-s3-ant` and `camp-s3-cat`). Read [architecture](docs/architecture.md), [deployment](docs/deployment.md), and the relevant firmware and tests before implementation. Historical Goblin Camp design documents are in [legacy-goblin-camp](docs/legacy-goblin-camp/); they are not an active server architecture.
 
-Keep King, the original Guition CYDs, and browser Goblin Camp outside this repository's release scope. Do not change or reinstate browser or server gameplay from this repository. Preserve existing firmware paths, device identities, save keys and stable content IDs; version save, content and protocol formats independently.
+The Waveshare King 1.46 has a separate game target and release workflow here. Use King as the canary for shared game releases before promoting the same source revision to Ant or Cat. King does not validate LCD-2 hardware. Keep the original Guition CYDs and browser Goblin Camp outside this repository's release scope. Do not change or reinstate browser or server gameplay from this repository. Preserve existing firmware paths, device identities, save keys and stable content IDs; version save, content and protocol formats independently.
 
 ## Storage boundary
 

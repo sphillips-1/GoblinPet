@@ -28,7 +28,9 @@ inline void bindAnimation() {
 #else
   auto leader=cache.ant;
 #endif
+#ifndef KING_GAME_146
   for (int i=0;i<15;i++) petArt[i]=leader ? leader+i*petArtWidth*petArtHeight : still;
+#endif
   for (int i=0;i<18;i++) {
     const auto &w=cache.walk[i];
     clearing::clips[i]={w.frames ? reinterpret_cast<const uint16_t (*)[1368]>(w.pixels) : stillScout,

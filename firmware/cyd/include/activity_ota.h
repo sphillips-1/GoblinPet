@@ -53,7 +53,7 @@ inline void encode(uint8_t *p, const tribe::Save &game, const danger::Event &eve
 }
 inline bool checkpoint(Store &store, const tribe::Save &game, const danger::Event &event,
                        uint32_t now, uint32_t started, uint32_t phaseAt, uint64_t utc=0) {
-  if ((game.leader != 1 && game.leader != 2) || !game.valid(game.leader) || !event.valid(game)) return false;
+  if ((game.leader != 1 && game.leader != 2 && game.leader != 3) || !game.valid(game.leader) || !event.valid(game)) return false;
   if (!timed(game,event)) return true;
   Elapsed elapsed=capture(game,event,now,started,phaseAt); elapsed.utc=utc;
   uint8_t record[size]; encode(record, game, event, elapsed);

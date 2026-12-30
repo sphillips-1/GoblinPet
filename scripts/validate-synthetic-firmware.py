@@ -1,4 +1,4 @@
-"""Compile Ant/Cat with generated geometry only. Never produces release images."""
+"""Compile Ant, Cat and King with generated geometry only. Never produces release images."""
 import argparse
 import os
 from pathlib import Path
@@ -51,10 +51,12 @@ def write_fixtures(project):
         (project / name).write_bytes(bytes(120 * 240 * 2))
     ini = project / "platformio.ini"
     config = ini.read_text(encoding="utf-8")
-    if config.count("  -D LOCAL_CAMP") != 1:
+    if config.count("  -D LOCAL_CAMP") != 2:
         raise RuntimeError("Unexpected build profile")
-    ini.write_text(config.replace("  -D LOCAL_CAMP", "  -D GOBLIN_SYNTHETIC_BUILD\n  -D LOCAL_CAMP"),
-                   encoding="utf-8")
+    if config.count("  -D KING_GAME_146") != 1:
+        raise RuntimeError("Unexpected King build profile")
+    config = config.replace("  -D LOCAL_CAMP", "  -D GOBLIN_SYNTHETIC_BUILD\n  -D LOCAL_CAMP")
+    ini.write_text(config, encoding="utf-8")
 
 
 def main():
@@ -88,7 +90,7 @@ def main():
                 import json
                 if json.loads((library / "library.json").read_text(encoding="utf-8"))["version"] != version:
                     raise RuntimeError("Unexpected public library version: " + name)
-                for target in ("camp-s3-ant", "camp-s3-cat"):
+                for target in ("camp-s3-ant", "camp-s3-cat", "camp-king-game-146"):
                     shutil.copytree(library, project / ".pio/libdeps" / target / name)
         env = os.environ.copy()
         env["PLATFORMIO_CORE_DIR"] = str(args.core_dir.resolve() if args.core_dir else stage / "pio-core")
@@ -96,7 +98,7 @@ def main():
         env.pop("PLATFORMIO_BUILD_DIR", None)
         print("Synthetic compilation only. Images are discarded after validation.", flush=True)
         subprocess.run([sys.executable, "-m", "platformio", "run", "-d", str(project),
-                        "-e", "camp-s3-ant", "-e", "camp-s3-cat"], env=env, check=True)
+                        "-e", "camp-s3-ant", "-e", "camp-s3-cat", "-e", "camp-king-game-146"], env=env, check=True)
 
 
 if __name__ == "__main__":

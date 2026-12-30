@@ -22,5 +22,5 @@ jobs:
         run: python -m pip install platformio==6.1.19
       - name: Test synthetic fixture generation
         run: python -B -m unittest discover -s tests -p test_synthetic_firmware.py
-      - name: Compile both targets with synthetic fixtures
+      - name: Compile Ant, Cat and King with synthetic fixtures
         run: python scripts/validate-synthetic-firmware.py

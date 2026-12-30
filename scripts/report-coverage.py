@@ -13,6 +13,7 @@ import sys
 
 PYTHON_GROUPS = {
     "Deployment Python": (85, 65, ("scripts/goblin-lcd2/deploy.py", "scripts/goblin-lcd2/release.py")),
+    "King deployment Python": (85, 65, ("scripts/goblin-king/management.py", "scripts/goblin-king/ota.py", "scripts/goblin-king/release.py")),
     "Console Python": (80, 75, ("firmware/cyd/lcd_console.py", "firmware/cyd/art_pack.py")),
 }
 PYTHON_FILE_MIN = 80
@@ -23,7 +24,7 @@ CPP_PREFIX = "firmware/cyd/include/"
 # an artificially high aggregate. Any additional instrumented headers also count.
 CPP_REQUIRED = tuple(CPP_PREFIX + name + ".h" for name in (
     "activity_ota", "anim5_projectiles", "art_animation", "art_pack", "camp_care", "camp_danger", "camp_life",
-    "camp_motion", "chieftain_activation", "chieftain_combat", "chieftain_equipment", "chieftain_growth", "chieftain_training", "clearing", "combat_foreground", "encounter_packs", "game_identity", "inner_circle", "inner_circle_archetypes", "inner_circle_camp", "inner_circle_panel", "pixel_ui", "lift", "living_world", "patrol_policy", "living_encounters", "living_defense", "living_legendary", "local_tribe", "nearby", "radio_wire", "rival_challenge", "rival_coop", "rival_discovery", "rival_envelope", "rival_handshake", "rival_hkdf", "rival_live", "rival_live_wire", "rival_projection", "rival_rally", "rival_revision", "rival_runtime_policy", "rival_session", "rival_snapshot", "save_migration", "tribal_combat", "warband", "warband_recruitment", "wilderness",
+    "camp_motion", "chieftain_activation", "chieftain_combat", "chieftain_equipment", "chieftain_growth", "chieftain_training", "clearing", "combat_foreground", "encounter_packs", "game_identity", "king_game_view", "inner_circle", "inner_circle_archetypes", "inner_circle_camp", "inner_circle_panel", "pixel_ui", "lift", "living_world", "patrol_policy", "living_encounters", "living_defense", "living_legendary", "local_tribe", "nearby", "radio_wire", "rival_challenge", "rival_coop", "rival_discovery", "rival_envelope", "rival_handshake", "rival_hkdf", "rival_live", "rival_live_wire", "rival_projection", "rival_rally", "rival_revision", "rival_runtime_policy", "rival_session", "rival_snapshot", "save_migration", "tribal_combat", "warband", "warband_recruitment", "wilderness",
 ))
 
 
@@ -70,10 +71,10 @@ def build_report(root, python_json, gcov_dir):
 
     for group, (line_min, branch_min, required_names) in PYTHON_GROUPS.items():
         names = required_names
-        if group == "Deployment Python":
+        if group in ("Deployment Python", "King deployment Python"):
             # Every new production .py file in the deployment subtree is in
             # scope, including unimported modules. Tests are never counted.
-            deployment = root / "scripts/goblin-lcd2"
+            deployment = root / ("scripts/goblin-lcd2" if group == "Deployment Python" else "scripts/goblin-king")
             extra = sorted(p.relative_to(root).as_posix() for p in deployment.rglob("*.py")
                            if not p.name.startswith("test_") and p.relative_to(root).as_posix() not in names)
             names = (*names, *extra)

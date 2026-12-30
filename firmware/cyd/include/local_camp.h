@@ -139,7 +139,7 @@ bool commit(Save candidate) {
 }
 
 bool begin() {
-  const char *name = campSeat == 1 ? "tribe-ant" : "tribe-cat";
+  const char *name = campSeat == 3 ? "tribe-king" : campSeat == 1 ? "tribe-ant" : "tribe-cat";
   if (!archiveStorage.begin(name) || !storage.begin(name)) return false;
   saveMode = activation.inspect(campSeat);
   if (saveMode == chief_activation::Mode::Blocked) return false;
@@ -644,7 +644,7 @@ void updateDanger(){
 
 void describe(Player &p, unsigned seconds) {
   p.revision = game.revision;
-  strlcpy(p.name, campSeat == 1 ? "Pipmere" : "Iriwick", sizeof(p.name));
+  strlcpy(p.name, campSeat == 3 ? "Rowanvale" : campSeat == 1 ? "Pipmere" : "Iriwick", sizeof(p.name));
   if (worldView()) {
     if (activation.training.encounter().phase==living_encounters::Phase::Pending)
       p.options[p.count++]=Option{"worldack","Acknowledge"};
@@ -805,7 +805,9 @@ void describe(Player &p, unsigned seconds) {
       }
       strlcpy(p.lines, lines.c_str(), sizeof(p.lines));
       p.options[p.count++] = Option{"back", "Back"};
+      #ifndef KING_GAME_146
       if (legacy()) p.options[p.count++] = Option{"near","Nearby"};
+#endif
       if (canActivate()) p.options[p.count++] = Option{"chief","Chief"};
       return;
     }

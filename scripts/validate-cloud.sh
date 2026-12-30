@@ -16,18 +16,21 @@ export PYTHONPYCACHEPREFIX="$tmp/pycache"
 python3 -m compileall -q firmware/cyd scripts/goblin-lcd2
 python3 -B scripts/test_coverage_gate.py
 python3 -B -m unittest discover -s tests -p 'test_rival_enroll.py'
+python3 -B -m unittest discover -s tests -p 'test_king_canary_workflow.py'
 if [[ -n $coverage_dir ]]; then
   command -v gcov >/dev/null || { echo 'Missing gcov' >&2; exit 1; }
   python3 -m coverage --version
   # Report the deployment subtree plus the two supported console modules.
   # The gate requires each production deployment module, never tests/mocks.
   export COVERAGE_FILE="$tmp/python.coverage"
-  python3 -m coverage run --branch --source=scripts/goblin-lcd2,firmware/cyd -m unittest discover -s scripts/goblin-lcd2 -p 'test_*.py'
-  python3 -m coverage run --append --branch --source=scripts/goblin-lcd2,firmware/cyd -m unittest discover -s tests -p 'test_lcd_console.py'
-  python3 -m coverage json --include='scripts/goblin-lcd2/*,firmware/cyd/lcd_console.py,firmware/cyd/art_pack.py' --omit='*/test_*.py' -o "$tmp/python.json"
+  python3 -m coverage run --branch --source=scripts/goblin-lcd2,scripts/goblin-king,firmware/cyd -m unittest discover -s scripts/goblin-lcd2 -p 'test_*.py'
+  python3 -m coverage run --append --branch --source=scripts/goblin-lcd2,scripts/goblin-king,firmware/cyd -m unittest discover -s scripts/goblin-king -p 'test_*.py'
+  python3 -m coverage run --append --branch --source=scripts/goblin-lcd2,scripts/goblin-king,firmware/cyd -m unittest discover -s tests -p 'test_lcd_console.py'
+  python3 -m coverage json --include='scripts/goblin-lcd2/*,scripts/goblin-king/*,firmware/cyd/lcd_console.py,firmware/cyd/art_pack.py' --omit='*/test_*.py' -o "$tmp/python.json"
   cpp_flags=(-O0 --coverage -fkeep-inline-functions)
 else
   python3 -B -m unittest discover -s scripts/goblin-lcd2 -p 'test_*.py'
+  python3 -B -m unittest discover -s scripts/goblin-king -p 'test_*.py'
   python3 -B -m unittest discover -s tests -p 'test_lcd_console.py'
   cpp_flags=()
 fi
@@ -38,7 +41,7 @@ if grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lc
 fi
 # Explicit public test list; the animation tests needing private assets remain
 # in the private build audit rather than silently passing against missing art.
-for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_equipment chieftain_growth chieftain_training combat_foreground encounter_packs game_identity inner_circle inner_circle_archetypes inner_circle_camp inner_circle_combat inner_circle_panel inner_circle_training lift living_world patrol_policy living_encounters living_defense living_legendary living_session living_balance local_tribe nearby radio_wire rival_challenge rival_coop rival_discovery rival_envelope rival_handshake rival_hkdf rival_live rival_live_wire rival_projection rival_rally rival_rally_session rival_revision rival_runtime_policy rival_session rival_snapshot save_migration tribal_combat tribal_session warband wilderness; do
+for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_equipment chieftain_growth chieftain_training combat_foreground encounter_packs game_identity king_game inner_circle inner_circle_archetypes inner_circle_camp inner_circle_combat inner_circle_panel inner_circle_training lift living_world patrol_policy living_encounters living_defense living_legendary living_session living_balance local_tribe nearby radio_wire rival_challenge rival_coop rival_discovery rival_envelope rival_handshake rival_hkdf rival_live rival_live_wire rival_projection rival_rally rival_rally_session rival_revision rival_runtime_policy rival_session rival_snapshot save_migration tribal_combat tribal_session warband wilderness; do
   g++ -std=c++17 "${cpp_flags[@]}" -I firmware/cyd/include "tests/${name}_test.cpp" -o "$tmp/$name"
   "$tmp/$name"
   echo "PASS: $name"

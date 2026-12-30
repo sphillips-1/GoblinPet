@@ -1,6 +1,6 @@
 # GoblinPet architecture
 
-**Active architecture:** two Waveshare LCD-2 ESP32-S3 devices, Ant and Cat. Each runs the complete Goblin Village game, display rendering and persistent tribe saves locally. Networking supports OTA maintenance and nearby/device networking, not a central game server.
+**Active architecture:** Waveshare LCD-2 ESP32-S3 devices Ant and Cat, plus the separate Waveshare ESP32-S3 Touch LCD 1.46 King. Each runs the game and saves locally. King has a round SPD2010 QSPI display, a separate build profile and its own save namespace. Networking supports OTA maintenance and nearby/device networking, not a central game server. The King is the canary for shared game source revisions. Its signed status and private release receipt are checked before LCD-2 promotion, and Ant and Cat retain their own hardware-specific validation. See [King canary releases](king-canary.md).
 
 The original Raspberry Pi Goblin Camp host and dashboard design was retired. Its specification and planning history are preserved under `docs/legacy-goblin-camp/` for reference **only**. Code in `firmware/cyd/` and the shipped Cat/Ant device behavior are the source of truth.
 
