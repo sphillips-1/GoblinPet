@@ -9,8 +9,9 @@ using A=inner_circle::Archetype;
 using C=rival_coop::Phase;
 struct Memory : Store {
   std::map<std::string,Bytes> data;
-  bool fail=false;
+  bool fail=false, breakReadback=false, failNextRead=false;
   Read read(const char *k,uint8_t *p,size_t cap,size_t &n) override {
+    if (failNextRead) { failNextRead=false; return Read::Error; }
     auto it=data.find(k);
     if (it==data.end()) return Read::Missing;
     n=it->second.size();
@@ -19,7 +20,9 @@ struct Memory : Store {
   }
   bool write(const char *k,const uint8_t *p,size_t n) override {
     if (fail) return false;
-    data[k]={p,p+n}; return true;
+    data[k]={p,p+n};
+    if (breakReadback) { breakReadback=false; failNextRead=true; }
+    return true;
   }
 };
 void prepare(Memory &m) {
@@ -107,4 +110,27 @@ int main() {
   assert(accept.markCoopAcknowledged(91,123,1,7)==Outcome::Saved);
   assert(accept.endRivalRally(91,300,1300)==Outcome::Saved);
   assert(!accept.legendRecords().wins[2]);
+
+  // Either side of a failed write/readback can reboot safely. A committed
+  // settlement must never pay again even when its readback failed.
+  for (unsigned fault=0;fault<2;++fault) {
+    Memory interrupted; prepare(interrupted);
+    Session before(interrupted); assert(before.open(1,true,0,1000));
+    auto legend=living_legendary::catalog(0).enemy;
+    assert(before.prepareCoopAccept(92,123,8,legend,100,3,true,100,3,0,1000)==Outcome::Saved);
+    assert(before.bindCoop(92,123,1,8,legend,100,3,0,true)==Outcome::Saved);
+    if (fault) interrupted.breakReadback=true;
+    else interrupted.fail=true;
+    assert(before.checkpoint(120,1120,false,true)==Outcome::StorageError);
+    assert(!before.ready());
+    interrupted.fail=false;
+    Session recovered(interrupted); assert(recovered.open(1,true,0,9000));
+    if (recovered.rivalCoop().phase==C::Fighting)
+      assert(recovered.checkpoint(120,9120,false,true)==Outcome::Completed);
+    assert(recovered.rivalCoop().phase==C::Complete);
+    assert(recovered.legendRecords().wins[0]==1);
+    auto earned=recovered.leaderPractice(0);
+    assert(recovered.checkpoint(200,9200,false,true)==Outcome::Rejected);
+    assert(recovered.leaderPractice(0)==earned && recovered.legendRecords().wins[0]==1);
+  }
 }
