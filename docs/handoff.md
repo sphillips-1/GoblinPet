@@ -1,5 +1,16 @@
 # Session handoff
 
+## King saved-training startup investigation
+
+The King can show “Opening saved training...” while it waits up to 15 seconds
+for a trusted clock before opening the saved training session. A persistent
+screen can indicate a hang or reboot during recovery. King-only builds now
+provide a 32 KiB Arduino loop stack and log recovery entry, completion or
+failure, elapsed time and stack high-water mark over USB serial. Save keys and
+formats remain unchanged. Stack exhaustion is a hypothesis pending hardware
+logs. No device has been flashed. Verify the King build and collect serial
+output if the symptom persists after a canary release.
+
 ## King refresh performance
 
 King now coalesces pending drawing, caches calibrated scanline mappings and

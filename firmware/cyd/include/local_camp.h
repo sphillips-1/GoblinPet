@@ -694,9 +694,22 @@ void checkpointLegacyActivity() {
 bool openChief(bool requested, uint64_t mono, uint64_t utc) {
   // Until successful Active publication, never return to legacy writes.
   openingChief = false;
+#ifdef KING_GAME_146
+  const uint32_t recoveryStarted=millis();
+  Serial.printf("King training recovery start: stack free=%u\n",
+                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
   if (!activation.open(campSeat, requested, mono, utc)) {
+#ifdef KING_GAME_146
+    Serial.printf("King training recovery failed after %u ms, stack free=%u\n",
+                  unsigned(millis()-recoveryStarted), unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
     saveMode = chief_activation::Mode::Blocked; blocked = true; lastSecond = UINT32_MAX; return false;
   }
+#ifdef KING_GAME_146
+  Serial.printf("King training recovery complete after %u ms, stack free=%u\n",
+                unsigned(millis()-recoveryStarted), unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
   saveMode = chief_activation::Mode::Active;
   game.gold = 0; // display-only projection; original banks remain untouched.
   merchant = Merchant{};

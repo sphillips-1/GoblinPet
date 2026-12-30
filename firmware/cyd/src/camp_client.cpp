@@ -7,6 +7,12 @@
 #include <WiFiManager.h>
 #include <atomic>
 
+#ifdef KING_GAME_146
+// Save recovery runs synchronously on the Arduino loop task and can nest
+// NVS, migration and training validation calls. Leave headroom for recovery.
+SET_LOOP_TASK_STACK_SIZE(32768);
+#endif
+
 #if defined(KING_GAME_146)
 #include <Wire.h>
 #include <SD.h> // Shared scene types.
