@@ -27,12 +27,27 @@ Three interceptions, defenses or tribal wins unlock their respective legends.
 The deterministic balance regression exercises 100,000 encounters and the
 zero/full Readiness boundaries.
 
+## Validation evidence
+
+[PR #41](https://github.com/sphillips-1/GoblinPet/pull/41) integrated the
+runtime and GVCX v10 migration. [Host checks](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614828)
+and [synthetic Ant/Cat builds](https://github.com/sphillips-1/GoblinPet/actions/runs/52642614768)
+passed. The [private main build](https://github.com/sphillips-1/GoblinPet/actions/runs/52642981204)
+produced both firmware images with approval and deployment skipped.
+
+The 100,000-event simulation produced 60,168 hostile events, 39,832 friendly
+events and 5,004 legendary events. Mean event interval was 4,501 seconds.
+Local private-art previews were rendered and inspected for both targets.
+Physical display, touch, power-loss and save recovery remain unverified.
+Observe whether players understand the alert, can find the defense controls
+and recognize friendly rewards and trophies during hands-on playtesting.
+
 Physical acceptance remains open. Check touch targets, artwork and animation,
 alert behavior on battery and estimated charging, power loss, NVS wear and
 capacity, restart, reinforcement timing and trophies on both boards after a
 separately authorized signed release. The board has no VBUS input, so charging
 behavior uses the existing battery-voltage estimate. Child-friendly playtest
-feedback and private-art visual review remain pending.
+feedback remains pending.
 
 Implement the [approved design](tribal-redesign.md#epic-4--a-living-world) for standalone Waveshare Ant and Cat. Epic 3 supplies collective warbands and tribal combat. King, browser Camp and multiplayer remain outside this scope.
 
