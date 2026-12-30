@@ -58,6 +58,9 @@ for profile in standard king; do
   "$tmp/sleep-$profile"
   echo "PASS: sleep policy ($profile)"
 done
+g++ -std=c++17 -I tests/fixtures/king-sprite -I firmware/cyd/include tests/king_sprite_transaction_test.cpp -o "$tmp/king-sprite-transactions"
+"$tmp/king-sprite-transactions"
+echo 'PASS: King sprite transactions'
 # Pure scanline renderers use synthetic fixtures outside the host-logic
 # metric, as below. Instrumenting them also counts their display-only art
 # dependencies. Gameplay logic remains measured by the tests above.
