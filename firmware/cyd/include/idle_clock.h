@@ -1,4 +1,5 @@
 #pragma once
+#include "sleep_policy.h"
 
 namespace idleClock {
 // LCD-2 exposes VBAT through 200k and 100k resistors on GPIO5, with no VBUS
@@ -63,6 +64,7 @@ void digit(int x, int n) {
 }
 
 bool update(uint32_t now, bool sleeping, bool busy = false) {
+  if (!sleepPolicy::automatic) return false;
   auto &charge=chargeEstimate();
 #ifndef KING_GAME_146
   static uint32_t sampled, sum;

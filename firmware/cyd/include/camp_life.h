@@ -1,5 +1,6 @@
 #pragma once
 #include <time.h>
+#include "sleep_policy.h"
 namespace life {
 enum Activity { Sleep, Wake, Eat, Work, Rest, Wander, Chat, Play, Trick, Seasonal, Inspect };
 const char *verbs[]={"Sleeping","Waking","Eating","Working","Relaxing","Exploring","Chatting","Playing","Pranking","Foraging","Investigating"};
@@ -43,12 +44,12 @@ constexpr bool bedtime(int h){return h>=20 || h<8;}
 static_assert(!bedtime(19) && bedtime(20) && bedtime(23) && bedtime(0) &&
               bedtime(7) && !bedtime(8), "Local sleep hours");
 Activity routine(int slot){
-  if(bedtime(hour))return Sleep;
-  if(hour==8)return Wake;
+  if(sleepPolicy::routine(bedtime(hour),slot))return Sleep;
+  if(sleepPolicy::routine(hour==8,slot))return Wake;
   int h=(hour+slot%3+23)%24;
   if(h==7||h==12||h==18)return Eat;
   if(focus>=0)return Inspect;
-  if(h>=20)return Rest;
+  if(sleepPolicy::routine(h>=20,slot))return Rest;
   unsigned roll=mix(seed+slot*991+frame/64)%10;
   if(h<12 && roll<7)return Work;
   if(roll<3)return Wander;

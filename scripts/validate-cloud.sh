@@ -46,6 +46,13 @@ for name in activity_ota anim5_projectiles art_animation_public art_pack camp_ca
   "$tmp/$name"
   echo "PASS: $name"
 done
+for profile in standard king; do
+  flags=()
+  if [[ $profile == king ]]; then flags=(-DKING_GAME_146); fi
+  g++ -std=c++17 "${cpp_flags[@]}" "${flags[@]}" -I firmware/cyd/include tests/king_sleep_policy_test.cpp -o "$tmp/sleep-$profile"
+  "$tmp/sleep-$profile"
+  echo "PASS: sleep policy ($profile)"
+done
 # Pure scanline renderers use synthetic fixtures outside the host-logic
 # metric, as below. Instrumenting them also counts their display-only art
 # dependencies. Gameplay logic remains measured by the tests above.

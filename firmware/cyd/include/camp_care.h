@@ -63,6 +63,9 @@ struct Friend {
   uint32_t since=0;
   bool favoriteSoup(int slot,int seat) const { return (slot+seat)%2; }
   void react(Event e,uint32_t now,int slot,int seat){
+#ifdef KING_GAME_146
+    if(slot==0 && e==Nap)return;
+#endif
     event=e;
     since=now;
     if(e==Pet || e==Berry || e==Soup || e==Nap || e==Dizzy || e==Drop){
