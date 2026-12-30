@@ -4,8 +4,7 @@
 #include "king_game_view.h"
 #endif
 
-// Keep the round King UI in its original coordinates. TFT_eSPI only draws
-// into the PSRAM sprite. The physical display uses a separate QSPI bus.
+// TFT_eSPI draws into PSRAM. The SPD2010 uses a separate QSPI bus.
 namespace king146 {
 constexpr int powerKey = 6;
 constexpr int systemEnable = 7;
@@ -41,6 +40,9 @@ TFT_eSPI fonts;
 TFT_eSprite canvas(&fonts);
 spi_device_handle_t lcd;
 uint16_t *pixels;
+#ifdef KING_GAME_146
+bool campView=false;
+#endif
 constexpr int rows = 4;
 DMA_ATTR uint16_t stripe[size * rows];
 
@@ -70,7 +72,7 @@ void begin() {
   expander(1, 0xff);
   delay(150);
 #ifdef KING_GAME_146
-  pixels = static_cast<uint16_t *>(canvas.createSprite(320, 240));
+  pixels = static_cast<uint16_t *>(canvas.createSprite(320, 320));
 #else
   pixels = static_cast<uint16_t *>(canvas.createSprite(240, 240));
 #endif
@@ -107,8 +109,7 @@ void begin() {
   }
 }
 
-// Panel is mounted ~3 degrees clockwise. Inverse sample the corrected
-// image for both display and touch, retaining the upright 180 degree flip.
+// The usage monitor retains its original 240-pixel coordinate system.
 inline int source(int x, int y) {
   // Twice the pixel-center offset. Fold scaling into the coefficients
   // (32768 * 240 / 412 times cos and sin of 3 degrees).
@@ -121,17 +122,33 @@ inline int source(int x, int y) {
   return v*240 + u;
 }
 
+#ifdef KING_GAME_146
+uint16_t surround(int x,int y) {
+  const int dx=2*x+1-320, dy=2*y+1-320;
+  const int r=dx*dx+dy*dy;
+  const bool mark=(abs(dx)<3 || abs(dy)<3 ||
+    abs(abs(dx)-abs(dy))<3) && r>282*282 && r<298*298;
+  const uint16_t color=mark ? 0xad85 : r>304*304 ? 0x51c3 : 0x18c5;
+  return __builtin_bswap16(color);
+}
+#endif
 void present() {
   const uint8_t columns[] = {0,0,1,155};
   send(0x2a, columns, 4);
   for (int y = 0; y < size; y += rows) {
     for (int i = 0; i < rows; ++i) {
       for (int x = 0; x < size; ++x) {
-        int index = source(x,y+i);
 #ifdef KING_GAME_146
-        if (index >= 0) index = kingGameView::index(index % 240, index / 240);
-#endif
+        const int point=kingGameView::panelIndex(x,y+i);
+        const int index=point<0 ? -1 : campView ?
+          kingGameView::campIndex(point%320,point/320) :
+          kingGameView::legacyIndex(point%320,point/320);
+        stripe[i*size+x]=index>=0 ? pixels[index] :
+          point>=0 ? surround(point%320,point/320) : 0;
+#else
+        const int index = source(x,y+i);
         stripe[i*size+x] = index < 0 ? 0 : pixels[index];
+#endif
       }
     }
     int end = y + rows - 1;
@@ -177,15 +194,15 @@ bool touch(int &x, int &y) {
           int px = packet[5] | (packet[7] & 0xf0) << 4;
           int py = packet[6] | (packet[7] & 15) << 8;
           if (px < size && py < size) {
-            int index = source(px,py);
 #ifdef KING_GAME_146
-            if (index >= 0) index = kingGameView::index(index % 240, index / 240);
+            const int index = kingGameView::panelIndex(px,py);
             if (index >= 0) {
               lastX = index % 320;
               lastY = index / 320;
               at = millis();
             }
 #else
+            const int index = source(px,py);
             if (index >= 0) {
               lastX = index % 240;
               lastY = index / 240;
