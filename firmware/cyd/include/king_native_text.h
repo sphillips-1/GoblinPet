@@ -34,6 +34,10 @@ class KingStage : public TFT_eSprite {
   }
 public:
   explicit KingStage(TFT_eSPI *parent):TFT_eSprite(parent) {}
+  // Drawing targets RAM. The inherited TFT_eSPI methods start physical SPI
+  // transactions, which the King display driver does not initialize.
+  void startWrite() {}
+  void endWrite() {}
   void beginLabels() { count=0; capture=true; }
   void setTextColor(uint16_t fg) { ink=fg; TFT_eSprite::setTextColor(fg); }
   void setTextColor(uint16_t fg,uint16_t bg) {

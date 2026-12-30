@@ -1,5 +1,15 @@
 # Session handoff
 
+## King World menu crash
+
+USB serial captured a StoreProhibited panic on the deployed King image.
+The backtrace resolves to TFT_eSPI::startWrite in drawCirclePanel. Matching
+instruction bytes in the deployed image and local diagnostic build confirm
+the failing location. KingStage now suppresses physical SPI transaction calls
+for its RAM sprite. Shared LCD-2 rendering remains unchanged. Recovery logged
+17 ms with over 28 KiB of loop stack available. Physical World navigation
+still needs acceptance after the corrected canary release.
+
 ## King saved-training startup investigation
 
 The King can show “Opening saved training...” while it waits up to 15 seconds
