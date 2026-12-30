@@ -1,0 +1,64 @@
+name: GoblinPet King canary
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build only or explicitly approve a King application update
+        type: choice
+        options: [build-only, legacy-install, game-update]
+        default: build-only
+      confirm_legacy_monitor:
+        description: Confirm King runs the legacy monitor with no game save and the matching OTA partition layout
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: king-goblin-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    timeout-minutes: 40
+    outputs:
+      fingerprint: ${{ steps.build.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build private King application
+        id: build
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/goblin-king/release.py build
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && inputs.release != 'build-only'
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    environment: goblin-king-ota
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify and update King only
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          GOBLINPET_READ_TOKEN: ${{ github.token }}
+          KING_RELEASE_MODE: ${{ inputs.release }}
+          KING_CONFIRM_LEGACY_MONITOR: ${{ inputs.confirm_legacy_monitor }}
+          KING_RELEASE_FINGERPRINT: ${{ needs.build.outputs.fingerprint }}
+          KING_OTA_HOST: ${{ secrets.KING_OTA_HOST }}
+          KING_OTA_MAC: ${{ secrets.KING_OTA_MAC }}
+          KING_OTA_KEY: ${{ secrets.KING_OTA_KEY }}
+        run: python3 -B scripts/goblin-king/release.py deploy
