@@ -18,6 +18,7 @@ SET_LOOP_TASK_STACK_SIZE(32768);
 #include <SD.h> // Shared scene types.
 #include "king146.h"
 #include "king_world_view.h"
+#include "king_menu_view.h"
 #include "../.pio/king_leader.h"
 #include "../.pio/king_scout_still.h"
 #include "king_sd_art.h"
@@ -1432,6 +1433,94 @@ void kingWorldControls() {
   }
 }
 #endif
+#ifdef KING_GAME_146
+void kingDrawFit(const String &input,int center,int y,int width,uint16_t color) {
+  auto &out=king146::native;
+  String text=input;
+  int font=2;
+  if (out.textWidth(text,font)>width) font=1;
+  if (out.textWidth(text,font)>width) {
+    while (text.length() && out.textWidth(text+"...",font)>width) text.remove(text.length()-1);
+    text+="...";
+  }
+  out.setTextColor(color);
+  out.drawCentreString(text,center,y,font);
+}
+void kingDrawButton(kingMenuView::Rect r,const char *label) {
+  auto &out=king146::native;
+  out.fillRoundRect(r.x,r.y,r.w,r.h,8,0x2949);
+  out.drawRoundRect(r.x,r.y,r.w,r.h,8,0xad85);
+  kingDrawFit(label,r.x+r.w/2,r.y+(r.h-16)/2,r.w-10,0xffda);
+}
+struct KingCircleFrame {
+  char title[64],detail[64],hint[64];
+  inner_circle::Archetype role;
+  unsigned count;
+};
+KingCircleFrame kingCircleFrame{};
+void kingCircleControls() {
+  auto &out=king146::native;
+  const auto &f=kingCircleFrame;
+  out.fillScreen(TFT_BLACK);
+  out.fillCircle(206,206,204,panel);
+  kingDrawFit(f.title,206,48,250,0xffda);
+  out.fillRoundRect(72,104,130,178,10,0x2149);
+  out.drawRoundRect(72,104,130,178,10,0xad85);
+  uint16_t row[320];
+  const unsigned pos=localCamp::circlePosition;
+  const inner_circle_panel::Portrait portrait(circlePortraitScout(pos));
+  const chiefVisual::Sprite chief(petArt[idleStep],petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
+    campSeat==2?24:petIdleCenterX,74,119,48,localCamp::chiefEquipment());
+  for (int y=0;y<76;++y) {
+    std::fill_n(row,320,pixelUi::background);
+    const int sy=60+y*62/76;
+    if (localCamp::circleMenu==localCamp::CircleMenu::Manage)
+      paintCirclePortrait(row,sy,pos,chief,portrait);
+    else inner_circle_panel::icon(row,sy,f.role);
+    uint16_t scaled[82];
+    for (int x=0;x<82;++x) scaled[x]=row[42+x*64/82];
+    out.pushImage(96,118+y,82,1,scaled);
+  }
+  kingDrawFit(f.detail,137,202,118,TFT_WHITE);
+  kingDrawFit(f.hint,137,223,118,TFT_WHITE);
+  kingDrawFit(inner_circle_panel::roleName(f.role),137,247,118,0xffda);
+  for (unsigned i=0;i<f.count && i<4;++i)
+    kingDrawButton(kingMenuView::circleAction(i),snapshot.player.options[i].label);
+  kingDrawButton(kingMenuView::back(),"BACK");
+}
+void kingTribeControls() {
+  auto &out=king146::native;
+  const auto &player=snapshot.player;
+  out.fillScreen(TFT_BLACK);
+  out.fillCircle(206,206,204,panel);
+  kingDrawFit("TRIBE",206,46,180,0xffda);
+  const auto heading=kingMenuView::lineAt(player.lines,0);
+  if (heading.text) kingDrawFit(String(heading.text,heading.length),206,77,250,TFT_WHITE);
+  for (int i=0;i<kingMenuView::rowsPerPage;++i) {
+    const auto line=kingMenuView::lineAt(player.lines,1+infoPage*kingMenuView::rowsPerPage+i);
+    if (!line.text) break;
+    const int y=112+i*49;
+    out.fillRoundRect(76,y,260,45,7,0x2149);
+    String text(line.text,line.length);
+    int split=text.length();
+    while (split>0 && out.textWidth(text.substring(0,split),2)>244) --split;
+    if (split<int(text.length())) {
+      const int space=text.lastIndexOf(' ',split);
+      if (space>0) split=space;
+    }
+    kingDrawFit(text.substring(0,split),206,y+5,244,TFT_WHITE);
+    text.remove(0,split); text.trim();
+    if (text.length()) kingDrawFit(text,206,y+24,244,0xffda);
+  }
+  for (unsigned i=0;i<player.count && i<3;++i)
+    kingDrawButton(kingMenuView::tribeAction(i,player.count),player.options[i].label);
+  if (infoPages>1) {
+    if (infoPage>0) kingDrawButton(kingMenuView::previous(),"PREV");
+    if (infoPage+1<infoPages) kingDrawButton(kingMenuView::next(),"NEXT");
+    kingDrawFit(String(infoPage+1)+"/"+infoPages,206,355,70,0xffda);
+  }
+}
+#endif
 void drawCirclePanel(const Player &player) {
 #ifdef KING_GAME_146
   if (localCamp::circleMenu==localCamp::CircleMenu::World) {
@@ -1583,6 +1672,14 @@ void drawCirclePanel(const Player &player) {
   frame.title=title; frame.detail=line; frame.hint=help; frame.role=role;
   frame.count=player.count ? player.count-1 : 0;
   for (unsigned i=0;i<frame.count && i<4;++i) frame.labels[i]=player.options[i].label;
+#ifdef KING_GAME_146
+  strlcpy(kingCircleFrame.title,title,sizeof kingCircleFrame.title);
+  strlcpy(kingCircleFrame.detail,line,sizeof kingCircleFrame.detail);
+  strlcpy(kingCircleFrame.hint,help,sizeof kingCircleFrame.hint);
+  kingCircleFrame.role=role; kingCircleFrame.count=min(frame.count,4u);
+  king146::paintSecondary=kingCircleControls;
+  return;
+#endif
   const uint16_t *scout=circlePortraitScout(pos);
   const inner_circle_panel::Portrait portrait(scout);
   const chiefVisual::Sprite chief(petArt[idleStep],petArtWidth,petArtHeight,petIdleHeight,petIdleFeet,
@@ -2069,6 +2166,18 @@ void render() {
     return;
   }
   chiefFrameAt=0;
+#ifdef KING_GAME_146
+  if (online && !localCamp::blocked && localCamp::roster && localCamp::trainingSlot<0 &&
+      !localCamp::chiefScreen && localCamp::game.phase==tribe::Home && !localCamp::occupied() &&
+      player.count<=3) {
+    portraitHeight=0; clearing::live=false;
+    infoPages=kingMenuView::tribePages(player.lines);
+    if (infoPage>=infoPages) infoPage=0;
+    page=0;
+    king146::paintSecondary=kingTribeControls;
+    return;
+  }
+#endif
   if (online && !localCamp::blocked && !localCamp::openingChief && !localCamp::roster && localCamp::game.phase == tribe::Home &&
       (!localCamp::occupied() || localCamp::fighting())) {
     infoPages = 1;
@@ -2208,6 +2317,20 @@ int touchTarget() {
     const int hit=kingWorldView::actionAt(portraitX,portraitY);
     return hit<0 ? noActionTarget : hit;
   }
+  if (king146::paintSecondary==kingCircleControls) {
+    const unsigned count=kingCircleFrame.count;
+    for (unsigned i=0;i<count;++i)
+      if (kingMenuView::circleAction(i).contains(portraitX,portraitY)) return i;
+    return kingMenuView::back().contains(portraitX,portraitY) ? int(count) : noActionTarget;
+  }
+  if (king146::paintSecondary==kingTribeControls) {
+    const int count=snapshot.player.count;
+    for (int i=0;i<count && i<3;++i)
+      if (kingMenuView::tribeAction(i,count).contains(portraitX,portraitY)) return i;
+    if (infoPage>0 && kingMenuView::previous().contains(portraitX,portraitY)) return previousTarget;
+    if (infoPage+1<infoPages && kingMenuView::next().contains(portraitX,portraitY)) return nextTarget;
+    return noActionTarget;
+  }
   if (king146::campView) {
     const int x=portraitX,y=portraitY;
     const int count=actionsOnPage(snapshot.player);
@@ -2324,6 +2447,15 @@ int touchTarget() {
 void touchAction(int target) {
   if (snapshot.status != Status::Online || pending) return;
   const auto &player = snapshot.player;
+#ifdef KING_GAME_146
+  const bool kingTribe=king146::paintSecondary==kingTribeControls;
+  if (kingTribe && (target==previousTarget || target==nextTarget)) {
+    if (target==previousTarget && infoPage>0) --infoPage;
+    if (target==nextTarget && infoPage+1<infoPages) ++infoPage;
+    redraw=true;
+    return;
+  }
+#endif
 #ifdef LOCAL_CAMP
   if (target==24) {
     Command command{};
@@ -2345,6 +2477,9 @@ void touchAction(int target) {
   bool direct = false;
 #ifdef LOCAL_CAMP
   direct = localCamp::chiefScreen;
+#endif
+#ifdef KING_GAME_146
+  direct = direct || kingTribe;
 #endif
   if (!direct) {
     if (target == previousTarget && page > 0) --page;
