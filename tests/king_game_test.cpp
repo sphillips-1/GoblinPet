@@ -88,6 +88,24 @@ int main() {
   assert(center>=159*size+159 && center<=160*size+160);
   assert(panelIndex(100,206)%size>160); // 180-degree orientation
   assert(panelIndex(206,100)/size>160);
+  assert(panelNativeIndex(0,0)<0 && panelNativeIndex(412,206)<0);
+  assert(nativeSize*nativeSize*2==339488);
+  for(int u=0;u<size;++u) {
+    assert(logicalAt(nativeEdge(u))==u);
+    assert(logicalAt(nativeEdge(u+1)-1)==u);
+  }
+  for(int y=0;y<nativeSize;++y) for(int x=0;x<nativeSize;++x) {
+    int p=panelNativeIndex(x,y);
+    if(p>=0) assert(nativeVisible(p%nativeSize,p/nativeSize));
+    const int stage=stageIndex(x,y,true);
+    if(nativeVisible(x,y)) {
+      assert(stage==campIndex(logicalAt(x),logicalAt(y)));
+      if(visible(logicalAt(x),logicalAt(y))) assert(stage>=0 && stage<size*size);
+      else assert(stage<0);
+    } else assert(stage<0);
+  }
+  assert(panelNativeIndex(100,206)%nativeSize>nativeSize/2);
+  assert(panelNativeIndex(206,100)/nativeSize>nativeSize/2);
   // Every native control center is reachable through the calibrated panel.
   for(int n=1;n<=3;n++) for(int i=0;i<n;i++) {
     Rect r=action(i,n);
@@ -95,6 +113,25 @@ int main() {
     for(int py=0;py<412;py++) for(int px=0;px<412;px++) {
       int p=panelIndex(px,py);
       if(p>=0 && r.contains(p%size,p/size)) reached=true;
+    }
+    assert(reached);
+    const auto nr=nativeRect(r);
+    assert(nr.contains(nr.x,nr.y));
+    assert(nr.contains(nr.x+nr.w-1,nr.y+nr.h-1));
+    assert(!nr.contains(nr.x+nr.w,nr.y));
+    reached=false;
+    for(int py=0;py<nativeSize;py++) for(int px=0;px<nativeSize;px++) {
+      int p=panelNativeIndex(px,py);
+      if(p>=0 && nr.contains(p%nativeSize,p/nativeSize)) reached=true;
+    }
+    assert(reached);
+  }
+  for(int i=0;i<3;++i) {
+    const auto nr=nativeRect(navigation(i));
+    bool reached=false;
+    for(int py=0;py<nativeSize;py++) for(int px=0;px<nativeSize;px++) {
+      int p=panelNativeIndex(px,py);
+      if(p>=0 && nr.contains(p%nativeSize,p/nativeSize)) reached=true;
     }
     assert(reached);
   }

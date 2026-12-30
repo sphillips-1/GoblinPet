@@ -2,6 +2,7 @@
 #include <driver/spi_master.h>
 #ifdef KING_GAME_146
 #include "king_game_view.h"
+#include "king_native_text.h"
 #endif
 
 // TFT_eSPI draws into PSRAM. The SPD2010 uses a separate QSPI bus.
@@ -37,7 +38,14 @@ void servicePower() {
 
 constexpr int size = 412;
 TFT_eSPI fonts;
+#ifdef KING_GAME_146
+KingStage canvas(&fonts);
+TFT_eSprite native(&fonts);
+void (*paintControls)()=nullptr;
+uint16_t *nativePixels=nullptr;
+#else
 TFT_eSprite canvas(&fonts);
+#endif
 spi_device_handle_t lcd;
 uint16_t *pixels;
 #ifdef KING_GAME_146
@@ -73,6 +81,10 @@ void begin() {
   delay(150);
 #ifdef KING_GAME_146
   pixels = static_cast<uint16_t *>(canvas.createSprite(320, 320));
+  nativePixels=static_cast<uint16_t *>(native.createSprite(412,412));
+  ESP_ERROR_CHECK(nativePixels ? ESP_OK : ESP_ERR_NO_MEM);
+  Serial.printf("King framebuffers: staging=%u native=%u bytes, PSRAM free=%u\n",
+    320u*320u*2u,412u*412u*2u,unsigned(ESP.getFreePsram()));
 #else
   pixels = static_cast<uint16_t *>(canvas.createSprite(240, 240));
 #endif
@@ -133,18 +145,28 @@ uint16_t surround(int x,int y) {
 }
 #endif
 void present() {
+#ifdef KING_GAME_146
+  const uint32_t started=micros();
+  using namespace kingGameView;
+  for(int y=0;y<nativeSize;++y) for(int x=0;x<nativeSize;++x) {
+    const int pos=y*nativeSize+x;
+    if(!nativeVisible(x,y)) { nativePixels[pos]=0; continue; }
+    const int u=logicalAt(x), v=logicalAt(y);
+    const int index=stageIndex(x,y,campView);
+    nativePixels[pos]=index>=0 ? pixels[index] : surround(u,v);
+  }
+  if(campView && paintControls) paintControls();
+  else if(!campView) canvas.paintLabels(native);
+  const uint32_t composed=micros();
+#endif
   const uint8_t columns[] = {0,0,1,155};
   send(0x2a, columns, 4);
   for (int y = 0; y < size; y += rows) {
     for (int i = 0; i < rows; ++i) {
       for (int x = 0; x < size; ++x) {
 #ifdef KING_GAME_146
-        const int point=kingGameView::panelIndex(x,y+i);
-        const int index=point<0 ? -1 : campView ?
-          kingGameView::campIndex(point%320,point/320) :
-          kingGameView::legacyIndex(point%320,point/320);
-        stripe[i*size+x]=index>=0 ? pixels[index] :
-          point>=0 ? surround(point%320,point/320) : 0;
+        const int index=kingGameView::panelNativeIndex(x,y+i);
+        stripe[i*size+x]=index>=0 ? nativePixels[index] : 0;
 #else
         const int index = source(x,y+i);
         stripe[i*size+x] = index < 0 ? 0 : pixels[index];
@@ -156,6 +178,14 @@ void present() {
     send(0x2b, range, 4);
     send(0x2c, stripe, sizeof(stripe), true);
   }
+#ifdef KING_GAME_146
+  static uint32_t lastReport=0;
+  if(millis()-lastReport>=10000) {
+    Serial.printf("King refresh: compose=%u us transfer=%u us total=%u us\n",
+      unsigned(composed-started),unsigned(micros()-composed),unsigned(micros()-started));
+    lastReport=millis();
+  }
+#endif
 }
 
 bool read(uint16_t reg, uint8_t *data, uint8_t len) {
@@ -195,10 +225,10 @@ bool touch(int &x, int &y) {
           int py = packet[6] | (packet[7] & 15) << 8;
           if (px < size && py < size) {
 #ifdef KING_GAME_146
-            const int index = kingGameView::panelIndex(px,py);
+            const int index = kingGameView::panelNativeIndex(px,py);
             if (index >= 0) {
-              lastX = index % 320;
-              lastY = index / 320;
+              lastX = index % kingGameView::nativeSize;
+              lastY = index / kingGameView::nativeSize;
               at = millis();
             }
 #else

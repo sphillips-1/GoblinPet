@@ -1,5 +1,14 @@
 # Session handoff
 
+## King native rendering
+
+King composes a 412×412 RGB565 sprite for native camp controls and text.
+Shared scenes and the read-only Rowanvale SD artwork retain nearest-neighbor
+sampling. The native transform is shared with touch. See
+[King canary](king-canary.md) for memory accounting and acceptance checks.
+Physical sharpness, refresh timing, PSRAM headroom, touch wake and save
+continuity remain subject to hands-on validation.
+
 Multiplayer is hidden behind the default-off `GOBLIN_MULTIPLAYER_ENABLED`
 flag. Rival and Nearby entry points are gated. Existing cooperative recovery
 and save data are preserved. See [Rival runtime](epic-5-runtime.md).

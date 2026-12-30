@@ -8,15 +8,22 @@ physical display and touch checks remain necessary.
 
 ## Round game layout
 
-The King game uses a 320-pixel logical square sampled onto the 412-pixel
-SPD2010 panel. The calibrated 180-degree orientation and three-degree
-correction apply to display and touch through the same mapping. The camp
-uses the width of the display for the moving scene, a Rowanvale header on
-the upper arc, and round-safe action and navigation targets below it.
-Secondary screens retain their shared artwork and controls, with each
-scanline constrained to the visible circle. Ant and Cat keep their
-existing layouts and save paths.
+King retains a 320-pixel staging square for shared scenes and pixel artwork.
+A separate 412×412 RGB565 sprite composes the upright display. Camp controls,
+the header and secondary-screen labels use native glyphs. Camp button borders
+are drawn at native resolution. Secondary artwork and its existing control
+shapes retain the round-safe scanline mapping. The calibrated 180-degree
+orientation and three-degree correction apply to display and touch through
+the same native transform. Ant and Cat keep their layouts and save paths.
 
+The staging sprite uses 200 KiB and the native sprite uses 331.5 KiB, for
+531.5 KiB total before other allocations. King logs free PSRAM after
+allocation and composition, transfer and total refresh time every ten seconds.
+A Windows host run of `tests/king_render_bench.cpp` with Zig C++ -O2 measured
+0.855 ms per secondary frame and 0.566 ms per camp frame over 100 iterations.
+This measures coordinate mapping and pixel copies only. It excludes glyphs,
+SPI transfer and ESP32 PSRAM behavior. Device timings and available memory
+require hardware acceptance.
 The host King tests cover the circular boundary, sprite storage mapping,
 action and navigation bounds, and physical-coordinate reachability.
 Hands-on acceptance still requires checking Rowanvale and roaming scouts,

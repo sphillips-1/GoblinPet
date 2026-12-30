@@ -1,5 +1,11 @@
 # GoblinPet system map
 
+**King native rendering:** King retains a shared 320-pixel scene staging
+sprite and composes a 412×412 RGB565 display sprite. Native camp controls and
+secondary labels share the calibrated touch transform. The King canary guide
+covers memory and timing instrumentation. Physical display, touch, timing,
+idle wake and save acceptance remain open. No device release is authorized.
+
 **King canary source:** The Waveshare 1.46 King has a separate round-screen
 game profile and a King-only release workflow. LCD-2 promotion requires signed
 King evidence for the same source revision. First installation, scoped

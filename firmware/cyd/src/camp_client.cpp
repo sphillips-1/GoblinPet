@@ -942,21 +942,23 @@ bool hasNextPage(const Player &player) {
 
 #ifdef KING_GAME_146
 void kingButton(kingGameView::Rect r,const char *label,bool danger=false) {
+  auto &out=king146::native;
+  const auto box=kingGameView::nativeRect(r);
   const uint16_t color=danger ? 0x9822 : 0x2949;
-  screen.fillRoundRect(r.x,r.y,r.w,r.h,7,color);
-  screen.drawRoundRect(r.x,r.y,r.w,r.h,7,danger ? 0xfeb0 : 0xad85);
-  screen.setTextColor(0xffda,color);
+  out.fillRoundRect(box.x,box.y,box.w,box.h,9,color);
+  out.drawRoundRect(box.x,box.y,box.w,box.h,9,danger ? 0xfeb0 : 0xad85);
+  out.setTextColor(0xffda);
   String rest(label);
   String lines[2];
   const int maxLines=r.h>=34 ? 2 : 1;
-  const int maxWidth=r.w-10;
+  const int maxWidth=box.w-12;
   int n=0;
   while (rest.length() && n<maxLines) {
     unsigned split=rest.length();
-    while(split>1 && screen.textWidth(rest.substring(0,split),2)>maxWidth) --split;
+    while(split>1 && out.textWidth(rest.substring(0,split),2)>maxWidth) --split;
     if(split<rest.length()) {
       if(n==maxLines-1) {
-        while(split>1 && screen.textWidth(rest.substring(0,split)+"...",2)>maxWidth) --split;
+        while(split>1 && out.textWidth(rest.substring(0,split)+"...",2)>maxWidth) --split;
         lines[n++]=rest.substring(0,split)+"...";
         break;
       }
@@ -967,19 +969,21 @@ void kingButton(kingGameView::Rect r,const char *label,bool danger=false) {
     rest.remove(0,split);
     rest.trim();
   }
-  const int top=r.y+(r.h-n*16)/2;
-  for(int i=0;i<n;++i) screen.drawCentreString(lines[i],r.x+r.w/2,top+16*i,2);
+  const int top=box.y+(box.h-n*16)/2;
+  for(int i=0;i<n;++i) out.drawCentreString(lines[i],box.x+box.w/2,top+16*i,2);
 }
 
-void kingCampControls(const Player &player) {
-  // Header rows are stored below the scene in the sprite.
-  screen.fillRect(0,kingGameView::headerRow,320,40,panel);
-  screen.setTextColor(0xffda,panel);
-  screen.drawCentreString("Rowanvale",160,kingGameView::headerRow+15,2);
-  screen.fillRect(129,kingGameView::headerRow+33,62,2,0xad85);
-  screen.fillRect(0,236,320,84,panel);
+void kingCampControls() {
+  const auto &player=snapshot.player;
+  auto &out=king146::native;
+  using namespace kingGameView;
+  out.fillRect(0,0,nativeSize,nativeEdge(sceneTop),panel);
+  out.setTextColor(0xffda);
+  out.drawCentreString("Rowanvale",nativeSize/2,nativeEdge(15),4);
+  out.fillRect(nativeEdge(129),nativeEdge(35),nativeEdge(62),2,0xad85);
+  out.fillRect(0,nativeEdge(sceneBottom),nativeSize,nativeSize-nativeEdge(sceneBottom),panel);
   if (localCamp::fighting()) {
-    screen.drawCentreString("Defend the camp!",160,250,2);
+    out.drawCentreString("Defend the camp!",nativeSize/2,nativeEdge(250),4);
     return;
   }
   const int count=actionsOnPage(player);
@@ -1786,6 +1790,7 @@ void drawTribalCombat(uint32_t now) {
 void render() {
 #ifdef KING_GAME_146
   king146::campView=false;
+  king146::canvas.beginLabels();
 #endif
   screen.setTextColor(TFT_WHITE, panel);
   if (wifi.getConfigPortalActive()) {
@@ -2033,7 +2038,7 @@ void render() {
     portraitHeight = actionTop - petTop;
     drawScene(portraitHeight, true);
 #ifdef KING_GAME_146
-    kingCampControls(player);
+    king146::paintControls=kingCampControls;
     return;
 #endif
     if(localCamp::fighting()){
@@ -2138,16 +2143,20 @@ int touchTarget() {
     const int count=actionsOnPage(snapshot.player);
     if (!localCamp::fighting()) {
       for(int i=0;i<count;++i)
-        if(kingGameView::action(i,count).contains(x,y)) return i;
-      if(page>0 && kingGameView::navigation(0).contains(x,y)) return previousTarget;
-      if(infoPages>1 && kingGameView::navigation(1).contains(x,y)) return infoTarget;
-      if(hasNextPage(snapshot.player) && kingGameView::navigation(2).contains(x,y)) return nextTarget;
+        if(kingGameView::nativeRect(kingGameView::action(i,count)).contains(x,y)) return i;
+      if(page>0 && kingGameView::nativeRect(kingGameView::navigation(0)).contains(x,y)) return previousTarget;
+      if(infoPages>1 && kingGameView::nativeRect(kingGameView::navigation(1)).contains(x,y)) return infoTarget;
+      if(hasNextPage(snapshot.player) && kingGameView::nativeRect(kingGameView::navigation(2)).contains(x,y)) return nextTarget;
     }
-    if(y<kingGameView::sceneTop || y>=kingGameView::sceneBottom) return noActionTarget;
+    portraitX=kingGameView::logicalAt(x);
+    portraitY=kingGameView::logicalAt(y);
+    const int yLogical=portraitY;
+    if(yLogical<kingGameView::sceneTop || yLogical>=kingGameView::sceneBottom) return noActionTarget;
     portraitY-=kingGameView::sceneTop;
   } else {
     int gx,gy;
-    if(!kingGameView::legacyPoint(portraitX,portraitY,gx,gy)) return noActionTarget;
+    if(!kingGameView::legacyPoint(kingGameView::logicalAt(portraitX),
+                                 kingGameView::logicalAt(portraitY),gx,gy)) return noActionTarget;
     portraitX=gx; portraitY=gy;
   }
 #elif defined(CYD_CAMP_KING)
