@@ -20,6 +20,14 @@ injuries. The interaction layer must retain the frozen result through reconnect.
 
 ## Remaining work
 
+The [discovery coordinator](epic-5-discovery.md) manages bounded candidate
+slots, retries and authenticated snapshots. A device runtime must service it
+over the shared radio and invalidate sessions after network changes.
+
+The [revision allocator](epic-5-revisions.md) reserves identity-bound blocks
+before publishing revisions, preventing rollback after a reboot without writing
+NVS for every snapshot.
+
 The [authenticated envelope](epic-5-auth-envelope.md) binds snapshots to a
 sender, recipient and session using directional HMAC keys. The
 [handshake](epic-5-handshake.md) verifies owner-certified identities and

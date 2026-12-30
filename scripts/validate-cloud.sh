@@ -38,7 +38,7 @@ if grep -R -nE 'sphillips-1/CYD|recovery/goblin-lcd2-20261223' scripts/goblin-lc
 fi
 # Explicit public test list; the animation tests needing private assets remain
 # in the private build audit rather than silently passing against missing art.
-for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_equipment chieftain_growth chieftain_training combat_foreground encounter_packs game_identity inner_circle inner_circle_archetypes inner_circle_camp inner_circle_combat inner_circle_panel inner_circle_training lift living_world patrol_policy living_encounters living_defense living_legendary living_session living_balance local_tribe nearby radio_wire rival_challenge rival_envelope rival_handshake rival_hkdf rival_projection rival_rally rival_session rival_snapshot save_migration tribal_combat tribal_session warband wilderness; do
+for name in activity_ota anim5_projectiles art_animation_public art_pack camp_care camp_motion chieftain_activation chieftain_equipment chieftain_growth chieftain_training combat_foreground encounter_packs game_identity inner_circle inner_circle_archetypes inner_circle_camp inner_circle_combat inner_circle_panel inner_circle_training lift living_world patrol_policy living_encounters living_defense living_legendary living_session living_balance local_tribe nearby radio_wire rival_challenge rival_discovery rival_envelope rival_handshake rival_hkdf rival_projection rival_rally rival_revision rival_session rival_snapshot save_migration tribal_combat tribal_session warband wilderness; do
   g++ -std=c++17 "${cpp_flags[@]}" -I firmware/cyd/include "tests/${name}_test.cpp" -o "$tmp/$name"
   "$tmp/$name"
   echo "PASS: $name"
