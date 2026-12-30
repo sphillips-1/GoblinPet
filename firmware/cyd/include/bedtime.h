@@ -1,11 +1,12 @@
 #pragma once
+#include "sleep_policy.h"
 namespace bedtimeScreen {
 bool active = false;
 
 bool scheduled() {
   const time_t utc = time(nullptr);
   tm local{};
-  return utc > 1700000000 && localtime_r(&utc, &local) && life::bedtime(local.tm_hour);
+  return sleepPolicy::scheduled(utc > 1700000000 && localtime_r(&utc, &local) && life::bedtime(local.tm_hour));
 }
 
 // Turn the resting frame sideways at a uniform scale around its visible center.

@@ -1,5 +1,7 @@
 # Session handoff
 
+King game stays awake at all hours. Focused host tests cover King and standard schedules. Firmware build and physical acceptance are tracked separately.
+
 ## Waveshare King canary
 
 The separate King game target uses Rowanvale as leader and the round SPD2010
