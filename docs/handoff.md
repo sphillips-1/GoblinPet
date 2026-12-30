@@ -1,5 +1,12 @@
 # Session handoff
 
+## Epic 5 · Rally policy
+
+The pure rally policy plans suspension and matching release of all four
+warbands. It preserves training and patrol intent and waits for combat,
+recovery and mandatory encounters. The focused C++ test passed. Save, clock
+and UI integration remain open under `gp-tnp.4`.
+
 ## Epic 5 · Peer-session policy
 
 The bounded peer table validates session nonces, sequence and revision against

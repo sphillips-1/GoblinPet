@@ -20,6 +20,12 @@ injuries. The interaction layer must retain the frozen result through reconnect.
 
 ## Remaining work
 
+The [rally policy](../firmware/cyd/include/rival_rally.h) plans suspension of
+all four appointed warbands. It waits for combat, recovery and mandatory
+encounters, and captures training and patrol assignments for matching release.
+The future save integration must persist the ticket and clock checkpoints
+atomically, including the last released ID for safe retries.
+
 The [peer-session policy](epic-5-peer-session.md) bounds provisioned peers and
 checks authenticated frames for nonce, sequence and revision continuity. It
 requires a separate authenticated transport and provisioning adapter.
@@ -32,9 +38,8 @@ remains independent of OTA credentials.
 
 * Implement provisioned peer authentication and discovery, then connect the
   session policy to the radio.
-* Add live invitations and challenge screens. Rally all four warbands, pause and
-  resume training and patrol, and wait for active battles, recovery and mandatory
-  encounters to finish.
+* Add live invitations and challenge screens, and connect the rally policy to
+  durable local activity suspension and resumption.
 * Add co-op encounters with actual strength, normal recovery and exclusive
   legendary trophies. Either tribe can unlock an invitation. Persist rewards
   exactly once and recover safely after disconnection.
