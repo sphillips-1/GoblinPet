@@ -962,7 +962,8 @@ void tick() {
     nearby::visible=false;
     lastSecond=UINT32_MAX;
   }
-  if (legacy() && nearby::service(storage)) lastSecond=UINT32_MAX;
+  if (wifi.getConfigPortalActive()) radio_transport::stop();
+  if (!wifi.getConfigPortalActive() && legacy() && nearby::service(storage)) lastSecond=UINT32_MAX;
   if (!received && !due && seconds == lastSecond) return;
   lastSecond = seconds;
   if (received && cmd.action[0]) ++result.completed;

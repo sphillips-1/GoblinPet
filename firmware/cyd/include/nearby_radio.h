@@ -1,25 +1,16 @@
 #pragma once
+#include "radio_transport.h"
 namespace nearby {
 Link link;
-QueueHandle_t inbox;
 bool visible=false, fault=false;
 uint32_t badges=0, sent=0, selected=0;
 const uint8_t other[] = {0xb8,0x1f,0x3f,campSeat==1?0xc8:0xc9,
                          campSeat==1?0x33:0x13,campSeat==1?0x28:0x98};
 const char *const titles[]={"Nearby","Ant visits Cat","Cat visits Ant","Co-op expedition","Friendly duel"};
 
-void incoming(const uint8_t *mac,const uint8_t *data,int len) {
-  if(len==sizeof(Packet) && !memcmp(mac,other,6)) xQueueOverwrite(inbox,data);
-}
 bool radio() {
-  if(!inbox) inbox=xQueueCreate(1,sizeof(Packet));
-  if(!inbox) return false;
-  if(esp_now_is_peer_exist(other)) return true;
-  esp_now_peer_info_t p{};
-  memcpy(p.peer_addr,other,6);
-  p.ifidx=WIFI_IF_STA;
-  return esp_now_init()==ESP_OK && esp_now_register_recv_cb(incoming)==ESP_OK &&
-         esp_now_add_peer(&p)==ESP_OK;
+  static_assert(sizeof(Packet)==radio_wire::legacySize,"Review legacy radio layout");
+  return radio_transport::begin(other) && radio_transport::addPeer(other);
 }
 void choose(Mode mode) {
   link.open(esp_random(),badges,mode);
@@ -40,11 +31,17 @@ void action(const char *key,Preferences &store) {
 }
 bool service(Preferences &store) {
   uint32_t now=millis();
+  static uint32_t lastRetry=0;
+  if (visible && !radio_transport::active() && now-lastRetry>=1000) {
+    lastRetry=now;
+    fault=!radio();
+    if (!fault) choose(Lobby);
+  }
   if(!visible || fault || now-sent<(campSeat==1?103u:113u)) return false;
   sent=now;
   Packet p;
   uint32_t merged=badges;
-  if(xQueueReceive(inbox,&p,0) && link.receive(p,now)) merged|=p.badges;
+  if(radio_transport::pollLegacy(&p,sizeof p) && link.receive(p,now)) merged|=p.badges;
   if((link.paired && !link.live(now)) ||
      (!link.paired && link.out.mode && now-selected>45000)) choose(Lobby);
   link.tick(now);
@@ -56,7 +53,7 @@ bool service(Preferences &store) {
     badges=link.out.badges=merged;
   }
   ++link.out.sequence;
-  esp_now_send(other,reinterpret_cast<const uint8_t*>(&link.out),sizeof(Packet));
+  radio_transport::send(other,reinterpret_cast<const uint8_t*>(&link.out),sizeof(Packet));
   return true;
 }
 void describe(Player &p) {
