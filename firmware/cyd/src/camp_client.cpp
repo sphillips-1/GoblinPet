@@ -43,6 +43,9 @@ extern "C" {
 #include <esp_timer.h>
 #include <esp_sntp.h>
 #include <Update.h>
+#if defined(WAVESHARE_LCD_2) && !defined(KING_146)
+#include "game_identity_usb.h"
+#endif
 #else
 #include "camp_roots.h"
 #endif
@@ -744,10 +747,18 @@ void provision() {
     const char ch = Serial.read();
     if (ch == '\r') continue;
     if (ch != '\n') {
-      if (input.length() < 240) input += ch;
+      if (input.length() < 440) input += ch;
       else overflow = true;
       continue;
     }
+#if defined(LOCAL_CAMP) && defined(WAVESHARE_LCD_2) && !defined(KING_146)
+    if (!overflow && input.startsWith("GV-ID1 ")) {
+      game_identity::serialCommand(input, campSeat);
+      input = "";
+      overflow = false;
+      continue;
+    }
+#endif
 #ifdef KING_146
     int a, b;
     char tail;

@@ -18,7 +18,7 @@ jobs:
       - name: Install pinned host coverage tool
         run: |
           python3 -m venv "$RUNNER_TEMP/goblin-coverage-venv"
-          "$RUNNER_TEMP/goblin-coverage-venv/bin/python" -m pip install -r scripts/requirements-coverage.txt
+          "$RUNNER_TEMP/goblin-coverage-venv/bin/python" -m pip install -r scripts/requirements-coverage.txt -r scripts/requirements-rival-enroll.txt
           echo "$RUNNER_TEMP/goblin-coverage-venv/bin" >> "$GITHUB_PATH"
       - name: Run hardware-free validation and coverage quality gate
         run: bash scripts/validate-cloud.sh --coverage "$RUNNER_TEMP/goblin-coverage"

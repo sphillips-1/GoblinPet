@@ -35,8 +35,9 @@ checks authenticated frames for nonce, sequence and revision continuity. It
 requires a separate authenticated transport and provisioning adapter.
 
 The owner selected an offline signing key and separately provisioned device
-identities. Devices will verify owner-signed certificates against a pinned
-public key. Each device retains its own private identity key. The offline
+identities. The [enrollment procedure](epic-5-owner-enrollment.md) installs
+owner-signed certificates and a pinned public key over physical USB. Each
+device retains its own private identity key. The offline
 signing key stays outside firmware, source control and devices. Game trust
 remains independent of OTA credentials.
 
