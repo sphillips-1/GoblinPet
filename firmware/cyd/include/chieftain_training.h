@@ -184,7 +184,9 @@ constexpr size_t livingEventsAt = circleV9RecordSize - 4, livingEventsBytes = 72
 constexpr size_t circleV10RecordSize = circleV9RecordSize + livingEventsBytes;
 constexpr size_t rivalRallyAt = circleV10RecordSize - 4, rivalRallyBytes = 16;
 constexpr size_t rivalCoopAt = rivalRallyAt + rivalRallyBytes;
-constexpr size_t circleRecordSize = circleV10RecordSize + rivalRallyBytes + rival_coop::saveSize;
+constexpr size_t circleV11RecordSize = circleV10RecordSize + rivalRallyBytes + rival_coop::saveSize;
+constexpr size_t levelingAt = circleV11RecordSize - 4;
+constexpr size_t circleRecordSize = circleV11RecordSize + circleMaskSize + 1;
 constexpr unsigned roleSessions = 5;
 
 struct Member {
@@ -226,6 +228,8 @@ struct Work {
 };
 struct CircleState {
   State chief;
+  uint8_t presentSlots[circleMaskSize] = {};
+  bool leveled = false;
   Member members[tribe::slots];
   Member recruits[3];
   Work work[3];
@@ -277,7 +281,7 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   using namespace save_migration;
   uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
   memcpy(out, prefix, circleMembersAt);
-  memcpy(out, "GVCY", 4); put16(out+4, 11);
+  memcpy(out, "GVCZ", 4); put16(out+4, 12);
   for (int i=0;i<tribe::slots;++i) {
     uint8_t *p=out+circleMembersAt+i*circleMemberSize;
     const auto &m=s.members[i];
@@ -332,6 +336,8 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   put64(out+rivalRallyAt,s.rivalRally);
   put64(out+rivalRallyAt+8,s.lastRivalRelease);
   rival_coop::encode(s.coop,out+rivalCoopAt,rival_coop::saveSize);
+  memcpy(out+levelingAt,s.presentSlots,circleMaskSize);
+  out[levelingAt+circleMaskSize]=s.leveled;
   seal(out,circleRecordSize);
 }
 
@@ -346,8 +352,9 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   const bool v8=n==circleV8RecordSize && !memcmp(p,"GVC8",4) && get16(p+4)==8;
   const bool v9=n==circleV9RecordSize && !memcmp(p,"GVC9",4) && get16(p+4)==9;
   const bool v10=n==circleV10RecordSize && !memcmp(p,"GVCX",4) && get16(p+4)==10;
-  const bool v11=n==circleRecordSize && !memcmp(p,"GVCY",4) && get16(p+4)==11;
-  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && !v11) ||
+  const bool v11=n==circleV11RecordSize && !memcmp(p,"GVCY",4) && get16(p+4)==11;
+  const bool v12=n==circleRecordSize && !memcmp(p,"GVCZ",4) && get16(p+4)==12;
+  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && !v11 && !v12) ||
       !sealed(p,n) || p[circleFlagsAt]>1) return false;
   uint8_t prefix[recordSize];
   memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
@@ -366,7 +373,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     const uint8_t *q=p+circleWorkAt+i*circleWorkSize; auto &w=s.work[i];
     w.anchor=get64(q); w.duration=get32(q+8); w.remaining=get32(q+12); w.activity=Activity(q[16]);
     w.combat=Combat{}; w.lastResult=CombatResult::None;
-    if (v6 || v7 || v8 || v9 || v10 || v11) {
+    if (v6 || v7 || v8 || v9 || v10 || v11 || v12) {
       const uint8_t *c=p+circleCombatAt+i*circleCombatSize;
       w.combat={get16(c),get16(c+2),c[4],c[5]}; w.lastResult=CombatResult(c[6]);
       if (c[7] || c[8]) return false;
@@ -376,7 +383,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   memcpy(s.masks,p+circleMasksAt,sizeof s.masks); s.legacyGroup=p[circleFlagsAt]!=0;
   s.tribal=tribal_combat::State{}; s.tribalAnchor=0;
-  if (v7 || v8 || v9 || v10 || v11) {
+  if (v7 || v8 || v9 || v10 || v11 || v12) {
     const uint8_t *t=p+tribalAt;
     s.tribal.phase=tribal_combat::Phase(t[0]); s.tribal.result=tribal_combat::Result(t[1]);
     s.tribal.fight={get32(t+2),get16(t+6),t[8],t[9]};
@@ -385,7 +392,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   }
   for (unsigned i=0;i<3;++i) {
     auto &m=s.recruits[i]; m=Member{};
-    if (!v8 && !v9 && !v10 && !v11) continue;
+    if (!v8 && !v9 && !v10 && !v11 && !v12) continue;
     const uint8_t *q=p+recruitAt+i*circleMemberSize;
     m.whole=get64(q); m.quarter=q[8]; m.role=inner_circle::Archetype(q[9]);
     if (m.quarter>3 || (m.whole==UINT64_MAX && m.quarter) ||
@@ -395,7 +402,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     }
   }
   s.world=living_world::State{};
-  if (v9 || v10 || v11) {
+  if (v9 || v10 || v11 || v12) {
     const uint8_t *world=p+livingWorldAt;
     s.world.leader=world[0]; s.world.readiness=world[1]; s.world.remainder=world[2];
     if (world[3]) return false;
@@ -406,7 +413,7 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   s.defense=living_defense::State{}; s.legends=living_legendary::Records{};
   s.interceptions=s.defenses=s.tribalWins=0; s.sceneRemaining=0;
   for (auto &r:s.worldRecovery) r=0;
-  if (v10 || v11) {
+  if (v10 || v11 || v12) {
     const uint8_t *e=p+livingEventsAt;
     s.encounters.random=get32(e); s.encounters.delay=get32(e+4);
     s.encounters.serial=get32(e+8); s.encounters.id=living_encounters::Id(get16(e+12));
@@ -430,10 +437,16 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
         (!hostile && d.phase!=living_defense::Phase::Idle)) return false;
   }
   s.rivalRally=s.lastRivalRelease=0; s.coop=rival_coop::State{};
-  if (v11) {
+  if (v11 || v12) {
     s.rivalRally=get64(p+rivalRallyAt); s.lastRivalRelease=get64(p+rivalRallyAt+8);
     if (s.rivalRally && s.rivalRally==s.lastRivalRelease) return false;
     if (!rival_coop::decode(p+rivalCoopAt,rival_coop::saveSize,s.coop)) return false;
+  }
+  memset(s.presentSlots,0,sizeof s.presentSlots); s.leveled=false;
+  if (v12) {
+    memcpy(s.presentSlots,p+levelingAt,circleMaskSize);
+    if (p[levelingAt+circleMaskSize]>1) return false;
+    s.leveled=p[levelingAt+circleMaskSize]!=0;
   }
   return true;
 }
@@ -636,6 +649,49 @@ class Session {
       for (int i=0;i<tribe::slots;++i) if (present(i)) s.mark(0,i);
     }
   }
+
+  void usePresentSlots(const CircleState &s) {
+    followerCount_=0;
+    for (int i=0;i<tribe::slots;++i) {
+      followers[i]=(s.presentSlots[i/8] & (1u<<(i%8)))!=0;
+      followerCount_+=followers[i];
+    }
+  }
+  bool canLevel() const {
+    return !state.leveled && !anyBusy() && !state.rivalRally &&
+      state.world.leader==living_world::noPatrol &&
+      state.encounters.phase==living_encounters::Phase::Idle &&
+      state.coop.phase==rival_coop::Phase::Idle;
+  }
+  Outcome levelRoster(uint64_t mono) {
+    if (!canLevel()) return Outcome::Rejected;
+    next=state;
+    unsigned retained=0;
+    for (auto slot:state.chief.circle.followers)
+      if (slot!=inner_circle::vacant && inner_circle::isRecruit(slot)) ++retained;
+    for (int i=0;i<tribe::slots;++i) if (present(i)) {
+      auto &m=next.members[i];
+      if (++retained>15) {
+        next.presentSlots[i/8]&=uint8_t(~(1u<<(i%8)));
+        m=Member{};
+      } else {
+        // Keep earned general practice while returning rescued scouts to base art.
+        m.role=inner_circle::Archetype::Unchosen;
+        memset(m.matching,0,sizeof m.matching);
+      }
+    }
+    for (unsigned l=1;l<4;++l) {
+      auto &slot=next.chief.circle.followers[l-1];
+      if (slot!=inner_circle::vacant && slot<tribe::slots) {
+        slot=inner_circle::vacant;
+        next.chief.circle.roles[l]=inner_circle::Archetype::Unchosen;
+        next.work[l-1]=Work{};
+      }
+    }
+    next.leveled=true;
+    usePresentSlots(next);
+    return persist(mono,true);
+  }
   bool advanceOne(CircleState &s,unsigned l,uint64_t elapsed) {
     Activity a=activity(s,l);
     if (a==Activity::Idle) return false;
@@ -804,6 +860,7 @@ class Session {
     return done;
   }
   void resetState() {
+    memset(state.presentSlots,0,sizeof state.presentSlots); state.leveled=false;
     state.chief=State{};
     for (auto &m:state.members) m=Member{};
     for (auto &m:state.recruits) m=Member{};
@@ -991,12 +1048,12 @@ public:
     }
     Read r=storage.read(key,encoded,sizeof encoded,n);
     resetState();
-    bool upgrade=false;
+    bool upgrade=false, importArchive=false;
     if (r==Read::Error) return false;
     if (r==Read::Missing) {
       if (!allowInitialize) return false;
-      upgrade=true;
-    } else if (n==circleRecordSize || n==circleV10RecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
+      upgrade=true; importArchive=true;
+    } else if (n==circleRecordSize || n==circleV11RecordSize || n==circleV10RecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
       if (!decodeCircle(encoded,n,seat,origin,state)) return false;
       upgrade=n!=circleRecordSize;
     } else {
@@ -1005,7 +1062,27 @@ public:
         return false;
       for (auto slot:state.chief.circle.followers)
         if (slot!=inner_circle::vacant && !present(slot)) return false;
-      migrateLegacy(state); upgrade=true;
+      migrateLegacy(state); upgrade=true; importArchive=true;
+    }
+    if (importArchive && !memcmp(archive,"GVS4",4)) {
+        state.leveled=true;
+        for (int i=0;i<tribe::slots;++i) if (present(i)) {
+          auto id=archive[16+6+i] & ~tribe::lost;
+          constexpr int art[]={42,40,43,48};
+          for (unsigned r=0;r<4;++r) if (id==art[r]) {
+            state.members[i].role=inner_circle::Archetype(r+1);
+            state.members[i].matching[r]=roleSessions;
+          }
+        }
+    }
+    if (r==Read::Found && n==circleRecordSize) {
+      for (int i=0;i<int(circleMaskSize*8);++i)
+        if ((state.presentSlots[i/8] & (1u<<(i%8))) &&
+            (i>=tribe::slots || !present(i))) return false;
+      usePresentSlots(state);
+    } else {
+      for (int i=0;i<tribe::slots;++i) if (present(i))
+        state.presentSlots[i/8]|=uint8_t(1u<<(i%8));
     }
     if (!validateMembers(state) || (requirePristine && !state.pristine())) return false;
     next=state; observed=mono;
@@ -1273,6 +1350,10 @@ public:
       if (living_defense::terminal(next.defense)) settleDefense();
     }
     return persist(mono);
+  }
+  Outcome applyLeveling(uint64_t mono) {
+    if (!ready_ || mono<observed || !canLevel()) return Outcome::Rejected;
+    return levelRoster(mono);
   }
   Outcome checkpoint(uint64_t mono,uint64_t utc=0,bool displayBusy=false,bool runningWorld=false) {
     if (!ready_ || mono<observed) return Outcome::Rejected;

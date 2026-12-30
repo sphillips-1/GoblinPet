@@ -71,7 +71,7 @@ int main() {
   overlap.fail=false;
   // Build a valid GVC9 record below before checking overlapping work.
   Session upgraded(m); assert(upgraded.open(1,true,0,1010));
-  assert(record.size()==circleRecordSize && !memcmp(record.data(),"GVCY",4));
+  assert(record.size()==circleRecordSize && !memcmp(record.data(),"GVCZ",4));
   assert(upgraded.leaderActivity(0)==Activity::Training && upgraded.leaderRemaining(0)==90);
   assert(m.data.at(save_migration::destinationKey)==archive);
   assert(upgraded.checkpoint(90,1100)==Outcome::Completed);

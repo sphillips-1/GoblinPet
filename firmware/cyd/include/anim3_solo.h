@@ -17,7 +17,7 @@ void prepare(bool enabled){
     auto &w=walkers[i];
     if(!enabled || w.fall || w.slot==source || (source>=0 && w.slot==pal) ||
        (w.act!=life::Work && w.act!=life::Wander))continue;
-    int id=localCamp::game.scouts[w.slot-1]-40;
+    int id=localCamp::scoutArt(w.slot-1)-40;
     if(unsigned(id)>=sizeof(jobs)/sizeof(Job))continue;
     int phase=(life::frame+w.slot*13)%54;
     if(jobs[id]==Patrol){

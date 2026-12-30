@@ -1,5 +1,11 @@
 # Operating decisions
 
+## Goblin leveling
+
+The 16-person adjustment is a one-time migration of the current roster.
+Stable slots and the immutable archive are preserved. Training uses the Orc
+baseline and the four existing role sprites. See [Goblin leveling](goblin-leveling.md).
+
 ## Epic 1 implementation decisions
 
 * Stage the new personal-training state separately from immutable migration provenance. Require read-only committed migration verification, explicit safe handoff, a seat-bound CRC-protected record and atomic verified reward writes. Never create a missing progress record on a normal boot. No active migration or UI changes until the activation/clock/NVS contract is established. See [Epic 1](epic-1-chieftain.md).

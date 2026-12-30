@@ -97,7 +97,7 @@ int main() {
   assert(run(corrupt, 1) == Result::InvalidLegacy && !corrupt.writes);
   Memory fallback = fixture(); fallback.data["b"][76] ^= 1;
   assert(run(fallback, 1) == Result::Migrated && get32(fallback.data[destinationKey].data()+8) == 10);
-  Memory future = fixture(); future.data["b"][4] = 3;
+  Memory future = fixture(); future.data["b"][4] = 4;
   assert(run(future, 1) == Result::Unsupported && !future.writes);
   Memory wrong = fixture(); wrong.data["b"] = legacy(2, 11);
   assert(run(wrong, 1) == Result::Conflict && !wrong.writes);
