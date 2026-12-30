@@ -1,5 +1,9 @@
 # Session handoff
 
+Multiplayer is hidden behind the default-off `GOBLIN_MULTIPLAYER_ENABLED`
+flag. Rival and Nearby entry points are gated. Existing cooperative recovery
+and save data are preserved. See [Rival runtime](epic-5-runtime.md).
+
 ## King round display
 
 The King game now composes the camp across the round SPD2010 viewport.
