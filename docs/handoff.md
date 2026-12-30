@@ -1,6 +1,6 @@
 # Session handoff
 
-King game stays awake at all hours. Focused host tests cover King and standard schedules. Firmware build and physical acceptance are tracked separately.
+King retains the configurable idle backlight timeout and touch wake. Scheduled bedtime and leader naps remain disabled. Physical acceptance remains open in gp-nlp.1.
 
 ## Waveshare King canary
 

@@ -581,6 +581,7 @@ void careLeader(unsigned leader,const char *action) {
   care::selected=previous;
 }
 } // namespace localCamp
+#include "sleep_policy.h"
 #include "idle_clock.h"
 #include "lcd_maintenance.h"
 #include "camp_interlude.h"
@@ -817,7 +818,6 @@ void provision() {
       Preferences prefs;
       if (sscanf(input.c_str() + 11, "%u %u %u %c", &bright, &dim, &seconds, &extra) == 3 &&
           bright >= 1 && bright <= 100 && dim <= bright && seconds <= 3600 &&
-          (sleepPolicy::automatic || seconds == 0) &&
           prefs.begin(configNamespace)) {
         BacklightSettings settings;
         settings.idleSeconds = seconds;
@@ -832,9 +832,7 @@ void provision() {
           Serial.println("Camp power settings could not be saved");
         }
       } else {
-        if (!sleepPolicy::automatic)
-          Serial.println("King stays awake. Use CAMP-POWER <active %> <idle %> 0");
-        else Serial.println("Use CAMP-POWER <active %> <idle %, 0 for off> <idle seconds, 0 to disable>");
+        Serial.println("Use CAMP-POWER <active %> <idle %, 0 for off> <idle seconds, 0 to disable>");
       }
     } else if (!overflow && input == "CAMP-POWER") {
       Serial.printf("Camp power: active %u%%, dim %u%% after %u seconds, PWM %s\n",
@@ -2242,7 +2240,6 @@ void setup() {
       backlight = saved;
     }
   }
-  if (!sleepPolicy::automatic) backlight.idleSeconds = 0;
   backlightPwm = ledcSetup(backlightChannel, 5000, 8) > 0;
   if (backlightPwm) ledcAttachPin(TFT_BL, backlightChannel);
   setBacklight(false);
@@ -2482,14 +2479,8 @@ void loop() {
     wakeBacklight();
   }
 #ifdef LOCAL_CAMP
-  else if (!sleepPolicy::automatic) {
-    // King never dims or enters the idle clock automatically.
-    if (dimmed.load()) wakeBacklight();
-  }
-  else if (pendingWorld && idleClock::chargeEstimate().powered) {
-    // Keep a pending alert visible while the board appears to be charging.
-  } else if (!dimmed.load() && (pendingWorld || backlight.idleSeconds) &&
-             millis()-lastInteraction >= (pendingWorld ? 30000UL : backlight.idleSeconds*1000UL)) {
+  else if (sleepPolicy::shouldDim(dimmed.load(), pendingWorld,
+             idleClock::chargeEstimate().powered, millis()-lastInteraction, backlight.idleSeconds)) {
 #else
   else if (!dimmed.load() && backlight.idleSeconds &&
              millis() - lastInteraction >= backlight.idleSeconds * 1000UL) {

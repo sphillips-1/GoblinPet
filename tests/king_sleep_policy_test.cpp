@@ -27,6 +27,13 @@ int main() {
     if(hour==8) assert(life::routine(0)==life::Wake);
 #endif
   }
+  assert(!sleepPolicy::shouldDim(false,false,false,59999,60));
+  assert(sleepPolicy::shouldDim(false,false,false,60000,60));
+  assert(!sleepPolicy::shouldDim(true,false,false,60000,60));
+  assert(!sleepPolicy::shouldDim(false,false,false,90000,0));
+  assert(!sleepPolicy::shouldDim(false,true,false,29999,60));
+  assert(sleepPolicy::shouldDim(false,true,false,30000,0));
+  assert(!sleepPolicy::shouldDim(false,true,true,90000,60));
   care::Friend leader;
   leader.react(care::Nap,100,0,3);
 #ifdef KING_GAME_146
