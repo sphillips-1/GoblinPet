@@ -186,18 +186,25 @@ public:
   ~Coordinator() {
     for (auto &s : slots) if (s.exchange) { clear(s); s.exchange->~Exchange(); }
   }
-  bool begin(const uint8_t *cert) {
+  void end() {
     for (auto &s : slots) if (s.exchange) {
       clear(s);
       if (s.historyId) s.session.revoke(s.historyId);
       s.historyId = 0;
     }
     localId = 0; memset(local, 0, sizeof local); checked = false;
+  }
+  bool begin(const uint8_t *cert) {
+    end();
     if (!cert || !slots[0].exchangeCrypto || memcmp(cert, "GVC1", 4) ||
         !slots[0].exchangeCrypto->certificate(cert)) return false;
     uint64_t id = rival_handshake::certificateId(cert);
     if (!id) return false;
     memcpy(local, cert, sizeof local); localId = id; return true;
+  }
+  bool usesAddress(const Address &address) const {
+    for (const auto &s : slots) if (s.id && same(s.address, address)) return true;
+    return false;
   }
   // Call often; handshake lifetime is fixed and unauthenticated traffic never
   // refreshes an established session. The responder retries its final ACK.
