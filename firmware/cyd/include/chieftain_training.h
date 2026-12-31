@@ -10,6 +10,9 @@
 #include "living_encounters.h"
 #include "living_defense.h"
 #include "warband_recruitment.h"
+#ifdef KING_GAME_146
+#include "rescue_recruitment.h"
+#endif
 #include "rival_coop.h"
 
 namespace chieftain {
@@ -186,7 +189,13 @@ constexpr size_t rivalRallyAt = circleV10RecordSize - 4, rivalRallyBytes = 16;
 constexpr size_t rivalCoopAt = rivalRallyAt + rivalRallyBytes;
 constexpr size_t circleV11RecordSize = circleV10RecordSize + rivalRallyBytes + rival_coop::saveSize;
 constexpr size_t levelingAt = circleV11RecordSize - 4;
-constexpr size_t circleRecordSize = circleV11RecordSize + circleMaskSize + 1;
+constexpr size_t circleV12RecordSize = circleV11RecordSize + circleMaskSize + 1;
+#ifdef KING_GAME_146
+constexpr size_t rescueAt=circleV12RecordSize-4;
+constexpr size_t circleRecordSize=circleV12RecordSize+circleMaskSize+4;
+#else
+constexpr size_t circleRecordSize=circleV12RecordSize;
+#endif
 constexpr unsigned roleSessions = 5;
 
 struct Member {
@@ -230,6 +239,9 @@ struct CircleState {
   State chief;
   uint8_t presentSlots[circleMaskSize] = {};
   bool leveled = false;
+#ifdef KING_GAME_146
+  rescue_recruitment::State rescue{};
+#endif
   Member members[tribe::slots];
   Member recruits[3];
   Work work[3];
@@ -281,7 +293,11 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   using namespace save_migration;
   uint8_t prefix[recordSize]; encode(s.chief, seat, origin, prefix);
   memcpy(out, prefix, circleMembersAt);
+#ifdef KING_GAME_146
+  memcpy(out,"GVCR",4); put16(out+4,13);
+#else
   memcpy(out, "GVCZ", 4); put16(out+4, 12);
+#endif
   for (int i=0;i<tribe::slots;++i) {
     uint8_t *p=out+circleMembersAt+i*circleMemberSize;
     const auto &m=s.members[i];
@@ -338,6 +354,11 @@ inline void encodeCircle(const CircleState &s, uint8_t seat, uint32_t origin, ui
   rival_coop::encode(s.coop,out+rivalCoopAt,rival_coop::saveSize);
   memcpy(out+levelingAt,s.presentSlots,circleMaskSize);
   out[levelingAt+circleMaskSize]=s.leveled;
+#ifdef KING_GAME_146
+  out[rescueAt]=uint8_t(s.rescue.phase); out[rescueAt+1]=s.rescue.target;
+  save_migration::put16(out+rescueAt+2,s.rescue.remaining);
+  memcpy(out+rescueAt+4,s.rescue.rescued,circleMaskSize);
+#endif
   seal(out,circleRecordSize);
 }
 
@@ -353,8 +374,14 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
   const bool v9=n==circleV9RecordSize && !memcmp(p,"GVC9",4) && get16(p+4)==9;
   const bool v10=n==circleV10RecordSize && !memcmp(p,"GVCX",4) && get16(p+4)==10;
   const bool v11=n==circleV11RecordSize && !memcmp(p,"GVCY",4) && get16(p+4)==11;
-  const bool v12=n==circleRecordSize && !memcmp(p,"GVCZ",4) && get16(p+4)==12;
-  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && !v11 && !v12) ||
+  const bool old12=n==circleV12RecordSize && !memcmp(p,"GVCZ",4) && get16(p+4)==12;
+#ifdef KING_GAME_146
+  const bool v13=n==circleRecordSize && !memcmp(p,"GVCR",4) && get16(p+4)==13;
+#else
+  constexpr bool v13=false;
+#endif
+  const bool v12=old12 || v13;
+  if ((!v5 && !v6 && !v7 && !v8 && !v9 && !v10 && !v11 && !v12 && !v13) ||
       !sealed(p,n) || p[circleFlagsAt]>1) return false;
   uint8_t prefix[recordSize];
   memcpy(prefix,p,circleMembersAt); memcpy(prefix,"GVC4",4); put16(prefix+4,4);
@@ -448,6 +475,15 @@ inline bool decodeCircle(const uint8_t *p, size_t n, uint8_t seat, uint32_t orig
     if (p[levelingAt+circleMaskSize]>1) return false;
     s.leveled=p[levelingAt+circleMaskSize]!=0;
   }
+#ifdef KING_GAME_146
+  s.rescue=rescue_recruitment::State{};
+  if (v13) {
+    s.rescue.phase=rescue_recruitment::Phase(p[rescueAt]);
+    s.rescue.target=p[rescueAt+1]; s.rescue.remaining=get16(p+rescueAt+2);
+    memcpy(s.rescue.rescued,p+rescueAt+4,circleMaskSize);
+    if (!rescue_recruitment::valid(s.rescue)) return false;
+  }
+#endif
   return true;
 }
 
@@ -530,6 +566,9 @@ class Session {
     return completed ? Outcome::Completed : changed ? Outcome::Saved : Outcome::Unchanged;
   }
   bool rallyEligible(const CircleState &s) const {
+#ifdef KING_GAME_146
+    if (s.rescue.active()) return false;
+#endif
     if (s.tribalBusy() || s.encounters.phase!=living_encounters::Phase::Idle) return false;
     for (unsigned l=0;l<4;++l) {
       if (!inner_circle::validArchetype(s.chief.circle.roles[l]) ||
@@ -541,6 +580,14 @@ class Session {
     return true;
   }
   bool validateMembers(const CircleState &s) const {
+#ifdef KING_GAME_146
+    if (!rescue_recruitment::valid(s.rescue)) return false;
+    if (s.rescue.active() && (s.tribalBusy() || s.rivalRally ||
+        s.world.leader!=living_world::noPatrol ||
+        s.encounters.phase!=living_encounters::Phase::Idle)) return false;
+    if (s.rescue.active()) for (unsigned l=0;l<4;++l)
+      if (s.busy(l) || s.worldRecovery[l]) return false;
+#endif
     if (!rival_coop::valid(s.coop) ||
         (s.coop.phase!=rival_coop::Phase::Idle && !s.rivalRally)) return false;
     if (s.rivalRally) {
@@ -673,6 +720,9 @@ class Session {
       auto &m=next.members[i];
       if (++retained>15) {
         next.presentSlots[i/8]&=uint8_t(~(1u<<(i%8)));
+#ifdef KING_GAME_146
+        next.rescue.rescued[i/8]&=uint8_t(~(1u<<(i%8)));
+#endif
         m=Member{};
       } else {
         // Keep earned general practice while returning rescued scouts to base art.
@@ -861,6 +911,9 @@ class Session {
   }
   void resetState() {
     memset(state.presentSlots,0,sizeof state.presentSlots); state.leveled=false;
+#ifdef KING_GAME_146
+    state.rescue=rescue_recruitment::State{};
+#endif
     state.chief=State{};
     for (auto &m:state.members) m=Member{};
     for (auto &m:state.recruits) m=Member{};
@@ -896,6 +949,9 @@ class Session {
     else next.work[l-1].anchor=anchorFor(next.work[l-1].anchor,utc);
   }
   bool reserve(unsigned l) {
+#ifdef KING_GAME_146
+    if (state.rescue.active()) return false;
+#endif
     if (!l) return true;
     return !occupiedSlot(state.chief.circle.followers[l-1]);
   }
@@ -908,6 +964,40 @@ public:
   Session(const Session &)=delete;
   Session &operator=(const Session &)=delete;
   bool ready() const { return ready_; }
+#ifdef KING_GAME_146
+  bool rescueActive() const { return ready_ && state.rescue.active(); }
+  rescue_recruitment::State rescueAt(uint64_t mono) const {
+    auto r=state.rescue;
+    if (mono>=observed && r.remaining) {
+      uint64_t elapsed=mono-observed;
+      if (elapsed>=r.remaining) {
+        if (r.phase==rescue_recruitment::Phase::Journey) {
+          r.phase=rescue_recruitment::Phase::Captive; r.remaining=0;
+        } else r.remaining=0;
+      } else r.remaining-=uint16_t(elapsed);
+    }
+    return r;
+  }
+  bool canRescue() const {
+    return ready_ && !anyBusy() && !state.rivalRally &&
+      state.world.leader==living_world::noPatrol &&
+      rescue_recruitment::target([this](int i){ return present(i); })>=0;
+  }
+  Outcome startRescue(uint64_t mono,uint64_t utc=0) {
+    if (!canRescue() || mono<observed) return Outcome::Rejected;
+    next=state; anchorActive(utc,mono); advanceTo(mono);
+    if (living_encounters::blocksActions(next.encounters) ||
+        !rescue_recruitment::start(next.rescue,[this](int i){ return present(i); }))
+      return Outcome::Rejected;
+    return persist(mono);
+  }
+  Outcome freeRescue(uint64_t mono) {
+    if (!rescueActive() || mono<observed) return Outcome::Rejected;
+    next=state;
+    if (!rescue_recruitment::freeCaptive(next.rescue)) return Outcome::Rejected;
+    return persist(mono);
+  }
+#endif
   const State &current() const { return state.chief; }
   unsigned followerCount() const { return ready_ ? followerCount_ : 0; }
   bool presentFollower(int i) const { return ready_ && present(i); }
@@ -965,6 +1055,9 @@ public:
   }
   bool anyBusy() const {
     if (!ready_) return false;
+#ifdef KING_GAME_146
+    if (state.rescue.active()) return true;
+#endif
     if (state.tribalBusy()) return true;
     if (worldLocked()) return true;
     for (auto r:state.worldRecovery) if (r) return true;
@@ -1014,10 +1107,15 @@ public:
       state.members[i].whole>=inner_circle::appointmentPractice;
   }
   bool canAppointRecruit(unsigned position) const {
+#ifdef KING_GAME_146
+    (void)position;
+    return false; // Only a rescued, individually eligible follower may be appointed.
+#else
     return ready_ && !anyBusy() && state.world.leader==living_world::noPatrol && position>=1 && position<4 &&
       state.chief.circle.roles[0]!=inner_circle::Archetype::Unchosen &&
       state.chief.circle.followers[position-1]==inner_circle::vacant &&
       state.chief.leaderPractice()>=inner_circle::appointmentPractice*position;
+#endif
   }
   Outcome appointRecruit(unsigned position,inner_circle::Archetype role,bool confirmed) {
     if (!confirmed || !canAppointRecruit(position) || !inner_circle::validArchetype(role))
@@ -1053,7 +1151,7 @@ public:
     if (r==Read::Missing) {
       if (!allowInitialize) return false;
       upgrade=true; importArchive=true;
-    } else if (n==circleRecordSize || n==circleV11RecordSize || n==circleV10RecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
+    } else if (n==circleRecordSize || n==circleV12RecordSize || n==circleV11RecordSize || n==circleV10RecordSize || n==circleV9RecordSize || n==circleV8RecordSize || n==circleV7RecordSize || n==circleV6RecordSize || n==circleV5RecordSize) {
       if (!decodeCircle(encoded,n,seat,origin,state)) return false;
       upgrade=n!=circleRecordSize;
     } else {
@@ -1075,10 +1173,20 @@ public:
           }
         }
     }
-    if (r==Read::Found && n==circleRecordSize) {
+    if (r==Read::Found && (n==circleRecordSize || n==circleV12RecordSize)) {
       for (int i=0;i<int(circleMaskSize*8);++i)
         if ((state.presentSlots[i/8] & (1u<<(i%8))) &&
-            (i>=tribe::slots || !present(i))) return false;
+            (i>=tribe::slots || (!present(i)
+#ifdef KING_GAME_146
+             && !state.rescue.has(i)
+#endif
+            ))) return false;
+#ifdef KING_GAME_146
+      for (int i=0;i<tribe::slots;++i)
+        if ((state.rescue.has(i) && !(state.presentSlots[i/8] & (1u<<(i%8)))) ||
+            (state.rescue.active() && state.rescue.target==i &&
+             (state.presentSlots[i/8] & (1u<<(i%8))))) return false;
+#endif
       usePresentSlots(state);
     } else {
       for (int i=0;i<tribe::slots;++i) if (present(i))
@@ -1089,6 +1197,9 @@ public:
     if (upgrade && persist(mono,false,true)==Outcome::StorageError) return false;
     ready_=true;
     if (state.rivalRally || !anyBusy()) return true;
+#ifdef KING_GAME_146
+    if (state.rescue.active()) return true; // Resume from the running-time checkpoint.
+#endif
     uint64_t elapsed[4]={};
     for (unsigned l=0;l<4;++l) if (state.busy(l)) {
       uint64_t a=anchor(state,l);
@@ -1357,6 +1468,20 @@ public:
   }
   Outcome checkpoint(uint64_t mono,uint64_t utc=0,bool displayBusy=false,bool runningWorld=false) {
     if (!ready_ || mono<observed) return Outcome::Rejected;
+#ifdef KING_GAME_146
+    if (state.rescue.active()) {
+      next=state;
+      const int target=next.rescue.target;
+      bool completed=rescue_recruitment::advance(next.rescue,mono-observed);
+      if (completed) {
+        next.presentSlots[target/8]|=uint8_t(1u<<(target%8));
+        next.members[target]=Member{};
+      }
+      auto result=persist(mono,completed);
+      if (completed && result!=Outcome::StorageError) usePresentSlots(state);
+      return result;
+    }
+#endif
     if (state.rivalRally) {
       using P=rival_coop::Phase;
       if (state.coop.phase!=P::Fighting && state.coop.phase!=P::Recovering)

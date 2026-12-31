@@ -608,6 +608,16 @@ void circleCommand(const char *action, uint64_t mono) {
 void checkpointTraining(bool force = false) {
   if (blocked || saveMode!=chief_activation::Mode::Active) return;
   uint64_t mono = monoSeconds();
+#ifdef KING_GAME_146
+  if (activation.training.rescueActive()) {
+    const auto saved=activation.training.rescueAt(0);
+    const auto now=activation.training.rescueAt(mono);
+    if (force || mono-checkpointAt>=60 || now.phase!=saved.phase ||
+        (now.phase==rescue_recruitment::Phase::Return && !now.remaining))
+      handleOutcome(activation.training.checkpoint(mono,trustedUtc,false,true),mono);
+    return;
+  }
+#endif
   auto leveled=activation.training.applyLeveling(mono);
   if (leveled!=chieftain::Outcome::Rejected) {
     handleOutcome(leveled,mono);
@@ -752,6 +762,13 @@ void updateDanger(){
 
 void describe(Player &p, unsigned seconds) {
   p.revision = game.revision;
+#ifdef KING_GAME_146
+  if (activation.training.rescueActive()) {
+    if (activation.training.rescueAt(monoSeconds()).phase==rescue_recruitment::Phase::Captive)
+      p.options[p.count++]=Option{"rescuefree","Free goblin"};
+    return;
+  }
+#endif
   strlcpy(p.name, campSeat == 3 ? "Rowanvale" : campSeat == 1 ? "Pipmere" : "Iriwick", sizeof(p.name));
   if (worldView()) {
     if (activation.training.encounter().phase==living_encounters::Phase::Pending)
@@ -884,6 +901,9 @@ void describe(Player &p, unsigned seconds) {
     p.options[p.count++] = Option{"circleopen", "Circle"};
     p.options[p.count++] = Option{"worldopen", "World"};
     p.options[p.count++] = Option{"tribe", "Tribe"};
+#ifdef KING_GAME_146
+    if (activation.training.canRescue()) p.options[p.count++] = Option{"rescueopen", "Dungeon"};
+#endif
     snprintf(p.lines, sizeof p.lines, "%u\n", seconds);
     return;
   }
@@ -1030,6 +1050,14 @@ void tick() {
   if (circleMenu==CircleMenu::TribalView && !tribalView()) circleMenu=CircleMenu::Manage;
   mono = monoSeconds();
   if (!blocked && !openingChief && validCommand) {
+#ifdef KING_GAME_146
+    if (activation.training.rescueActive()) {
+      if (!strcmp(cmd.action,"rescuefree"))
+        handleOutcome(activation.training.freeRescue(mono),mono);
+    } else if (!strcmp(cmd.action,"rescueopen") && !legacy() && !chiefScreen && !roster) {
+      handleOutcome(activation.training.startRescue(mono,trustedUtc),mono);
+    } else
+#endif
     if (worldView()) {
       if (!strcmp(cmd.action,"worldack"))
         handleOutcome(activation.training.acknowledgeEncounter(mono,trustedUtc),mono);
@@ -1144,6 +1172,9 @@ void tick() {
         seconds=min(seconds,leaderLeft(leader));
   }
   if (worldView()) seconds=activation.training.sceneLeftAt(mono);
+#ifdef KING_GAME_146
+  if (activation.training.rescueActive()) seconds=activation.training.rescueAt(mono).remaining;
+#endif
   if (wifi.getConfigPortalActive() && nearby::visible) {
     nearby::visible=false;
     lastSecond=UINT32_MAX;

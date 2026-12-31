@@ -61,6 +61,10 @@ done
 g++ -std=c++17 -I tests/fixtures/king-sprite -I firmware/cyd/include tests/king_sprite_transaction_test.cpp -o "$tmp/king-sprite-transactions"
 "$tmp/king-sprite-transactions"
 echo 'PASS: King sprite transactions'
+
+g++ -std=c++17 -DKING_GAME_146 -I firmware/cyd/include tests/king_rescue_recruitment_test.cpp -o "$tmp/king-rescue-recruitment"
+"$tmp/king-rescue-recruitment"
+echo 'PASS: King rescue-only recruitment'
 # Pure scanline renderers use synthetic fixtures outside the host-logic
 # metric, as below. Instrumenting them also counts their display-only art
 # dependencies. Gameplay logic remains measured by the tests above.

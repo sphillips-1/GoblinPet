@@ -12,6 +12,8 @@ constexpr Rect tribeAction(int i,int count) {
 }
 constexpr Rect previous() { return {104,315,82,34}; }
 constexpr Rect next() { return {226,315,82,34}; }
+constexpr Rect campAction(int i) { return {116+(i%2)*96,308+(i/2)*40,84,36}; }
+constexpr Rect freeGoblin() { return {136,306,140,42}; }
 constexpr int rowsPerPage=3;
 struct Line { const char *text; size_t length; };
 inline Line lineAt(const char *text,int index) {

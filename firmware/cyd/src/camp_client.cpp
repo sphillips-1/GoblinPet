@@ -933,6 +933,7 @@ int actionsOnPage(const Player &player) {
 #ifdef LOCAL_CAMP
   if (localCamp::chiefScreen) return player.count;
 #ifdef KING_GAME_146
+  if (player.count==4 && !strcmp(player.options[3].action,"rescueopen")) return 4;
   if (player.count==3 && !strcmp(player.options[0].action,"circleopen")) return 3;
 #endif
   if (player.count==3 && (!strcmp(player.options[1].action,"shop") ||
@@ -944,12 +945,20 @@ int actionsOnPage(const Player &player) {
 
 bool hasNextPage(const Player &player) {
 #ifdef LOCAL_CAMP
+#ifdef KING_GAME_146
+  if (player.count==4 && !strcmp(player.options[3].action,"rescueopen")) return false;
+#endif
   if (localCamp::chiefScreen || actionsOnPage(player)==3) return false;
 #endif
   return (page + 1) * visibleOptions < player.count;
 }
 
 #ifdef KING_GAME_146
+void kingDrawButton(kingMenuView::Rect r,const char *label);
+bool kingRescueCampMenu(const Player &p) {
+  return p.count==4 && !strcmp(p.options[0].action,"circleopen") &&
+         !strcmp(p.options[3].action,"rescueopen");
+}
 void kingButton(kingGameView::Rect r,const char *label,bool danger=false) {
   auto &out=king146::native;
   const auto box=kingGameView::nativeRect(r);
@@ -993,6 +1002,10 @@ void kingCampControls() {
   out.fillRect(0,nativeEdge(sceneBottom),nativeSize,nativeSize-nativeEdge(sceneBottom),panel);
   if (localCamp::fighting()) {
     out.drawCentreString("Defend the camp!",nativeSize/2,nativeEdge(250),4);
+    return;
+  }
+  if (kingRescueCampMenu(player)) {
+    for (int i=0;i<4;++i) kingDrawButton(kingMenuView::campAction(i),player.options[i].label);
     return;
   }
   const int count=actionsOnPage(player);
@@ -1451,6 +1464,29 @@ void kingDrawButton(kingMenuView::Rect r,const char *label) {
   out.fillRoundRect(r.x,r.y,r.w,r.h,8,0x2949);
   out.drawRoundRect(r.x,r.y,r.w,r.h,8,0xad85);
   kingDrawFit(label,r.x+r.w/2,r.y+(r.h-16)/2,r.w-10,0xffda);
+}
+void kingRescueControls() {
+  auto &out=king146::native;
+  const auto r=localCamp::activation.training.rescueAt(localCamp::monoSeconds());
+  using P=rescue_recruitment::Phase;
+  out.fillScreen(TFT_BLACK);
+  out.fillCircle(206,206,204,panel);
+  kingDrawFit("DUNGEON RESCUE",206,48,250,0xffda);
+  // The existing dungeon backdrop is stored as 120 by 160 little-endian RGB565.
+  uint16_t row[236];
+  for (int y=0;y<124;++y) {
+    const int sy=y*160/124;
+    for (int x=0;x<236;++x) {
+      const int at=(sy*backdropWidth+x*backdropWidth/236)*2;
+      row[x]=dungeonBackdrop[at] | (uint16_t(dungeonBackdrop[at+1])<<8);
+    }
+    out.pushImage(88,108+y,236,1,row);
+  }
+  kingDrawFit(r.phase==P::Journey ? "Following the trail" :
+              r.phase==P::Captive ? "A goblin is trapped" : "Bringing the goblin home",
+              206,77,260,TFT_WHITE);
+  if (r.phase==P::Captive) kingDrawButton(kingMenuView::freeGoblin(),"FREE GOBLIN");
+  else kingDrawFit(String(r.remaining)+"s remaining",206,264,220,0xffda);
 }
 struct KingCircleFrame {
   char title[64],detail[64],hint[64];
@@ -2100,6 +2136,13 @@ void render() {
     screen.drawCentreString("Opening saved training...",160,108,2);
     return;
   }
+#ifdef KING_GAME_146
+  if (online && !localCamp::blocked && localCamp::activation.training.rescueActive()) {
+    portraitHeight=0; clearing::live=false;
+    king146::paintSecondary=kingRescueControls;
+    return;
+  }
+#endif
   if (online && localCamp::chiefScreen && !localCamp::blocked) {
     portraitHeight = 0;
     clearing::live = false;
@@ -2313,6 +2356,8 @@ int touchTarget() {
 #ifdef KING_GAME_146
   int portraitX, portraitY;
   if (!readRoundTouch(portraitX, portraitY)) return -1;
+  if (king146::paintSecondary==kingRescueControls)
+    return snapshot.player.count && kingMenuView::freeGoblin().contains(portraitX,portraitY) ? 0 : noActionTarget;
   if (king146::paintSecondary==kingWorldControls) {
     const int hit=kingWorldView::actionAt(portraitX,portraitY);
     return hit<0 ? noActionTarget : hit;
@@ -2333,6 +2378,10 @@ int touchTarget() {
   }
   if (king146::campView) {
     const int x=portraitX,y=portraitY;
+    if (kingRescueCampMenu(snapshot.player)) {
+      for (int i=0;i<4;++i) if (kingMenuView::campAction(i).contains(x,y)) return i;
+      return noActionTarget;
+    }
     const int count=actionsOnPage(snapshot.player);
     if (!localCamp::fighting()) {
       for(int i=0;i<count;++i)
@@ -2480,6 +2529,8 @@ void touchAction(int target) {
 #endif
 #ifdef KING_GAME_146
   direct = direct || kingTribe;
+  direct = direct || king146::paintSecondary==kingRescueControls ||
+           (king146::campView && kingRescueCampMenu(player));
 #endif
   if (!direct) {
     if (target == previousTarget && page > 0) --page;
