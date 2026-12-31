@@ -109,6 +109,62 @@ class KingReleaseTests(unittest.TestCase):
                 release.deploy(self.root, "a" * 40)
             upload.assert_not_called()
 
+    def test_cyd_recovery_authenticates_and_requires_idle_state(self):
+        from io import BytesIO
+        from unittest.mock import MagicMock
+        key, nonce = "a" * 64, b"n" * 16
+        derived = management.sign(key.encode(), b"Goblin-LCD-admin-v1")
+        healthy = {"ok": True, "seat": 3, "saveOK": 1, "ota": 1, "phase": 0,
+                   "danger": 0, "artPending": 0, "uptimeMs": 150000, "tribe": 1}
+        cases = [(healthy, False), ({**healthy, "phase": 1}, False),
+                 ({**healthy, "danger": 1}, False), ({**healthy, "seat": 2}, False),
+                 ({**healthy, "saveOK": 0}, False), ({**healthy, "ota": 0}, False),
+                 ({**healthy, "artPending": 1}, False),
+                 ({**healthy, "uptimeMs": 100}, False),
+                 ({**healthy, "tribe": 0}, False), (healthy, True)]
+        for info, corrupt in cases:
+            payload = nonce + json.dumps(info).encode()
+            tag = management.sign(derived, payload)
+            if corrupt:
+                tag = bytes([tag[0] ^ 1]) + tag[1:]
+            stream = BytesIO(b"c" * 16 + payload + tag)
+            sock = MagicMock()
+            sock.__enter__.return_value = sock
+            sock.recv.side_effect = stream.read
+            with patch.object(management.secrets, "token_bytes", return_value=nonce), \
+                 patch.object(management.socket, "create_connection", return_value=sock):
+                if info == healthy and not corrupt:
+                    self.assertEqual(management.cyd_recovery_ready("host", key), healthy)
+                    header = nonce + bytes((0, 0, 1, 3)) + bytes(4) + hashlib.sha256(b"").digest()
+                    sock.sendall.assert_called_once_with(header + management.sign(derived, b"c" * 16 + header))
+                else:
+                    with self.assertRaises(ValueError):
+                        management.cyd_recovery_ready("host", key)
+
+    def test_cyd_recovery_requires_confirmation_and_records_attempt(self):
+        env = {"KING_RELEASE_MODE": "cyd-recovery", "KING_CONFIRM_CYD_RECOVERY": "false",
+               "KING_RELEASE_FINGERPRINT": "a" * 64}
+        with patch.dict(os.environ, env):
+            with self.assertRaisesRegex(release.ReleaseError, "Explicit idle CYD"):
+                release.deploy(self.root, "a" * 40)
+        env["KING_CONFIRM_CYD_RECOVERY"] = "true"
+        before = {"tribe": 1, "uptimeMs": 150000}
+        with patch.dict(os.environ, env), patch.object(release, "check_environment"), \
+             patch.object(release, "lock", side_effect=lambda *args: nullcontext()), \
+             patch.object(release, "verify_bundle"), \
+             patch.object(release, "target_config", return_value=("host", "a" * 64)), \
+             patch.object(release, "lan_identity", return_value="local"), \
+             patch.object(release, "check_main"), patch.object(release, "upload") as upload, \
+             patch.object(release, "save_receipt"), patch.object(release.time, "sleep"), \
+             patch.object(management, "available", return_value=False), \
+             patch.object(management, "cyd_recovery_ready", return_value=before), \
+             patch.object(management, "rebooted", return_value=({}, b"wire")):
+            release.deploy(self.root, "a" * 40)
+            upload.assert_called_once()
+            self.assertTrue((self.root / "cyd-recovery-attempted").exists())
+            with self.assertRaisesRegex(release.ReleaseError, "already attempted"):
+                release.deploy(self.root, "a" * 40)
+
     def test_environment_requires_main_only(self):
         for rules in ({"total_count": 2, "branch_policies": [{"name": "main"}, {"name": "*"}]},
                       {"total_count": 1, "branch_policies": [{"name": "*"}]}):

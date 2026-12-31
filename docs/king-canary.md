@@ -111,6 +111,15 @@ The runner needs direct LAN access, `ip`, `ping`, Docker, Git, tar and Python 3.
    the independent Ant and Cat jobs proceed with their own preflight and
    checkpoints. There is no automatic King update or cross-device upload.
 
+For a King running the older CYD-derived game, use the one-time
+`cyd-recovery` option only after confirming the device is idle, has no
+training or maintenance underway and uses the matching OTA partitions.
+The workflow authenticates the existing read-only status with the King
+credential, checks a healthy home save and repeats the check before transfer.
+It preserves NVS and the partition table. The new firmware reads the existing
+`tribe-king` legacy banks. A durable attempt marker prevents blind retries.
+After reboot the normal signed King source and save checks must pass.
+
 The signed source ID and receipt establish the workflow's source and
 post-reboot evidence. They do not independently attest the running flash
 digest or prove physical display quality. A newer main commit invalidates
