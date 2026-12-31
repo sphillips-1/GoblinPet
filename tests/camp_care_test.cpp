@@ -64,6 +64,7 @@ int main(){
   assert(f.memory.love==8 && f.behavior(life::Play,200)==life::Sleep);
   assert(f.behavior(life::Rest,24100)==life::Wake);
   for(int i=0;i<100;i++)f.react(Nap,i,0,1);
+  f.react(Drop,100,0,1);
   assert(f.memory.love==100 && f.behavior(life::Wander,7000)==life::Play);
   f.react(Dizzy,8000,0,1);
   assert(f.memory.love==100 && f.behavior(life::Play,8100)==life::Rest);
