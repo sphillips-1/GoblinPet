@@ -6,10 +6,14 @@ on:
       release:
         description: Build only or explicitly approve a King application update
         type: choice
-        options: [build-only, legacy-install, game-update]
+        options: [build-only, legacy-install, game-update, cyd-recovery]
         default: build-only
       confirm_legacy_monitor:
         description: Confirm King runs the legacy monitor with no game save and the matching OTA partition layout
+        type: boolean
+        default: false
+      confirm_cyd_recovery:
+        description: Confirm the older CYD-derived King is idle with no training or maintenance in progress and matching OTA partitions
         type: boolean
         default: false
 
@@ -57,6 +61,7 @@ jobs:
           GOBLINPET_READ_TOKEN: ${{ github.token }}
           KING_RELEASE_MODE: ${{ inputs.release }}
           KING_CONFIRM_LEGACY_MONITOR: ${{ inputs.confirm_legacy_monitor }}
+          KING_CONFIRM_CYD_RECOVERY: ${{ inputs.confirm_cyd_recovery }}
           KING_RELEASE_FINGERPRINT: ${{ needs.build.outputs.fingerprint }}
           KING_OTA_HOST: ${{ secrets.KING_OTA_HOST }}
           KING_OTA_MAC: ${{ secrets.KING_OTA_MAC }}

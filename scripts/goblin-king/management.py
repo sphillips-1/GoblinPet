@@ -1,6 +1,7 @@
 """Read-only authenticated status client for the King game."""
 import hmac
 import json
+import hashlib
 import os
 import re
 import secrets
@@ -92,6 +93,35 @@ def ready(ip, ota_key):
     info = healthy(status(ip, ota_key))
     if info["uptimeMs"] < 120000:
         raise ValueError("King has not reached minimum uptime")
+    return info
+
+
+def cyd_recovery_ready(ip, ota_key):
+    """Authenticate the older CYD-derived game before a one-time recovery."""
+    key = sign(ota_key.encode("ascii"), b"Goblin-LCD-admin-v1")
+    nonce = secrets.token_bytes(16)
+    header = nonce + bytes((0, 0, 1, 3)) + bytes(4) + hashlib.sha256(b"").digest()
+    with socket.create_connection((ip, 8749), timeout=5) as sock:
+        challenge = receive(sock, 16)
+        sock.sendall(header + sign(key, challenge + header))
+        wire = bytearray()
+        while len(wire) <= 600:
+            part = sock.recv(601 - len(wire))
+            if not part:
+                break
+            wire.extend(part)
+    if not 49 <= len(wire) <= 600 or wire[:16] != nonce:
+        raise ValueError("Invalid CYD recovery status")
+    if not hmac.compare_digest(sign(key, wire[:-32]), wire[-32:]):
+        raise ValueError("Unauthenticated CYD recovery status")
+    info = json.loads(wire[16:-32])
+    if (not isinstance(info, dict) or info.get("ok") is not True or
+            info.get("seat") != 3 or info.get("saveOK") != 1 or
+            info.get("ota") != 1 or info.get("phase") != 0 or
+            info.get("danger") != 0 or info.get("artPending") != 0 or
+            type(info.get("uptimeMs")) is not int or info["uptimeMs"] < 120000 or
+            type(info.get("tribe")) is not int or not 1 <= info["tribe"] <= 66):
+        raise ValueError("CYD recovery requires a healthy idle King save")
     return info
 
 

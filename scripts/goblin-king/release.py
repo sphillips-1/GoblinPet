@@ -316,10 +316,13 @@ def canary(root, sha):
 
 def deploy(root, sha):
     mode = os.environ.get("KING_RELEASE_MODE", "")
-    require(mode in ("legacy-install", "game-update"), "Explicit release mode required")
+    require(mode in ("legacy-install", "game-update", "cyd-recovery"), "Explicit release mode required")
     if mode == "legacy-install":
         require(os.environ.get("KING_CONFIRM_LEGACY_MONITOR") == "true",
                 "Explicit legacy monitor and partition confirmation required")
+    if mode == "cyd-recovery":
+        require(os.environ.get("KING_CONFIRM_CYD_RECOVERY") == "true",
+                "Explicit idle CYD game and partition confirmation required")
     check_environment()
     fingerprint = os.environ.get("KING_RELEASE_FINGERPRINT", "")
     bundle = root / "releases" / sha
@@ -332,6 +335,11 @@ def deploy(root, sha):
         before = None
         if mode == "game-update":
             before = management.ready(ip, key)
+        elif mode == "cyd-recovery":
+            require(not (root / "cyd-recovery-attempted").exists(),
+                    "CYD recovery already attempted; investigate before retrying")
+            require(not management.available(ip, key), "King game already installed")
+            before = management.cyd_recovery_ready(ip, key)
         else:
             require(not (root / "legacy-install-attempted").exists(),
                     "Legacy migration already attempted; use game update or investigate recovery")
@@ -341,6 +349,14 @@ def deploy(root, sha):
         if mode == "legacy-install":
             # Persist before transfer: a timeout may still have installed the image.
             with (root / "legacy-install-attempted").open("x") as record:
+                record.write(f"{sha}\n")
+        if mode == "cyd-recovery":
+            # Recheck immediately before transfer. The older image has no
+            # checkpoint service, so the operator must confirm idle activity.
+            latest = management.cyd_recovery_ready(ip, key)
+            require(latest["tribe"] == before["tribe"], "CYD recovery roster changed")
+            before = latest
+            with (root / "cyd-recovery-attempted").open("x") as record:
                 record.write(f"{sha}\n")
         upload(bundle, root, ip, key, local_ip)
         deadline = time.monotonic() + 120
