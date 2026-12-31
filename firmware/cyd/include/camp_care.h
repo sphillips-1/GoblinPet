@@ -30,7 +30,6 @@ struct Stroke {
     if(travel>distance)distance=travel;
     return distance>24 || (elapsed>420 && distance<9);
   }
-  bool pet()const{return distance>=9;}
 };
 constexpr int flippedAt=80;
 // Move both rows together. Keep the upper row clear of the screen edge.
@@ -50,28 +49,24 @@ inline void rotate(int &x,int &y,int fall){
   if(fall>=flippedAt){x=-x;y=-y;}
   else if(fall>=24){x=y;y=-old;}
 }
-enum Event : uint8_t { None, Pet, Lift, Drop, Berry, Soup, Nap, WakeUp, Swing, Dizzy, Tilt };
-constexpr int buttonWidth=80;
-inline Event menuAction(int x){
-  const Event actions[]={Pet,Berry,Soup,None};
-  return x>=0 && x<320?actions[x/buttonWidth]:None;
-}
+// Retired IDs remain reserved for existing care1 saves.
+enum Event : uint8_t { None=0, RetiredPet=1, Lift=2, Drop=3, RetiredBerry=4,
+  RetiredSoup=5, Nap=6, WakeUp=7, Swing=8, Dizzy=9, Tilt=10 };
 struct Memory { uint8_t love, last; };
 struct Friend {
   Memory memory{};
   Event event=None;
   uint32_t since=0;
-  bool favoriteSoup(int slot,int seat) const { return (slot+seat)%2; }
   void react(Event e,uint32_t now,int slot,int seat){
 #ifdef KING_GAME_146
     if(slot==0 && e==Nap)return;
 #endif
+    if(e==RetiredPet || e==RetiredBerry || e==RetiredSoup)return;
     event=e;
     since=now;
-    if(e==Pet || e==Berry || e==Soup || e==Nap || e==Dizzy || e==Drop){
+    if(e==Nap || e==Dizzy || e==Drop){
       memory.last=e;
-      int reward=e==Pet?2:e==Nap?1:e==Soup||e==Berry?
-        ((e==Soup)==favoriteSoup(slot,seat)?4:1):0;
+      int reward=e==Nap?1:0;
       memory.love=memory.love+reward>100?100:memory.love+reward;
     }
   }
@@ -84,9 +79,8 @@ struct Friend {
     switch(event){
       case Nap:return life::Sleep;
       case WakeUp:return life::Wake;
-      case Soup:case Berry:return life::Eat;
       case Dizzy:return life::Rest;
-      case Pet:case Drop:case Lift:return life::Play;
+      case Drop:case Lift:return life::Play;
       default:return base==life::Wander && memory.love>=20?life::Play:base;
     }
   }

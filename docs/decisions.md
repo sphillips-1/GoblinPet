@@ -1,5 +1,11 @@
 # Operating decisions
 
+## Retire manual care actions
+
+Remove Pet, Berry and Soup from all game device profiles. Keep their numeric
+event IDs reserved for existing care1 records and preserve saved affection.
+Retain lift, drop, tilt and automatic sleep without the former care popup.
+
 ## King rescue-only recruitment
 
 King starts from the owner-reported zero-recruit state. New followers require

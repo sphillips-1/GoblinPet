@@ -1,5 +1,13 @@
 # Session handoff
 
+## Retired care actions
+
+Pet, Berry and Soup are removed from the shared leader menu and touch gestures.
+Lift, drop, tilt and automatic sleep remain. Existing care1 records retain their
+original IDs and affection. Host regression checks cover retired IDs and reactions.
+Release requires the same revision through the King canary and LCD-2 workflow.
+Physical touch and display acceptance remains a device check.
+
 ## King rescue-only recruitment
 
 King now offers Dungeon from camp when the tribe is idle. Travel to the

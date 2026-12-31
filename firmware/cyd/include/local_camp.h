@@ -20,7 +20,7 @@ CombatMenu combatMenu = CombatMenu::None;
 // Menus are transient. Only a confirmed choice writes the save.
 enum class CircleMenu { None, Root, Pick, Role, Confirm, Detail, Manage,
                         Follower, FollowerRole, FollowerConfirm,
-                        FightMode, FightDifficulty, BattleView, More, Care,
+                        FightMode, FightDifficulty, BattleView, More,
                         TribalDifficulty, TribalView, World, Records, Trophies, Rivals };
 CircleMenu circleMenu = CircleMenu::None;
 bool circleWar = false;
@@ -30,9 +30,6 @@ unsigned trophyPosition = 0;
 int circleFollower = -1;
 inner_circle::Archetype circleRole = inner_circle::Archetype::Unchosen;
 bool circleFromCamp = false, circleRoleFromManage = false, circleDirect = false;
-const char *circleCareMessage = "PET OR OFFER FOOD";
-// Implemented alongside the LCD care state, after its declarations.
-void careLeader(unsigned leader,const char *action);
 uint64_t checkpointAt = 0, trustedUtc = 0;
 bool checkpointTrusted = false;
 activity_ota::Elapsed pendingElapsed;
@@ -407,7 +404,7 @@ void circleCommand(const char *action, uint64_t mono) {
       if (circleFromCamp) { chiefScreen=false; circleFromCamp=false; }
     }
     else if (circleMenu==CircleMenu::More) circleMenu=CircleMenu::Manage;
-    else if (circleMenu==CircleMenu::Care || circleMenu==CircleMenu::Follower) circleMenu=CircleMenu::More;
+    else if (circleMenu==CircleMenu::Follower) circleMenu=CircleMenu::More;
     else if (circleMenu==CircleMenu::BattleView || circleMenu==CircleMenu::FightMode ||
              circleMenu==CircleMenu::TribalView)
       circleMenu=CircleMenu::Manage;
@@ -534,16 +531,6 @@ void circleCommand(const char *action, uint64_t mono) {
     } else if (!strcmp(action,"icpeople")) {
       circleFollower=nextEntourage(-1,1);
       if (circleFollower>=0) circleMenu=CircleMenu::Follower;
-    } else if (!strcmp(action,"iccare")) {
-      circleCareMessage="PET OR OFFER FOOD"; circleMenu=CircleMenu::Care;
-    }
-    return;
-  }
-  if (circleMenu==CircleMenu::Care && (!strcmp(action,"icpet") || !strcmp(action,"icberry") ||
-                                     !strcmp(action,"icsoup"))) {
-    if (leaderAvailable(circlePosition)) {
-      careLeader(circlePosition,action);
-      circleCareMessage="THAT WAS LOVELY!";
     }
     return;
   }
@@ -849,15 +836,11 @@ void describe(Player &p, unsigned seconds) {
         add("icmore", "MORE");
       } else if (circleMenu == CircleMenu::More) {
         if (hasEntourage(circlePosition)) add("icpeople", "ENTOURAGE");
-        if (leaderAvailable(circlePosition) && !inner_circle::isRecruit(circleFollower))
-          add("iccare", "CARE");
         if (!circlePosition) {
           if (roster.roles[0]==inner_circle::Archetype::Unchosen && !trainingBusy())
             add("icrole", "CHOOSE ROLE");
           add("icchief", "CHIEF ACTIONS");
         }
-      } else if (circleMenu == CircleMenu::Care) {
-        add("icpet","PET"); add("icberry","BERRIES"); add("icsoup","SOUP");
       } else if (circleMenu == CircleMenu::FightMode) {
         add("icduel","DUEL");
         if (hasEntourage(circlePosition)) add("icwar","BATTLE");

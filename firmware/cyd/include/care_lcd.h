@@ -10,7 +10,7 @@ WalkHome walks[66];
 int pickupX,pickupY;
 uint8_t imu;
 int selected=0, cx=160, cy=187, fingerX, fingerY, originX, originY;
-bool down, dragging, menu, writable, dirty;
+bool down, dragging, writable, dirty;
 uint32_t start, changed, lastSample, lastTalk;
 TFT_eSprite banner(&screen);
 uint16_t *pixels;
@@ -76,7 +76,7 @@ void poll(uint32_t now,bool active){
   }
   if(!active){
     if(dragging)friends[selected].event=None;
-    menu=down=dragging=false;
+    down=dragging=false;
     motion=Motion{};
     return;
   }
@@ -85,14 +85,14 @@ void poll(uint32_t now,bool active){
   if(!readReg(0x35,6)){imu=0;motion=Motion{};return;}
   int x=axis(),y=axis(),z=axis();
   Event e=motion.landscape(x,y,z,now);
-  if(e!=None&&!down&&!menu && localCamp::chiefAvailable() && (e!=Tilt||now-lastTalk>3000)){
+  if(e!=None&&!down && localCamp::chiefAvailable() && (e!=Tilt||now-lastTalk>3000)){
     selected=0;
     react(e,now);
   }
 }
 int contact(int x,int y,uint32_t now){
   if(!down){
-    if(!menu){
+    {
       int hit=localCamp::chiefAvailable() && abs(x-cx)<=23 && abs(y-cy+21)<=25?0:-1;
       for(int i=0;i<clearing::count;i++){
         auto &w=clearing::walkers[i];
@@ -108,34 +108,24 @@ int contact(int x,int y,uint32_t now){
   }
   fingerX=constrain(x,38,282);
   fingerY=constrain(y+12,90,190);
-  if(!menu && !dragging && stroke.lift(x-originX,y-originY,now-start)){
+  if(!dragging && stroke.lift(x-originX,y-originY,now-start)){
     dragging=true;react(Lift,now);
   }
   return 16;
 }
 void release(uint32_t now){
-  if(menu){
-    if(originY<40){
-      Event action=menuAction(originX);
-      if(action!=None)react(action,now);
-    }
-    menu=false;
-  }else if(dragging){
+  if(dragging){
     if(selected)walks[selected].begin(fingerX,fingerY,now,pickupX,pickupY);
     else walks[0].begin(fingerX,fingerY,now);
     react(Drop,now);
   }
-  else if(stroke.pet())react(Pet,now);
-  else menu=true;
   down=dragging=false;
 }
 const char *speech(Friend &f,bool asleep,uint32_t now){
-  if(asleep)return now/3000%2?"Zzz... flying pies!":"Zzz... giant berry!";
+  if(asleep)return "Zzz...";
   switch(f.event){
-    case Pet:return "<3 More scritches!";
     case Lift:return "!! I can fly!";
     case Drop:return "Boing! Again?";
-    case Soup:case Berry:return (f.event==Soup)==f.favoriteSoup(selected,campSeat)?"<3 My favorite!":"Mmm, thanks!";
     case WakeUp:return "*yawn* Five more?";
     case Swing:return "Help! Sky floor!";
     case Tilt:return "Whoa! Slippery!";
@@ -144,14 +134,13 @@ const char *speech(Friend &f,bool asleep,uint32_t now){
   }
   if(now%16000>=4000)return nullptr;
   if(now/16000%3==1)return "I dig shovel jokes.";
-  if(now/16000%3==2)return f.memory.last==Pet?"More pats, please?":
-    f.memory.last==Dizzy?"Gentle today?":f.memory.love>=10?"<3 Missed you!":"Hug?";
-  return f.favoriteSoup(selected,campSeat)?"Soup, please?":"Berries, please?";
+  if(now/16000%3==2)return f.memory.last==Dizzy?"Gentle today?":f.memory.love>=10?"<3 Missed you!":"Hug?";
+  return "I wonder what is next.";
 }
 void prepare(uint32_t now){
   if ((selected && !localCamp::scoutAvailable(selected)) ||
       (!selected && !localCamp::chiefAvailable())) {
-    selected=0; menu=down=dragging=false;
+    selected=0; down=dragging=false;
   }
   motion.step();
   life::leader=friends[0].behavior(life::leader,now);
@@ -174,37 +163,24 @@ void prepare(uint32_t now){
       w.left=constrain(center-clearing::halfScout,0,displayWidth-clearing::scoutWidth);
     }
   }
-  if(!visible&&!menu&&!down){selected=0;asleep=life::leader==life::Sleep;}
+  if(!visible&&!down){selected=0;asleep=life::leader==life::Sleep;}
   if (!selected && !localCamp::chiefAvailable()) { show=false; return; }
   auto &f=friends[selected];
   auto line=speech(f,asleep,now);
-  show=pixels&&(menu||line);
+  show=pixels&&line;
   if(!show)return;
   banner.fillSprite(0x2105);
   banner.setTextDatum(MC_DATUM);
   banner.setTextColor(0xff97);
-  if(menu){
-    const char *labels[]={"Pet","Berry","Soup","Back"};
-    for(int i=0;i<4;i++){
-      banner.drawRoundRect(i*buttonWidth,1,buttonWidth-1,38,6,0xad4a);
-      banner.drawString(labels[i],buttonWidth/2+i*buttonWidth,20,2);
-    }
-  }else{
-    banner.fillRoundRect(5,3,310,31,9,0xff97);
-    banner.fillTriangle(145,33,160,39,165,33,0xff97);
-    banner.setTextColor(0x2105);
-    banner.drawString(line,160,18,2);
-    if(f.event==Pet)for(int i=0;i<2;i++){
-      int x=22+i*270,y=20-life::frame%7;
-      banner.fillCircle(x-3,y,4,0xe92b);banner.fillCircle(x+3,y,4,0xe92b);
-      banner.fillTriangle(x-7,y,x+7,y,x,y+9,0xe92b);
-    }
-  }
+  banner.fillRoundRect(5,3,310,31,9,0xff97);
+  banner.fillTriangle(145,33,160,39,165,33,0xff97);
+  banner.setTextColor(0x2105);
+  banner.drawString(line,160,18,2);
 }
 void overlay(uint16_t *row,int y){
   if(!clearing::live)return;
   if(show){
-    const bool flipped=!menu && motion.fall>=flippedAt;
+    const bool flipped=motion.fall>=flippedAt;
     const int sy=bannerRow(y,actionTop,flipped);
     if(sy>=0)for(int x=0;x<320;x++)
       row[x]=__builtin_bswap16(pixels[sy*320+(flipped?319-x:x)]);
