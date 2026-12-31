@@ -1,5 +1,17 @@
 # Operating decisions
 
+## King rescue-only recruitment
+
+King starts from the owner-reported zero-recruit state. New followers require
+a completed dungeon rescue. Practice improves existing leaders and followers;
+it never creates warband population. A lieutenant must be an existing rescued
+follower with 25 whole practice-equivalents and a confirmed, unused archetype.
+King cannot create a lieutenant through the former recruit shortcut.
+
+The immutable legacy archive remains unchanged. King records new rescue slots
+and the rescue checkpoint with the existing training record in GVC13. Ant and
+Cat retain their current behavior pending a separate promotion decision.
+
 ## Goblin leveling
 
 The 16-person adjustment is a one-time migration of the current roster.

@@ -1,5 +1,18 @@
 # Session handoff
 
+## King rescue-only recruitment
+
+King now offers Dungeon from camp when the tribe is idle. Travel to the
+captive, choose Free goblin, and return to add one stable-slot follower.
+Rescue checkpoints resume after reboot using running time only. Practice
+improves leaders and existing followers without creating additional recruits.
+Lieutenants require an eligible rescued follower and a confirmed archetype.
+
+GVC13 stores rescue provenance and progress with the training record. The
+legacy archive stays immutable. Ant and Cat retain their existing rules.
+Host tests cover migration, rescue interruption, failed writes and promotion.
+King display, touch and physical rescue completion require hands-on checks.
+
 ## King Circle and Tribe layouts
 
 King Circle controls and the Tribe roster now draw on the native 412-pixel
