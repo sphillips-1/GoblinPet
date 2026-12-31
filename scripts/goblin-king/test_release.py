@@ -123,8 +123,8 @@ class KingReleaseTests(unittest.TestCase):
                  ({**healthy, "uptimeMs": 100}, False),
                  ({**healthy, "tribe": 0}, False), (healthy, True)]
         for info, corrupt in cases:
-            payload = nonce + json.dumps(info).encode()
-            tag = management.sign(derived, payload)
+            payload = json.dumps(info).encode()
+            tag = management.sign(derived, nonce + payload)
             if corrupt:
                 tag = bytes([tag[0] ^ 1]) + tag[1:]
             stream = BytesIO(b"c" * 16 + payload + tag)
