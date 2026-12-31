@@ -55,7 +55,7 @@ int main() {
   assert(resumed.rescueAt(0).remaining==45 && resumed.followerCount()==0);
   assert(resumed.checkpoint(45)==Outcome::Saved);
   assert(resumed.rescueAt(45).phase==rescue_recruitment::Phase::Captive);
-  assert(resumed.checkpoint(100)==Outcome::Saved && resumed.followerCount()==0);
+  assert(resumed.checkpoint(100)==Outcome::Unchanged && resumed.followerCount()==0);
   assert(resumed.freeRescue(100)==Outcome::Saved);
   assert(resumed.checkpoint(115)==Outcome::Completed);
   assert(resumed.followerCount()==1 && resumed.presentFollower(0));
