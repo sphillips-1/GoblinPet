@@ -110,11 +110,11 @@ def cyd_recovery_ready(ip, ota_key):
             if not part:
                 break
             wire.extend(part)
-    if not 49 <= len(wire) <= 600 or wire[:16] != nonce:
+    if not 33 <= len(wire) <= 600:
         raise ValueError("Invalid CYD recovery status")
-    if not hmac.compare_digest(sign(key, wire[:-32]), wire[-32:]):
+    if not hmac.compare_digest(sign(key, nonce + wire[:-32]), wire[-32:]):
         raise ValueError("Unauthenticated CYD recovery status")
-    info = json.loads(wire[16:-32])
+    info = json.loads(wire[:-32])
     if (not isinstance(info, dict) or info.get("ok") is not True or
             info.get("seat") != 3 or info.get("saveOK") != 1 or
             info.get("ota") != 1 or info.get("phase") != 0 or
