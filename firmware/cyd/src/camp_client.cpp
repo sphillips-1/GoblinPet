@@ -585,17 +585,6 @@ void drawCaptives(uint16_t *row,int y,int tick,int step){
 }
 #include "camp_scene.h"
 #include "care_lcd.h"
-namespace localCamp {
-void careLeader(unsigned leader,const char *action) {
-  if (leader>=4 || activation.training.leaderBusy(leader)) return;
-  int slot=leader ? activation.training.current().circle.followers[leader-1]+1 : 0;
-  if (slot<0 || slot>tribe::slots || (leader && activation.training.occupiedSlot(slot-1))) return;
-  const int previous=care::selected;
-  care::selected=slot;
-  care::react(!strcmp(action,"icpet") ? care::Pet : !strcmp(action,"icberry") ? care::Berry : care::Soup,millis());
-  care::selected=previous;
-}
-} // namespace localCamp
 #include "sleep_policy.h"
 #include "idle_clock.h"
 #include "lcd_maintenance.h"
@@ -1120,10 +1109,10 @@ void drawScene(int availableHeight, bool fullScene) {
   if (attack) clearing::live=false;
   if (clearing::live) care::prepare(millis());
   interlude::prepare(millis(), clearing::live && !nearby::visible && !care::down &&
-    !care::menu && !care::motion.fall && !care::motion.side && !care::walks[0].duration &&
+    !care::motion.fall && !care::motion.side && !care::walks[0].duration &&
     !care::holdScouts() && !wifi.getConfigPortalActive(), care::cx, care::cy);
   anim3::prepare(clearing::live && interlude::scene==interlude::Quiet && !nearby::visible &&
-    !care::down && !care::menu && !care::motion.side && !care::holdScouts() &&
+    !care::down && !care::motion.side && !care::holdScouts() &&
     !life::event && life::focus<0 && !wifi.getConfigPortalActive());
   if(clearing::live) clearing::walk(care::cx,care::cy,
     care::dragging?care::selected:-1,care::motion.fall!=0);
@@ -1662,9 +1651,6 @@ void drawCirclePanel(const Player &player) {
       role=roster.roles[pos]; break;
     case CircleMenu::More:
       title="LEADER OPTIONS"; line=position; help="CHOOSE AN OPTION";
-      role=roster.roles[pos]; break;
-    case CircleMenu::Care:
-      title="CARE FOR LEADER"; line=position; help=localCamp::circleCareMessage;
       role=roster.roles[pos]; break;
     case CircleMenu::Follower:
     case CircleMenu::FollowerRole: {
@@ -2426,14 +2412,14 @@ int touchTarget() {
   if (clearing::live && !localCamp::chiefScreen && !dimmed.load() && !wifi.getConfigPortalActive()) {
     if (localCamp::saveMode==chief_activation::Mode::Active &&
         pixelUi::Rect{166,90,23,34}.contains(x,y)) return 24;
-    if(localCamp::merchant.present && !care::menu && x>=208 && x<292 && y>=56 && y<124)
+    if(localCamp::merchant.present && x>=208 && x<292 && y>=56 && y<124)
       for(int i=0;i<snapshot.player.count;++i)
         if(!strcmp(snapshot.player.options[i].action,"shop")) return i;
     if (circleSceneReady && !localCamp::activation.training.tribalBusy() &&
-        !care::down && !care::menu && !care::dragging) {
+        !care::down && !care::dragging) {
       const int leader=circleScene.hit(x,y);
       if (leader>=0) {
-        // Keep the chief's existing pet/lift gestures. A short stationary
+        // Keep the chief's lift gesture. A short stationary
         // release opens the leader screen instead of the care popup.
         if (!leader && localCamp::chiefAvailable()) {
           const int hit=care::contact(x,y,millis());
@@ -2792,7 +2778,7 @@ void loop() {
   if (sleeping != bedtimeScreen::active) {
     localCamp::checkpointTraining(true);
     bedtimeScreen::active = sleeping;
-    care::down = care::dragging = care::menu = clearing::live = false;
+    care::down = care::dragging = clearing::live = false;
     if (pressed >= 0) pressed = noActionTarget;
     raidFooterValid = false;
     redraw = true;
@@ -2834,7 +2820,7 @@ void loop() {
 #ifdef LOCAL_CAMP
     if(care::down) {
       if(pressed==16 && clearing::live && !wifi.getConfigPortalActive() && careLeaderTouch==0 &&
-         !care::dragging && !care::menu && !care::stroke.pet()) {
+         !care::dragging && care::stroke.distance<9) {
         care::down=false;
         pressed=20;
       }

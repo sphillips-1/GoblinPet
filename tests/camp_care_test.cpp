@@ -1,3 +1,4 @@
+#include <initializer_list>
 #include <assert.h>
 #include <stdint.h>
 namespace life { enum Activity {Sleep,Wake,Eat,Rest,Wander,Play}; }
@@ -39,17 +40,13 @@ int main(){
   scouts[1].position(x,y,300);
   assert(x==38 && y==190);
   assert(scouts[0].duration>scouts[1].duration);
-  assert(menuAction(0)==Pet && menuAction(79)==Pet);
-  assert(menuAction(80)==Berry && menuAction(159)==Berry);
-  assert(menuAction(160)==Soup && menuAction(239)==Soup);
-  assert(menuAction(240)==None && menuAction(319)==None);
   for(int y=0;y<196;y++){
     assert(bannerRow(y,196,false)==(y<40?y:-1));
     assert(bannerRow(y,196,true)==(y>=156?195-y:-1));
   }
   Stroke s;
-  assert(!s.lift(0,0,50)&&!s.pet());
-  assert(!s.lift(12,0,100)&&!s.lift(0,0,200)&&s.pet());
+  assert(!s.lift(0,0,50)&&s.distance==0);
+  assert(!s.lift(12,0,100)&&!s.lift(0,0,200)&&s.distance==12);
   assert(s.lift(32,0,300)&&Stroke{}.lift(0,0,450));
   x=10;y=0;
   rotate(x,y,45);
@@ -57,14 +54,16 @@ int main(){
   rotate(x,y,112);
   assert(x==0&&y==10);
   Friend f;
-  f.react(Soup,0,0,1);
-  assert(f.memory.love==4 && f.behavior(life::Rest,1)==life::Eat);
-  f.react(Berry,2,0,1);
-  assert(f.memory.love==5);
+  static_assert(RetiredPet==1 && RetiredBerry==4 && RetiredSoup==5, "care save IDs");
+  f.memory={7,RetiredSoup};
+  for(Event e : {RetiredPet,RetiredBerry,RetiredSoup}){
+    f.react(e,0,0,1);
+    assert(f.memory.love==7 && f.memory.last==RetiredSoup && f.event==None);
+  }
   f.react(Nap,100,0,1);
-  assert(f.behavior(life::Play,200)==life::Sleep);
+  assert(f.memory.love==8 && f.behavior(life::Play,200)==life::Sleep);
   assert(f.behavior(life::Rest,24100)==life::Wake);
-  for(int i=0;i<60;i++)f.react(Pet,i,0,1);
+  for(int i=0;i<100;i++)f.react(Nap,i,0,1);
   assert(f.memory.love==100 && f.behavior(life::Wander,7000)==life::Play);
   f.react(Dizzy,8000,0,1);
   assert(f.memory.love==100 && f.behavior(life::Play,8100)==life::Rest);
