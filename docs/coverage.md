@@ -25,6 +25,9 @@ regressions, they compile without coverage instrumentation so display-only
 art dependencies do not enter the gameplay coverage metric. Synthetic
 scanline tests do not establish physical LCD acceptance.
 
+King rescue recruitment is measured by a King-profile host regression.
+It exercises checkpoint recovery, save migration, failed writes and promotion.
+
 Epic 2.4 adds the shared camp scene's role mapping, motion, hit testing and
 scanline painting to the required C++ scope. Native preview fixtures exercise
 the same renderer with synthetic sprites. Optional private-art previews remain

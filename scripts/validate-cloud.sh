@@ -62,7 +62,7 @@ g++ -std=c++17 -I tests/fixtures/king-sprite -I firmware/cyd/include tests/king_
 "$tmp/king-sprite-transactions"
 echo 'PASS: King sprite transactions'
 
-g++ -std=c++17 -DKING_GAME_146 -I firmware/cyd/include tests/king_rescue_recruitment_test.cpp -o "$tmp/king-rescue-recruitment"
+g++ -std=c++17 "${cpp_flags[@]}" -DKING_GAME_146 -I firmware/cyd/include tests/king_rescue_recruitment_test.cpp -o "$tmp/king-rescue-recruitment"
 "$tmp/king-rescue-recruitment"
 echo 'PASS: King rescue-only recruitment'
 # Pure scanline renderers use synthetic fixtures outside the host-logic

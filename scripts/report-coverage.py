@@ -23,7 +23,7 @@ CPP_PREFIX = "firmware/cyd/include/"
 # Require all existing host-testable headers so dropping a test cannot produce
 # an artificially high aggregate. Any additional instrumented headers also count.
 CPP_REQUIRED = tuple(CPP_PREFIX + name + ".h" for name in (
-    "activity_ota", "anim5_projectiles", "art_animation", "art_pack", "camp_care", "camp_danger", "camp_life",
+    "activity_ota", "anim5_projectiles", "art_animation", "art_pack", "camp_care", "camp_danger", "camp_life", "rescue_recruitment",
     "camp_motion", "chieftain_activation", "chieftain_combat", "chieftain_equipment", "chieftain_growth", "chieftain_training", "clearing", "combat_foreground", "encounter_packs", "game_identity", "king_game_view", "inner_circle", "inner_circle_archetypes", "inner_circle_camp", "inner_circle_panel", "pixel_ui", "lift", "living_world", "multiplayer_features", "patrol_policy", "living_encounters", "living_defense", "living_legendary", "local_tribe", "tribe_training", "nearby", "radio_wire", "rival_challenge", "rival_coop", "rival_discovery", "rival_envelope", "rival_handshake", "rival_hkdf", "rival_live", "rival_live_wire", "rival_projection", "rival_rally", "rival_revision", "rival_runtime_policy", "rival_session", "rival_snapshot", "save_migration", "sleep_policy", "tribal_combat", "warband", "warband_recruitment", "wilderness",
 ))
 
