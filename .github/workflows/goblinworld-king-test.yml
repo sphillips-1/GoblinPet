@@ -1,0 +1,66 @@
+name: GoblinWorld King OTA test
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Probe King or install the GoblinWorld test image
+        type: choice
+        options: [probe, deploy]
+        default: probe
+      source_sha:
+        description: Exact GoblinWorld main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: goblin-king-ota
+  cancel-in-progress: false
+jobs:
+  king:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, m920, goblinpet]
+    environment: goblin-king-ota
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Probe or release only the verified King
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          MODE: ${{ inputs.mode }}
+          KING_OTA_HOST: ${{ secrets.KING_OTA_HOST }}
+          KING_OTA_MAC: ${{ secrets.KING_OTA_MAC }}
+          KING_OTA_KEY: ${{ secrets.KING_OTA_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$MODE" == probe || "$MODE" == deploy ]]
+          root="$HOME/.local/share/goblinworld-king"
+          mkdir -p "$root/platformio"
+          chmod 700 "$root"
+          work=$(mktemp -d "$root/build.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --quiet --depth 1 --branch main https://github.com/sphillips-1/GoblinWorld.git "$work/source"
+          test "$(git -C "$work/source" rev-parse HEAD)" = "$SOURCE_SHA"
+          export GOBLINPET_KING_SCRIPTS="$GITHUB_WORKSPACE/scripts/goblin-king"
+          python3 -B "$work/source/deploy/king_release.py" probe
+          if [[ "$MODE" == probe ]]; then exit 0; fi
+          python3 - "$work/source/firmware/king/src/release_id.h" "$SOURCE_SHA" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          path.write_text('#pragma once\n#define GW_SOURCE "' + sys.argv[2] + '"\n')
+          PY
+          docker build --quiet -t goblinworld-king-builder:local scripts/goblin-king >/dev/null
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$work,target=/work" \
+            --mount "type=bind,source=$root/platformio,target=/platformio" \
+            --env HOME=/work --env PLATFORMIO_CORE_DIR=/platformio \
+            goblinworld-king-builder:local python -m platformio run -d /work/source/firmware/king -e king-test
+          test "$(git ls-remote https://github.com/sphillips-1/GoblinWorld.git refs/heads/main | cut -f1)" = "$SOURCE_SHA"
+          printf '%s\n' "$KING_OTA_KEY" | docker exec -i goblinworld-api-1 python -B -c "$(cat "$work/source/deploy/enroll_king.py")"
+          python3 -B "$work/source/deploy/king_release.py" deploy \
+            "$work/source/firmware/king/.pio/build/king-test/firmware.bin" "$SOURCE_SHA"
